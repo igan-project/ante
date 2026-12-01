@@ -293,10 +293,14 @@ export const fieldsAt = (epoch: number, timeZone: string | undefined): number[] 
   // NOTE: Shifted by the offset, the UTC fields are the wall clock.
   const offset =
     epoch !== epoch ? NaN : timeZone === "UTC" ? 0 : offsetWindowOf(epoch, timeZone)[2];
-  const date = new Date(epoch + offset);
+  const shifted = epoch + offset;
+  // NOTE: Shifting can leave the range of `Date` (±8.64e15) near its ends, there it moves by 400
+  // years, a whole cycle of the calendar and of weekdays (146097 days), and back in the year.
+  const cycles = shifted > 8.64e15 ? -1 : shifted < -8.64e15 ? 1 : 0;
+  const date = new Date(shifted + cycles * 12_622_780_800_000);
 
   return [
-    date.getUTCFullYear(),
+    date.getUTCFullYear() - cycles * 400,
     date.getUTCMonth(),
     date.getUTCDate(),
     date.getUTCDay(),

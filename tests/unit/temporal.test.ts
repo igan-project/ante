@@ -978,3 +978,34 @@ describe("Fast paths", () => {
     expect(ante.tz(NaN, "Europe/Berlin").toString()).toBe("Invalid Date");
   });
 });
+
+describe("Other calendars", () => {
+  const zoned = Temporal.ZonedDateTime.from("2024-05-15T10:20:30.456[America/New_York]");
+
+  it.each(["hebrew", "japanese", "persian"])(
+    "should read %s dates and date times as their ISO wall clock",
+    (calendar) => {
+      const date = zoned.toPlainDate().withCalendar(calendar);
+      const dateTime = zoned.toPlainDateTime().withCalendar(calendar);
+
+      expect(ante(date, { utc: true }).toISOString()).toBe("2024-05-15T00:00:00.000Z");
+      expect(ante(dateTime, { utc: true }).toISOString()).toBe("2024-05-15T10:20:30.456Z");
+    }
+  );
+
+  it("should keep the ISO calendar for zoned date times of other calendars", () => {
+    const instance = ante(zoned.withCalendar("hebrew"));
+
+    expect(instance.toTemporal().calendarId).toBe("iso8601");
+    expect(instance.toTemporal().equals(zoned)).toBe(true);
+    expect(instance.diff("2024-01-01", "M", { exact: true })).toBeCloseTo(
+      ante(zoned).diff("2024-01-01", "M", { exact: true })
+    );
+  });
+
+  it("should drop the sub-millisecond part of zoned date times", () => {
+    const instance = ante(zoned.add({ microseconds: 789, nanoseconds: 12 }));
+
+    expect(instance.toTemporal().equals(zoned)).toBe(true);
+  });
+});

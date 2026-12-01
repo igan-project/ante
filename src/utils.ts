@@ -268,22 +268,21 @@ export const utils: ante.Utils = {
     if (parsable instanceof Temporal.ZonedDateTime || parsable instanceof Temporal.Instant) {
       return parsable.epochMilliseconds;
     }
-    if (parsable instanceof Temporal.PlainDate) {
-      return fromWall([parsable.year, parsable.month - 1, parsable.day, 0, 0, 0, 0], timeZone);
-    }
-    if (parsable instanceof Temporal.PlainDateTime) {
-      return fromWall(
-        [
-          parsable.year,
-          parsable.month - 1,
-          parsable.day,
-          parsable.hour,
-          parsable.minute,
-          parsable.second,
-          parsable.millisecond,
-        ],
-        timeZone
+    if (parsable instanceof Temporal.PlainDate || parsable instanceof Temporal.PlainDateTime) {
+      // NOTE: The fields of other calendars (Hebrew, …) aren't the ISO wall clock.
+      const {
+        year,
+        month,
+        day,
+        hour = 0,
+        minute = 0,
+        second = 0,
+        millisecond = 0,
+      } = <Temporal.PlainDateTime>(
+        (parsable.calendarId === "iso8601" ? parsable : parsable.withCalendar("iso8601"))
       );
+
+      return fromWall([year, month - 1, day, hour, minute, second, millisecond], timeZone);
     }
     // NOTE: Everything else is read the same as the `Date` constructor would (Dates, ISO 8601, …).
     return new Date(<string>parsable).getTime();

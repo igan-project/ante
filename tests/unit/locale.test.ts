@@ -182,6 +182,17 @@ describe("locale", () => {
     expect(ante("2024-05-15").locale("pirate").format("MMMM")).toBe("May, arr");
   });
 
+  it("should register locale objects by their name in lowercase", () => {
+    const custom = { ...en, name: "en-GB", weekStart: 3 };
+
+    expect(locale(custom, undefined, true)).toBe("en-gb");
+    expect(locales["en-gb"]).toBe(custom);
+    expect(ante("2024-05-15").locale("en-GB").startOf("week").format("YYYY-MM-DD")).toBe(
+      "2024-05-15"
+    );
+    delete locales["en-gb"];
+  });
+
   it("should register locale objects by name and set the global locale", () => {
     const custom = { ...en, name: "custom" };
 

@@ -756,3 +756,32 @@ describe("Invalid instances", () => {
     }
   });
 });
+
+describe("Ends of the range", () => {
+  it.each([
+    [8.64e15, "Asia/Tokyo"],
+    [8.64e15, "UTC"],
+    [-8.64e15, "America/New_York"],
+    [-8.64e15, "UTC"],
+  ])("should read the fields of %d in %s the same as Temporal", (epoch, zone) => {
+    const instance = ante(epoch).tz(zone);
+    const temporal = instance.toTemporal();
+
+    expect(instance.isValid()).toBe(true);
+    expect([
+      instance.year(),
+      instance.month() + 1,
+      instance.date(),
+      instance.day(),
+      instance.hour(),
+      instance.minute(),
+    ]).toEqual([
+      temporal.year,
+      temporal.month,
+      temporal.day,
+      temporal.dayOfWeek % 7,
+      temporal.hour,
+      temporal.minute,
+    ]);
+  });
+});

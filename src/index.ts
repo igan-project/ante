@@ -173,12 +173,17 @@ export class Ante implements ante.Ante {
     instance.$epoch = ante.$.parse(config, zone);
     instance.$zone = zone;
     instance.$locale = localeNameOf(config);
-    // NOTE: A parsed zoned date time in the same time zone is its own cache.
+    // NOTE: A parsed zoned date time in the same time zone is its own cache, when it's the same
+    // value the cache would hold: ISO calendar, whole milliseconds.
     instance.$zoned = isAnte(parsable)
       ? parsable.$zone === zone
         ? (<Writable>parsable).$zoned
         : undefined
-      : parsable instanceof Temporal.ZonedDateTime && parsable.timeZoneId === zone
+      : parsable instanceof Temporal.ZonedDateTime &&
+          parsable.timeZoneId === zone &&
+          parsable.calendarId === "iso8601" &&
+          !parsable.microsecond &&
+          !parsable.nanosecond
         ? parsable
         : undefined;
     instance.$cache = undefined;

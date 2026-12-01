@@ -185,7 +185,8 @@ export const locale = (
 
     if (resolved) locales[(name = key)] = resolved;
   } else {
-    locales[(name = preset.name)] = preset;
+    // NOTE: Registered lowercase, the same as names, so it's found by any casing.
+    locales[(name = preset.name.toLowerCase())] = preset;
   }
 
   return isLocal ? name : (current = name ?? current);
