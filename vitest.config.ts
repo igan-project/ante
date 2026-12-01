@@ -27,6 +27,10 @@ export default defineConfig({
         test: {
           name: "bundle",
           include: ["tests/bundle/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
+          // NOTE: Benchmarks run against the built bundle, the same code consumers import.
+          benchmark: {
+            include: ["benchmarks/**/*.bench.ts"],
+          },
         },
       },
     ],

@@ -13,6 +13,7 @@
     "test:raw": {},
     "test:bundle": { "dependsOn": ["build"] },
     "size": { "dependsOn": ["build"] },
+    "bench": { "dependsOn": ["build"], "cache": false },
     "build": { "outputs": ["dist"] }
   }
 }
