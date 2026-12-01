@@ -1,0 +1,996 @@
+import { Ante, ante } from "@/index.js";
+import dayjs from "dayjs";
+import utcPlugin from "dayjs/plugin/utc.js";
+import { describe, expect, it, vi } from "vitest";
+import { random, temporalCache as cache } from "./helpers.js";
+
+dayjs.extend(utcPlugin);
+
+/**
+ * Epoch milliseconds between 1971 and 2037.
+ */
+const samples = (seed: number, count: number) => {
+  const next = random(seed);
+
+  return Array.from({ length: count }, () =>
+    Math.floor(Date.UTC(1971, 0, 1) + next() * (Date.UTC(2037, 0, 1) - Date.UTC(1971, 0, 1)))
+  );
+};
+
+/**
+ * An offset in minutes the way the `Z` token formats it (`"+05:45"`).
+ */
+const offsetOf = (minutes: number) =>
+  `${minutes < 0 ? "-" : "+"}${String(Math.floor(Math.abs(minutes) / 60)).padStart(2, "0")}:${String(
+    Math.abs(minutes) % 60
+  ).padStart(2, "0")}`;
+
+/**
+ * Time zones with unusual offsets: half-hour and 45-minute ones, 30-minute DST (Lord Howe), the day
+ * Apia skipped (2011-12-30), Chatham (+12:45/+13:45), negative DST (Dublin), DST at midnight (São
+ * Paulo), the edges of the offsets (Kiritimati, `Etc/GMT+12`) and fixed offsets.
+ */
+const offsetZones = [
+  "UTC",
+  "America/New_York",
+  "Europe/Berlin",
+  "Asia/Kolkata",
+  "Asia/Kathmandu",
+  "Asia/Tehran",
+  "Australia/Adelaide",
+  "Australia/Eucla",
+  "Australia/Lord_Howe",
+  "America/St_Johns",
+  "Pacific/Marquesas",
+  "Pacific/Apia",
+  "Pacific/Chatham",
+  "Pacific/Kiritimati",
+  "Etc/GMT+12",
+  "Europe/Dublin",
+  "America/Sao_Paulo",
+  "Africa/Casablanca",
+  "+05:30",
+  "-08:00",
+  "+13:45",
+];
+
+/**
+ * Every unit field of an instance (`y M D d h m s ms`), and the same of a zoned date time.
+ */
+const fieldsOf = (instance: ante.Ante) => [
+  instance.y,
+  instance.M,
+  instance.D,
+  instance.d,
+  instance.h,
+  instance.m,
+  instance.s,
+  instance.ms,
+];
+const temporalFieldsOf = (value: Temporal.ZonedDateTime) => [
+  value.year,
+  value.month - 1,
+  value.day,
+  value.dayOfWeek % 7,
+  value.hour,
+  value.minute,
+  value.second,
+  value.millisecond,
+];
+const at = (epoch: number, timeZone: string) =>
+  new Temporal.ZonedDateTime(BigInt(epoch) * 1_000_000n, timeZone);
+
+describe("Temporal", () => {
+  const zoned = Temporal.ZonedDateTime.from("2024-05-15T10:20:30.040+09:00[Asia/Tokyo]");
+
+  describe("Representation", () => {
+    it("should keep the epoch and the time zone", () => {
+      const instance = ante("2024-05-15 10:20");
+
+      expect(instance.$epoch).toBe(+new Date(2024, 4, 15, 10, 20));
+      // NOTE: `undefined` is the system's time zone.
+      expect(instance.$zone).toBeUndefined();
+    });
+
+    it("should build the zoned date time lazily and cache it", () => {
+      const instance = ante("2024-05-15 10:20");
+
+      expect(cache(instance)).toBeUndefined();
+      expect(instance.$Temporal).toBeInstanceOf(Temporal.ZonedDateTime);
+      expect(instance.$Temporal?.timeZoneId).toBe("America/New_York");
+      expect(instance.$Temporal?.epochMilliseconds).toBe(instance.$epoch);
+      expect(cache(instance)).toBe(instance.$Temporal);
+      expect(instance.clone().$Temporal).toBe(instance.$Temporal);
+      expect(ante(instance).$Temporal).toBe(instance.$Temporal);
+    });
+
+    it("should not build the zoned date time on hot paths", () => {
+      const local = ante(new Date(2024, 4, 15, 10, 20));
+      const utc = new Ante({ parsable: "2024-05-15 10:20", utc: true });
+      const results = [
+        local,
+        utc,
+        ante(1715767230040),
+        ante("2024-05-15T10:20:30.040Z"),
+        ante("2024-05-15 10:20"),
+        local.clone(),
+        local.month(0),
+        local.set("hour", 25),
+        utc.date(32),
+      ];
+
+      expect(local.year() + local.get("month") + local.valueOf() + local.daysInMonth()).toBeTypeOf(
+        "number"
+      );
+      // NOTE: The unit is in the instance's time zone, the other is a moment (the same as Day.js).
+      expect([local.isBefore(utc), local.isSame(utc, "month"), utc.isAfter(local, "w")]).toEqual([
+        false,
+        true,
+        false,
+      ]);
+      expect(
+        local.format() + utc.format("Z") + local.diff(utc, "d") + local.add(1, "M").D
+      ).toBeTypeOf("string");
+      expect(local.utcOffset() + local.unix()).toBeTypeOf("number");
+      expect(local.toISOString() + local.toString() + utc.toUTCString()).toBeTypeOf("string");
+
+      for (const result of [...results, local, utc]) expect(cache(result)).toBeUndefined();
+    });
+
+    it("should use NaN and null for invalid instances", () => {
+      const invalid = ante(null);
+
+      expect(invalid.$epoch).toBeNaN();
+      expect(invalid.$Temporal).toBeNull();
+      expect(invalid.$valid).toBe(false);
+
+      for (const unit of ["y", "M", "D", "d", "h", "m", "s", "ms", "w", "q"] as const) {
+        expect(invalid[unit]).toBeNaN();
+      }
+    });
+
+    it("should share the zoned date time between instances", () => {
+      const instance = ante(zoned);
+
+      expect(instance.$Temporal).toBe(zoned);
+      expect(ante(instance).$Temporal).toBe(zoned);
+      expect(instance.clone().$Temporal).toBe(zoned);
+    });
+
+    it("should create instances from an epoch and a time zone", () => {
+      const instance = Ante.create(zoned.epochMilliseconds, zoned.timeZoneId);
+
+      expect(ante.isAnte(instance)).toBe(true);
+      expect(instance.hour()).toBe(10);
+      expect(instance.$Temporal?.equals(zoned)).toBe(true);
+      expect(Ante.create(zoned.epochMilliseconds, zoned.timeZoneId, zoned).$Temporal).toBe(zoned);
+      expect(Ante.create(Number.NaN, undefined).isValid()).toBe(false);
+    });
+
+    it("should keep 0-indexed months and Sunday as 0", () => {
+      const sunday = ante(Temporal.PlainDate.from("2024-05-19"));
+
+      expect(sunday.month()).toBe(4);
+      expect(sunday.day()).toBe(0);
+    });
+  });
+
+  describe("Parsing", () => {
+    it("should keep the time zone of a zoned date time", () => {
+      const instance = ante(zoned);
+
+      expect([instance.year(), instance.month(), instance.date()]).toEqual([2024, 4, 15]);
+      expect([instance.hour(), instance.minute(), instance.second()]).toEqual([10, 20, 30]);
+      expect(instance.millisecond()).toBe(40);
+      expect(instance.utcOffset()).toBe(540);
+      expect(instance.hour(25).$Temporal?.toString()).toBe(
+        "2024-05-16T01:20:30.04+09:00[Asia/Tokyo]"
+      );
+    });
+
+    it("should put instants and plain values in the system time zone", () => {
+      expect(+ante(Temporal.Instant.from("2024-05-15T10:00:00Z"))).toBe(Date.UTC(2024, 4, 15, 10));
+      expect(+ante(Temporal.PlainDateTime.from("2024-05-15T10:20"))).toBe(
+        +new Date(2024, 4, 15, 10, 20)
+      );
+      expect(+ante(Temporal.PlainDate.from("2024-05-15"))).toBe(+new Date(2024, 4, 15));
+    });
+
+    it("should use UTC when configured", () => {
+      const utc = new Ante({ parsable: "2024-05-15 10:20", utc: true });
+
+      expect(utc.$zone).toBe("UTC");
+      expect(utc.$Temporal?.timeZoneId).toBe("UTC");
+      expect(+utc).toBe(Date.UTC(2024, 4, 15, 10, 20));
+      expect(utc.utcOffset()).toBe(0);
+      expect(new Ante({ parsable: Temporal.PlainDate.from("2024-05-15"), utc: true }).hour()).toBe(
+        0
+      );
+      // NOTE: Parsables with a time zone of their own keep it.
+      expect(new Ante({ parsable: zoned, utc: true }).$Temporal).toBe(zoned);
+    });
+
+    it("should use fake timers for now", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.UTC(2000, 0, 1));
+
+      expect(+ante()).toBe(Date.UTC(2000, 0, 1));
+
+      vi.useRealTimers();
+    });
+
+    it("should read custom formats in the target time zone", () => {
+      expect(+ante("2024-05-15 03:15:00.000 PM", "YYYY-MM-DD hh:mm:ss.SSS A")).toBe(
+        +new Date(2024, 4, 15, 15, 15)
+      );
+      expect(
+        +new Ante({
+          parsable: "2024-05-15 15:15:00.000",
+          format: "YYYY-MM-DD HH:mm:ss.SSS",
+          utc: true,
+        })
+      ).toBe(Date.UTC(2024, 4, 15, 15, 15));
+    });
+
+    it("should keep years 0000-0099 as written", () => {
+      // NOTE: Intentional, Day.js (through `new Date(y, …)`) reads "0050" as 1950.
+      expect(ante("0050-01-01").year()).toBe(50);
+      expect(ante("0050-01-01").month()).toBe(0);
+      expect(ante("0005-06-15 10:20").year()).toBe(5);
+      expect(ante("0050-01-01", "YYYY-MM-DD").year()).toBe(50);
+      expect(new Ante({ parsable: "0050-01-01", utc: true }).toISOString()).toBe(
+        "0050-01-01T00:00:00.000Z"
+      );
+      expect(ante(zoned).set("year", 50).year()).toBe(50);
+    });
+
+    it("should be invalid outside of the supported range", () => {
+      expect(ante(8.64e15).isValid()).toBe(true);
+      expect(ante(8.64e15 + 1).isValid()).toBe(false);
+      expect(ante("2024-05-15").year(300_000).isValid()).toBe(false);
+    });
+  });
+
+  describe("Display", () => {
+    it("should format toString in the instance's time zone", () => {
+      expect(ante("2024-05-15 06:00").toString()).toBe(new Date(2024, 4, 15, 6).toString());
+      expect(ante(zoned).toString()).toBe(
+        "Wed May 15 2024 10:20:30 GMT+0900 (Japan Standard Time)"
+      );
+      expect(new Ante({ parsable: "2024-05-15T10:00:00Z", utc: true }).toString()).toBe(
+        "Wed May 15 2024 10:00:00 GMT+0000 (Coordinated Universal Time)"
+      );
+      expect(ante(null).toString()).toBe("Invalid Date");
+      expect(ante("2024-05-15 06:00").get()).toBe(ante("2024-05-15 06:00").toString());
+    });
+
+    it("should format toUTCString", () => {
+      expect(ante(zoned).toUTCString()).toBe("Wed, 15 May 2024 01:20:30 GMT");
+    });
+  });
+
+  describe("Units", () => {
+    it("should normalize units case-insensitively", () => {
+      const instance = ante(zoned);
+
+      expect(instance.get("Quarter")).toBe(2);
+      expect(instance.get("Q")).toBe(2);
+      expect(instance.get("WEEKS")).toBe(20);
+      expect(instance.isSame(zoned.add({ days: 1 }), "Month")).toBe(true);
+    });
+
+    it("should keep the week and quarter setters", () => {
+      const instance = ante("2024-01-31");
+
+      // NOTE: The quarter setter clamps the same as `month`, April 31st is April 30th.
+      expect(+instance.quarter(2)).toBe(+new Date(2024, 3, 30));
+      expect(+instance.week(6)).toBe(+new Date(2024, 1, 7));
+    });
+
+    it("should set across DST transitions in other time zones", () => {
+      // NOTE: 02:30 doesn't exist on 2024-03-31 in Berlin, it moves forward to 03:30.
+      const berlin = ante(Temporal.ZonedDateTime.from("2024-03-31T01:30+01:00[Europe/Berlin]"));
+
+      expect(berlin.hour(2).$Temporal?.toString()).toBe("2024-03-31T03:30:00+02:00[Europe/Berlin]");
+      expect(berlin.date(30).$Temporal?.toString()).toBe(
+        "2024-03-30T01:30:00+01:00[Europe/Berlin]"
+      );
+      // NOTE: 02:30 happens twice on 2024-10-27, the earlier offset is used.
+      expect(berlin.month(9).date(27).hour(2).$Temporal?.toString()).toBe(
+        "2024-10-27T02:30:00+02:00[Europe/Berlin]"
+      );
+      expect(berlin.utcOffset()).toBe(60);
+      expect(berlin.hour(3).utcOffset()).toBe(120);
+      expect(berlin.isSame(berlin.hour(23), "day")).toBe(true);
+    });
+
+    it("should compare in the instance's time zone", () => {
+      const tokyo = ante(zoned);
+
+      expect(
+        tokyo.isSame(Temporal.ZonedDateTime.from("2024-05-15T00:00+09:00[Asia/Tokyo]"), "day")
+      ).toBe(true);
+      expect(
+        tokyo.isSame(Temporal.ZonedDateTime.from("2024-05-01T00:00+09:00[Asia/Tokyo]"), "M")
+      ).toBe(true);
+      expect(tokyo.isAfter(zoned.subtract({ seconds: 1 }), "minute")).toBe(false);
+      expect(tokyo.isAfter(zoned.subtract({ hours: 1 }), "hour")).toBe(true);
+      expect(ante(null).isSame(null)).toBe(false);
+    });
+  });
+
+  describe("Time zone offsets", () => {
+    // NOTE: Lord Howe moves 30 minutes, Dublin's DST is negative, Apia skipped 2011-12-30, Chatham
+    // is +12:45/+13:45 and São Paulo's transitions were at midnight.
+    const zones = [
+      ["Europe/Berlin", "2024-03-31T01:00Z", "2024-10-27T01:00Z"],
+      ["Australia/Lord_Howe", "2024-04-06T15:00Z", "2024-10-05T15:30Z"],
+      ["America/St_Johns", "2024-03-10T05:30Z", "2024-11-03T04:30Z"],
+      ["Europe/Dublin", "2024-03-31T01:00Z", "2024-10-27T01:00Z"],
+      ["Pacific/Apia", "2011-12-30T10:00Z", "2012-03-31T14:00Z"],
+      ["Pacific/Chatham", "2024-04-06T14:00Z", "2024-09-28T14:00Z"],
+      ["America/Sao_Paulo", "2018-11-04T03:00Z", "2019-02-17T02:00Z"],
+    ] as const;
+
+    it.each(zones)(
+      "should read the fields on both sides of the %s transitions",
+      (zone, ...transitions) => {
+        for (const transition of transitions) {
+          const epoch = Temporal.Instant.from(transition).epochMilliseconds;
+
+          // NOTE: Alternating sides and far away epochs makes every lookup miss the cached window.
+          for (const delta of [
+            0, -1, 1, -1, 0, -3.6e6, 3.6e6, -8.64e7, 8.64e7, 3e10, -1, -3e10, 0,
+          ]) {
+            const instance = ante(at(epoch + delta, zone));
+            const expected = at(epoch + delta, zone);
+
+            expect(fieldsOf(instance)).toEqual(temporalFieldsOf(expected));
+            expect(instance.utcOffset()).toBe(Math.round(expected.offsetNanoseconds / 9e11) * 15);
+            // NOTE: Created from an epoch, without a cached `$Temporal`.
+            expect(fieldsOf(Ante.create(epoch + delta, zone))).toEqual(temporalFieldsOf(expected));
+          }
+        }
+      }
+    );
+
+    it.each(zones)("should set wall clocks around the %s transitions", (zone, ...transitions) => {
+      for (const transition of transitions) {
+        const instant = Temporal.Instant.from(transition);
+        // NOTE: Midnight the day before, and the wall clock half an hour before the transition.
+        const before = instant.toZonedDateTimeISO(zone).subtract({ minutes: 30 });
+        const instance = ante(before);
+
+        for (const minutes of [0, 15, 29, 30, 31, 45, 59, 60, 61, 89, 90, 91, 120]) {
+          // NOTE: Skipped wall clocks move forward and repeated ones use the earlier offset, the
+          // same as Temporal's "compatible" disambiguation.
+          const expected = before
+            .with({ minute: 0 })
+            .add({ minutes: before.minute })
+            .toPlainDateTime();
+          const wall = expected.add({ minutes });
+
+          expect(instance.minute(before.minute + minutes).$epoch).toBe(
+            wall.toZonedDateTime(zone).epochMilliseconds
+          );
+          // NOTE: A far away window cached first must not leak into the transition.
+          expect(Ante.create(0, zone).$epoch + ante(at(0, zone)).h).toBeTypeOf("number");
+        }
+
+        for (const days of [-3, -2, -1, 0, 1, 2, 3]) {
+          const expected = before.toPlainDateTime().add({ days }).toZonedDateTime(zone);
+
+          expect(instance.date(before.day + days).$epoch).toBe(expected.epochMilliseconds);
+          expect(fieldsOf(instance.date(before.day + days))).toEqual(temporalFieldsOf(expected));
+        }
+      }
+    });
+
+    it("should read explicit wall clocks in Berlin", () => {
+      const transition = Date.UTC(2024, 2, 31, 1);
+
+      expect(fieldsOf(Ante.create(transition - 1, "Europe/Berlin"))).toEqual([
+        2024, 2, 31, 0, 1, 59, 59, 999,
+      ]);
+      expect(fieldsOf(Ante.create(transition, "Europe/Berlin"))).toEqual([
+        2024, 2, 31, 0, 3, 0, 0, 0,
+      ]);
+      // NOTE: The same lookups in the opposite order.
+      expect(Ante.create(transition, "Europe/Berlin").h).toBe(3);
+      expect(Ante.create(transition - 1, "Europe/Berlin").h).toBe(1);
+
+      const autumn = Date.UTC(2024, 9, 27, 1);
+
+      expect(Ante.create(autumn - 1, "Europe/Berlin").h).toBe(2);
+      expect(Ante.create(autumn - 1, "Europe/Berlin").utcOffset()).toBe(120);
+      expect(Ante.create(autumn, "Europe/Berlin").h).toBe(2);
+      expect(Ante.create(autumn, "Europe/Berlin").utcOffset()).toBe(60);
+    });
+
+    it("should read explicit wall clocks in Lord Howe (30 minute DST)", () => {
+      // NOTE: 2024-04-07 02:00 +11:00 is followed by 01:30 +10:30.
+      const end = Date.UTC(2024, 3, 6, 15);
+
+      expect(fieldsOf(Ante.create(end - 1, "Australia/Lord_Howe"))).toEqual([
+        2024, 3, 7, 0, 1, 59, 59, 999,
+      ]);
+      expect(fieldsOf(Ante.create(end, "Australia/Lord_Howe"))).toEqual([
+        2024, 3, 7, 0, 1, 30, 0, 0,
+      ]);
+
+      // NOTE: 2024-10-06 02:00 +10:30 is followed by 02:30 +11:00.
+      const start = Date.UTC(2024, 9, 5, 15, 30);
+      const lordHowe = Ante.create(start - 3.6e6, "Australia/Lord_Howe");
+
+      expect([lordHowe.h, lordHowe.m]).toEqual([1, 0]);
+      expect([
+        Ante.create(start, "Australia/Lord_Howe").h,
+        Ante.create(start, "Australia/Lord_Howe").m,
+      ]).toEqual([2, 30]);
+      // NOTE: 02:15 doesn't exist, it moves forward by 30 minutes.
+      expect(lordHowe.hour(2).minute(15).$Temporal?.toString()).toBe(
+        "2024-10-06T02:45:00+11:00[Australia/Lord_Howe]"
+      );
+      // NOTE: 01:45 on 2024-04-07 happens twice, the earlier offset is used.
+      expect(
+        ante(at(end - 8.64e7, "Australia/Lord_Howe"))
+          .date(7)
+          .hour(1)
+          .minute(45).$epoch
+      ).toBe(end - 15 * 6e4);
+    });
+
+    it("should not build the zoned date time to read the fields", () => {
+      const berlin = Ante.create(Date.UTC(2024, 4, 15), "Europe/Berlin");
+
+      expect(fieldsOf(berlin.month(0).date(31).hour(25))).toEqual([2024, 1, 1, 4, 1, 0, 0, 0]);
+      expect(cache(berlin)).toBeUndefined();
+      expect(cache(berlin.month(0))).toBeUndefined();
+    });
+
+    it("should keep invalid and out of range instances invalid", () => {
+      expect(fieldsOf(Ante.create(Number.NaN, "Europe/Berlin"))).toEqual(Array(8).fill(Number.NaN));
+      expect(Ante.create(8.64e15, "America/New_York").h).toBe(20);
+      expect(Ante.create(8.64e15, "America/New_York").hour(23).isValid()).toBe(false);
+      expect(Ante.create(-8.64e15, "Asia/Tokyo").hour(0).isValid()).toBe(false);
+    });
+  });
+
+  describe("Factory", () => {
+    it("should plug a plugin once", () => {
+      const plugin = vi.fn<ante.Plugin<undefined>>();
+
+      ante.plug(plugin);
+      ante.plug(plugin);
+
+      expect(plugin).toHaveBeenCalledTimes(1);
+      expect(plugin).toHaveBeenCalledWith(undefined, ante);
+    });
+
+    it("should extend with the class and config", () => {
+      const extension = vi.fn<ante.Extension<{ option: boolean }>>();
+
+      ante.extend(extension, { option: true });
+
+      expect(extension).toHaveBeenCalledWith({ option: true }, Ante);
+    });
+  });
+});
+
+describe("Conversions", () => {
+  const epochs = [
+    ...samples(3, 40),
+    0,
+    -1,
+    Date.UTC(2011, 11, 30, 10) - 1,
+    Date.UTC(2011, 11, 30, 10),
+  ];
+
+  it.each(offsetZones)("should round trip through Temporal in %s", (zone) => {
+    for (const epoch of epochs) {
+      const instance = Ante.create(epoch, zone);
+      const expected = at(epoch, zone);
+      const zoned = instance.toTemporal();
+
+      expect(zoned.equals(expected)).toBe(true);
+      expect(zoned).toBe(instance.toTemporal());
+      expect(zoned).toBe(instance.$Temporal);
+      expect(+ante(zoned)).toBe(epoch);
+      expect(ante(zoned).$zone).toBe(expected.timeZoneId);
+
+      const instant = instance.toInstant();
+
+      expect(instant.equals(expected.toInstant())).toBe(true);
+      expect(+ante(instant)).toBe(epoch);
+      expect(ante(instant, { zone }).toTemporal().equals(expected)).toBe(true);
+
+      const date = instance.toPlainDate();
+
+      expect(date.equals(expected.toPlainDate())).toBe(true);
+      expect(instance.format("YYYY-MM-DD")).toBe(date.toString());
+      expect(+ante(date, { zone })).toBe(expected.startOfDay().epochMilliseconds);
+
+      const wall = zoned.toPlainDateTime();
+
+      expect(+ante.tz(wall, zone)).toBe(wall.toZonedDateTime(zone).epochMilliseconds);
+    }
+  });
+
+  it("should keep the date in the instance's time zone", () => {
+    const epoch = Date.UTC(2024, 4, 15, 22);
+
+    expect(ante(epoch).toPlainDate().toString()).toBe("2024-05-15");
+    expect(ante(epoch, { zone: "Asia/Tokyo" }).toPlainDate().toString()).toBe("2024-05-16");
+    expect(ante(epoch, { zone: "Pacific/Kiritimati" }).toPlainDate().toString()).toBe("2024-05-16");
+    expect(ante(epoch, { zone: "Etc/GMT+12" }).toPlainDate().toString()).toBe("2024-05-15");
+  });
+
+  it("should throw a RangeError when invalid", () => {
+    for (const invalid of [
+      ante(null),
+      ante(Number.NaN, { utc: true }),
+      ante("garbage", { zone: "Europe/Berlin" }),
+      ante("2024-05-15").year(300_000),
+    ]) {
+      expect(() => invalid.toTemporal()).toThrow(RangeError);
+      expect(() => invalid.toInstant()).toThrow(RangeError);
+      expect(() => invalid.toPlainDate()).toThrow(RangeError);
+      expect(invalid.$Temporal).toBeNull();
+    }
+  });
+
+  it("should convert the edges of the range", () => {
+    expect(ante(8.64e15, { utc: true }).toTemporal().toString()).toBe(
+      "+275760-09-13T00:00:00+00:00[UTC]"
+    );
+    expect(ante(-8.64e15, { utc: true }).toInstant().toString()).toBe("-271821-04-20T00:00:00Z");
+    expect(ante(8.64e15, { utc: true }).toPlainDate().toString()).toBe("+275760-09-13");
+  });
+});
+
+describe("Time zone conversions", () => {
+  const epochs = [
+    ...samples(4, 60),
+    // NOTE: Apia skipped 2011-12-30, Lord Howe and Chatham's transitions of 2024.
+    Date.UTC(2011, 11, 30, 10) - 1,
+    Date.UTC(2011, 11, 30, 10),
+    Date.UTC(2024, 3, 6, 15) - 1,
+    Date.UTC(2024, 3, 6, 15),
+    Date.UTC(2024, 9, 5, 15, 30) - 1,
+    Date.UTC(2024, 9, 5, 15, 30),
+    Date.UTC(2024, 3, 6, 14) - 1,
+    Date.UTC(2024, 3, 6, 14),
+    Date.UTC(2024, 8, 28, 14) - 1,
+    Date.UTC(2024, 8, 28, 14),
+  ];
+
+  it.each(offsetZones)("should convert to %s the same as Temporal", (zone) => {
+    for (const epoch of epochs) {
+      const expected = at(epoch, zone);
+
+      for (const instance of [ante(epoch).tz(zone), ante.tz(epoch, zone), ante(epoch, { zone })]) {
+        expect(instance.$epoch).toBe(epoch);
+        expect(instance.$zone).toBe(expected.timeZoneId);
+        expect(instance.tz()).toBe(expected.timeZoneId);
+        expect(fieldsOf(instance)).toEqual(temporalFieldsOf(expected));
+        expect(instance.utcOffset()).toBe(Math.round(expected.offsetNanoseconds / 9e11) * 15);
+        expect(instance.format("YYYY-MM-DDTHH:mm:ss.SSS")).toBe(
+          expected.toPlainDateTime().toString({ fractionalSecondDigits: 3 })
+        );
+        // NOTE: Offsets that aren't whole quarters of an hour are rounded, see below.
+        expect(instance.format("Z")).toBe(offsetOf(instance.utcOffset()));
+      }
+    }
+  });
+
+  it.each(offsetZones)(
+    "should keep the local time converting to %s the same as Temporal",
+    (zone) => {
+      for (const epoch of epochs) {
+        const source = ante(epoch, { zone: "Asia/Tokyo" });
+        const expected = source.toTemporal().toPlainDateTime().toZonedDateTime(zone);
+        const instance = source.tz(zone, true);
+
+        expect(instance.$epoch).toBe(expected.epochMilliseconds);
+        expect(instance.$zone).toBe(expected.timeZoneId);
+        expect(fieldsOf(instance)).toEqual(temporalFieldsOf(expected));
+      }
+    }
+  );
+
+  it.each(offsetZones)("should create wall clocks in %s the same as Temporal", (zone) => {
+    for (const epoch of epochs) {
+      const wall = at(epoch, "UTC").toPlainDateTime().round("millisecond");
+      const value = wall.toString({ fractionalSecondDigits: 3 }).replace("T", " ");
+      const expected = wall.toZonedDateTime(zone);
+
+      expect(+ante.tz(value, zone)).toBe(expected.epochMilliseconds);
+      expect(+ante.tz(value, "YYYY-MM-DD HH:mm:ss.SSS", zone)).toBe(expected.epochMilliseconds);
+      expect(+ante.tz(wall, zone)).toBe(expected.epochMilliseconds);
+      // NOTE: Moments keep their moment.
+      expect(+ante.tz(`${value}Z`, zone)).toBe(epoch);
+      expect(+ante.tz(new Date(epoch), zone)).toBe(epoch);
+    }
+  });
+
+  it("should round offsets to 15 minutes the same as Day.js", () => {
+    // NOTE: Kiritimati was -10:40 until 1979, `utcOffset` and `Z` round it the same as Day.js.
+    const kiritimati = ante(Date.UTC(1978, 0, 1), { zone: "Pacific/Kiritimati" });
+
+    expect(kiritimati.toTemporal().offset).toBe("-10:40");
+    expect(kiritimati.utcOffset()).toBe(-645);
+    expect(kiritimati.format("Z")).toBe("-10:45");
+    expect(kiritimati.hour()).toBe(13);
+    expect(kiritimati.minute()).toBe(20);
+  });
+
+  it("should handle the day Apia skipped", () => {
+    // NOTE: 2011-12-29 23:59:59.999 -10:00 is followed by 2011-12-31 00:00 +14:00.
+    const before = ante.tz("2011-12-29 23:59:59.999", "Pacific/Apia");
+
+    expect(before.utcOffset()).toBe(-600);
+    expect(before.add(1, "ms").format("YYYY-MM-DD HH:mm Z")).toBe("2011-12-31 00:00 +14:00");
+    expect(ante.tz("2011-12-30 12:00", "Pacific/Apia").format("YYYY-MM-DD HH:mm Z")).toBe(
+      "2011-12-31 12:00 +14:00"
+    );
+    expect(ante.tz("2011-12-29 12:00", "Pacific/Apia").date(30).date()).toBe(31);
+    expect(ante.tz("2011-12-29 12:00", "Pacific/Apia").add(1, "day").$epoch).toBe(
+      Temporal.ZonedDateTime.from("2011-12-29T12:00[Pacific/Apia]").add({ days: 1 })
+        .epochMilliseconds
+    );
+  });
+
+  it("should get the time zone of the instance", () => {
+    expect(ante().tz()).toBe("America/New_York");
+    expect(ante().utc().tz()).toBe("UTC");
+    expect(ante().tz("asia/tokyo").tz()).toBe("Asia/Tokyo");
+    expect(ante().tz("utc").tz()).toBe("UTC");
+    expect(ante().tz("+0530").tz()).toBe("+05:30");
+    // NOTE: Ids are kept the way Temporal keeps them, links included.
+    for (const zone of ["Etc/UTC", "Asia/Calcutta", "US/Eastern", "GMT"]) {
+      const expected = new Temporal.ZonedDateTime(0n, zone);
+      const instance = ante(Date.UTC(2024, 4, 15, 10), { zone });
+
+      expect(instance.tz()).toBe(expected.timeZoneId);
+      expect(fieldsOf(instance)).toEqual(
+        temporalFieldsOf(at(Date.UTC(2024, 4, 15, 10), expected.timeZoneId))
+      );
+    }
+  });
+
+  it("should throw a RangeError for unknown time zones", () => {
+    const instance = ante("2024-05-15");
+
+    for (const zone of ["Mars/Olympus_Mons", "America/Nowhere", "+25:00", "EST5EDT6"]) {
+      expect(() => instance.tz(zone)).toThrow(RangeError);
+      expect(() => instance.tz(zone, true)).toThrow(RangeError);
+      expect(() => ante.tz("2024-05-15", zone)).toThrow(RangeError);
+      expect(() => ante.tz("2024-05-15", "YYYY-MM-DD", zone)).toThrow(RangeError);
+      expect(() => ante(null).tz(zone)).toThrow(RangeError);
+      expect(() => ante("2024-05-15", { zone })).toThrow(RangeError);
+    }
+    expect(() => instance.tz("")).toThrow(RangeError);
+  });
+
+  it("should throw a RangeError for an empty time zone, only undefined is the system's", () => {
+    expect(() => ante.tz("2024-05-15", "")).toThrow(RangeError);
+    expect(() => ante.tz("2024-05-15", "YYYY-MM-DD", "")).toThrow(RangeError);
+    expect(() => ante("2024-05-15", { zone: "" })).toThrow(RangeError);
+    expect(ante("2024-05-15", { zone: undefined }).$zone).toBeUndefined();
+  });
+
+  it("should keep invalid instances invalid", () => {
+    const invalid = ante(null);
+
+    for (const result of [
+      invalid.tz("Asia/Tokyo"),
+      invalid.tz("Asia/Tokyo", true),
+      invalid.utc(),
+      invalid.utc(true),
+      invalid.utc().local(),
+      ante.tz(null, "Asia/Tokyo"),
+    ]) {
+      expect(result.isValid()).toBe(false);
+      expect(result.$Temporal).toBeNull();
+    }
+    expect(invalid.tz("Asia/Tokyo").tz()).toBe("Asia/Tokyo");
+  });
+});
+
+describe("UTC and local", () => {
+  const values = ["2024-05-15 10:20:30.040", "2024-01-31", "2024-03-10 03:30", "2024-11-03 01:30"];
+
+  it.each(values)("should convert %j to UTC and back the same as Day.js", (value) => {
+    const instance = ante(value);
+    const expected = dayjs(value);
+
+    expect(+instance.utc()).toBe(+expected.utc());
+    expect(instance.utc().format()).toBe(expected.utc().format());
+    expect(+instance.utc(true)).toBe(+expected.utc(true));
+    expect(instance.utc(true).format()).toBe(expected.utc(true).format());
+    expect(+instance.utc().local()).toBe(+expected.utc().local());
+    expect(instance.utc().local().format()).toBe(expected.utc().local().format());
+    expect(instance.utc().local().$zone).toBeUndefined();
+  });
+
+  it("should keep the local time of other time zones in UTC", () => {
+    const tokyo = ante.tz("2024-05-15 10:20", "Asia/Tokyo");
+
+    expect(tokyo.utc(true).toISOString()).toBe("2024-05-15T10:20:00.000Z");
+    expect(tokyo.utc().toISOString()).toBe("2024-05-15T01:20:00.000Z");
+    expect(tokyo.utc(false).$epoch).toBe(tokyo.$epoch);
+    expect(tokyo.local().format()).toBe("2024-05-14T21:20:00-04:00");
+    expect(tokyo.local().$epoch).toBe(tokyo.$epoch);
+  });
+
+  it("should keep the locale", () => {
+    const french = ante.tz("2024-05-15 10:20", "Asia/Tokyo").locale("fr");
+
+    for (const result of [french.utc(), french.utc(true), french.local(), french.tz("UTC")]) {
+      expect(result.locale()).toBe("fr");
+    }
+  });
+
+  it("should treat UTC as a time zone of its own", () => {
+    const instance = ante("2024-05-15 10:20").utc();
+
+    expect(instance.$zone).toBe("UTC");
+    expect(instance.utcOffset()).toBe(0);
+    expect(instance.format()).toBe("2024-05-15T14:20:00Z");
+    expect(instance.toTemporal().timeZoneId).toBe("UTC");
+    expect(instance.tz("UTC").$epoch).toBe(instance.$epoch);
+  });
+});
+
+describe("Caches", () => {
+  it("should not build the zoned date time to convert between time zones", () => {
+    const instance = ante("2024-05-15 10:20");
+    const results = [
+      instance.tz("Asia/Tokyo"),
+      instance.tz("Australia/Lord_Howe", true),
+      instance.utc(),
+      instance.utc(true),
+      instance.utc().local(),
+      instance.locale("fr"),
+      ante.tz("2024-05-15 10:20", "Pacific/Chatham"),
+      ante.tz("2024-05-15 10:20", "DD", "Asia/Kathmandu"),
+    ];
+
+    for (const result of results) {
+      expect(fieldsOf(result).every(Number.isInteger)).toBe(true);
+      expect(result.utcOffset() + result.week() + result.quarter()).toBeTypeOf("number");
+      expect(result.format("YYYY-MM-DD HH:mm Z")).toBeTypeOf("string");
+      expect(cache(result)).toBeUndefined();
+    }
+    expect(cache(instance)).toBeUndefined();
+  });
+
+  it("should build the zoned date time once, on demand", () => {
+    const instance = ante.tz("2024-05-15 10:20", "Asia/Kathmandu");
+
+    expect(cache(instance)).toBeUndefined();
+
+    const zoned = instance.toTemporal();
+
+    expect(cache(instance)).toBe(zoned);
+    expect(instance.$Temporal).toBe(zoned);
+    expect(instance.toTemporal()).toBe(zoned);
+    // NOTE: Clones and parsed copies in the same time zone share it, other time zones don't.
+    expect(cache(instance.clone())).toBe(zoned);
+    expect(cache(ante(instance))).toBe(zoned);
+    expect(cache(ante(instance, { zone: "UTC" }))).toBeUndefined();
+    expect(cache(ante(zoned, { zone: "UTC" }))).toBeUndefined();
+    expect(ante(zoned, { zone: "UTC" }).$Temporal?.equals(zoned.withTimeZone("UTC"))).toBe(true);
+    // NOTE: Derived instances are new moments, they build their own.
+    expect(cache(instance.add(1, "h"))).toBeUndefined();
+  });
+
+  it("should read the fields of epochs in any order across transitions", () => {
+    // NOTE: Every transition of the zones between 2010 and 2030, a millisecond on either side of
+    // it, looked up in a seeded random order so the cached offset window keeps changing.
+    const checks: [number, string][] = [];
+
+    for (const zone of offsetZones) {
+      let zoned: Temporal.ZonedDateTime | null = at(Date.UTC(2010, 0, 1), zone);
+
+      while (zoned && zoned.epochMilliseconds < Date.UTC(2030, 0, 1)) {
+        const epoch = zoned.epochMilliseconds;
+
+        checks.push([epoch - 1, zone], [epoch, zone], [epoch + 1, zone]);
+        zoned = zoned.getTimeZoneTransition("next");
+      }
+    }
+
+    const next = random(5);
+
+    for (let index = checks.length - 1; index > 0; index -= 1) {
+      const other = Math.floor(next() * (index + 1));
+
+      [checks[index], checks[other]] = [
+        checks[other] as [number, string],
+        checks[index] as [number, string],
+      ];
+    }
+
+    expect(checks.length).toBeGreaterThan(1000);
+
+    for (const [epoch, zone] of checks) {
+      const expected = at(epoch, zone);
+      const instance = Ante.create(epoch, expected.timeZoneId);
+
+      expect(fieldsOf(instance)).toEqual(temporalFieldsOf(expected));
+      expect(instance.utcOffset()).toBe(Math.round(expected.offsetNanoseconds / 9e11) * 15);
+    }
+  });
+});
+
+/**
+ * The epoch of a date in any year (`Date.UTC` reads years 0-99 as 1900-1999).
+ */
+const yearsAt = (year: number, ...rest: number[]) => {
+  const date = new Date(Date.UTC(2000, rest[0] ?? 0, ...rest.slice(1)));
+
+  date.setUTCFullYear(year);
+
+  return +date;
+};
+
+/**
+ * `toISOString`, `toString`, `utcOffset` and the default templates of `format` are built from the
+ * cached fields rather than `Date` and `Temporal`, compared against them (and the token loop).
+ */
+describe("Fast paths", () => {
+  const zones = [
+    undefined,
+    "UTC",
+    "America/New_York",
+    "Europe/Berlin",
+    "Asia/Kolkata",
+    "America/St_Johns",
+    "Australia/Lord_Howe",
+    // NOTE: Offsets with seconds before standard time (local mean time, +00:19:32 and -00:44:30).
+    "Europe/Amsterdam",
+    "Africa/Monrovia",
+    "+05:30",
+  ];
+  const epochs = [
+    0,
+    -1,
+    1,
+    8.64e15,
+    -8.64e15,
+    // NOTE: Around DST transitions in New York and Berlin.
+    Date.UTC(2024, 2, 10, 6, 59, 59, 999),
+    Date.UTC(2024, 2, 10, 7),
+    Date.UTC(2024, 10, 3, 5, 30),
+    Date.UTC(2024, 10, 3, 6, 30),
+    Date.UTC(2024, 2, 31, 1),
+    Date.UTC(2024, 9, 27, 0, 59, 59, 999),
+    Date.UTC(1930, 5, 1, 12),
+    ...[-271_821, -10_000, -1000, -1, 0, 1, 50, 99, 100, 999, 1000, 9999, 10_000, 275_760].flatMap(
+      (year) => [yearsAt(year, 0, 1), yearsAt(year, 6, 15, 23, 59, 59, 999)]
+    ),
+  ].filter((epoch) => Math.abs(epoch) <= 8.64e15);
+  const instancesOf = (epoch: number) =>
+    zones.map((zone) => (zone ? ante(epoch, { zone }) : ante(epoch)));
+
+  it("should build toISOString and toJSON the same as Date", () => {
+    // NOTE: Consecutive days and back again, the date of the last day is cached.
+    for (const epoch of [...epochs, ...epochs.toReversed(), 864e5 - 1, 864e5, -864e5, -864e5 - 1]) {
+      for (const instance of instancesOf(epoch)) {
+        expect(instance.toISOString()).toBe(new Date(epoch).toISOString());
+        expect(instance.toJSON()).toBe(new Date(epoch).toISOString());
+      }
+    }
+  });
+
+  it("should throw toISOString of invalid instances the same as Date", () => {
+    for (const instance of instancesOf(NaN)) {
+      expect(() => instance.toISOString()).toThrow(RangeError);
+      expect(instance.toJSON()).toBeNull();
+    }
+  });
+
+  it("should format the default templates the same as the token loop", () => {
+    for (const epoch of epochs) {
+      for (const instance of instancesOf(epoch)) {
+        // NOTE: The escaped `T` keeps these templates off the fast path.
+        expect(instance.format()).toBe(
+          instance.format(
+            instance.$zone === "UTC" ? "YYYY-MM-DD[T]HH:mm:ss[Z]" : "YYYY-MM-DD[T]HH:mm:ssZ"
+          )
+        );
+        expect(instance.format("YYYY-MM-DDTHH:mm:ssZ")).toBe(
+          instance.format("YYYY-MM-DD[T]HH:mm:ssZ")
+        );
+        expect(instance.format("YYYY-MM-DDTHH:mm:ss[Z]")).toBe(
+          instance.format("YYYY-MM-DD[T]HH:mm:ss[Z]")
+        );
+      }
+    }
+    // NOTE: Local mean time (+05:53:28) is rounded to 15 minutes, the same as Day.js.
+    expect(ante.tz("0050-01-31 10:20", "Asia/Kolkata").format()).toBe("0050-01-31T10:20:00+06:00");
+    expect(ante.tz(NaN, "Asia/Kolkata").format()).toBe("Invalid Date");
+  });
+
+  it("should format the default template the same as Day.js", () => {
+    for (const epoch of epochs.filter((value) => value > yearsAt(100) && value < yearsAt(9999))) {
+      expect(ante(epoch).format()).toBe(dayjs(epoch).format());
+    }
+  });
+
+  it("should get utcOffset from the cached fields", () => {
+    for (const epoch of epochs) {
+      for (const instance of instancesOf(epoch)) {
+        const offset = Temporal.Instant.fromEpochMilliseconds(epoch).toZonedDateTimeISO(
+          instance.tz()
+        ).offsetNanoseconds;
+
+        expect(instance.utcOffset()).toBe(-Math.round(-offset / 9e11) * 15 + 0);
+      }
+    }
+    for (const instance of instancesOf(NaN)) expect(instance.utcOffset()).toBeNaN();
+  });
+
+  it("should format toString in time zones from the cached offset", () => {
+    for (const epoch of epochs) {
+      for (const instance of instancesOf(epoch).filter(({ $zone }) => $zone)) {
+        const zoned = Temporal.Instant.fromEpochMilliseconds(epoch).toZonedDateTimeISO(
+          instance.tz()
+        );
+        const [weekday, date, month, year, time] = new Date(epoch + zoned.offsetNanoseconds / 1e6)
+          .toUTCString()
+          .split(" ");
+        const name = new Intl.DateTimeFormat("en-US", {
+          timeZone: zoned.timeZoneId,
+          timeZoneName: "long",
+        })
+          .formatToParts(epoch)
+          .find(({ type }) => type === "timeZoneName")?.value;
+
+        expect(instance.toString()).toBe(
+          `${weekday?.slice(0, 3)} ${month} ${date} ${year} ${time} GMT${zoned.offset.slice(0, 6).replace(":", "")} (${name})`
+        );
+      }
+    }
+    expect(ante.tz(Date.UTC(1930, 5, 1, 12), "Africa/Monrovia").toString()).toBe(
+      "Sun Jun 01 1930 11:15:30 GMT-0044 (GMT-00:44:30)"
+    );
+    // NOTE: The same as `Date` in the system's time zone (New York, see `vitest.config.ts`).
+    for (const epoch of [Date.UTC(2024, 2, 10, 7), Date.UTC(2024, 10, 3, 6, 30), 0]) {
+      expect(ante.tz(epoch, "America/New_York").toString()).toBe(new Date(epoch).toString());
+    }
+    expect(ante.tz(NaN, "Europe/Berlin").toString()).toBe("Invalid Date");
+  });
+});
+
+describe("Other calendars", () => {
+  const zoned = Temporal.ZonedDateTime.from("2024-05-15T10:20:30.456[America/New_York]");
+
+  it.each(["hebrew", "japanese", "persian"])(
+    "should read %s dates and date times as their ISO wall clock",
+    (calendar) => {
+      const date = zoned.toPlainDate().withCalendar(calendar);
+      const dateTime = zoned.toPlainDateTime().withCalendar(calendar);
+
+      expect(ante(date, { utc: true }).toISOString()).toBe("2024-05-15T00:00:00.000Z");
+      expect(ante(dateTime, { utc: true }).toISOString()).toBe("2024-05-15T10:20:30.456Z");
+    }
+  );
+
+  it("should keep the ISO calendar for zoned date times of other calendars", () => {
+    const instance = ante(zoned.withCalendar("hebrew"));
+
+    expect(instance.toTemporal().calendarId).toBe("iso8601");
+    expect(instance.toTemporal().equals(zoned)).toBe(true);
+    expect(instance.diff("2024-01-01", "M", { exact: true })).toBeCloseTo(
+      ante(zoned).diff("2024-01-01", "M", { exact: true })
+    );
+  });
+
+  it("should drop the sub-millisecond part of zoned date times", () => {
+    const instance = ante(zoned.add({ microseconds: 789, nanoseconds: 12 }));
+
+    expect(instance.toTemporal().equals(zoned)).toBe(true);
+  });
+});

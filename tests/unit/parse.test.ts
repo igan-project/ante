@@ -1,5 +1,19 @@
-import { ante } from "@/index.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Ante, ante } from "@/index.js";
+import dayjs from "dayjs";
+import "dayjs/locale/es.js";
+import customParseFormat from "dayjs/plugin/customParseFormat.js";
+import timezone from "dayjs/plugin/timezone.js";
+import utc from "dayjs/plugin/utc.js";
+import moment from "moment";
+import "moment/locale/es.js";
+import "moment/locale/fr.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+dayjs.extend(customParseFormat);
+dayjs.extend(utc);
+dayjs.extend(timezone);
+// NOTE: Loading a Moment.js locale makes it the global one.
+moment.locale("en");
 
 describe.concurrent("Parsing", () => {
   beforeEach(() => {
@@ -31,10 +45,831 @@ describe.concurrent("Parsing", () => {
       expect(isNaN(+ante(null))).toBeTruthy();
     });
   });
+});
+
+/**
+ * A fixed "now" for the inputs that default to it: 2026-07-04 11:30 in New York, already July 5th
+ * in Tokyo.
+ */
+const NOW = Date.UTC(2026, 6, 4, 15, 30, 45, 678);
+
+/**
+ * Freezes `Date.now` (which Day.js, Moment.js and antejs all read) at `NOW` for every test of the
+ * enclosing `describe`.
+ */
+const freezeNow = () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+};
+
+/**
+ * The moment and the validity of an instance, a Day.js or a Moment.js object, to compare them.
+ */
+const stateOf = (value: ante.Ante | dayjs.Dayjs | moment.Moment) => [
+  value.valueOf(),
+  value.isValid(),
+];
+
+/**
+ * Compares every input type against Day.js (core, `customParseFormat`, `utc`, `timezone`) and
+ * Moment.js, and Temporal where neither has an equivalent. `TZ` is pinned to "America/New_York".
+ */
+describe("Plain inputs", () => {
+  describe("undefined (now)", () => {
+    freezeNow();
+
+    it("should be now the same as Day.js", () => {
+      expect(+ante()).toBe(NOW);
+      expect(stateOf(ante())).toEqual(stateOf(dayjs()));
+      expect(stateOf(ante(undefined))).toEqual(stateOf(dayjs(undefined)));
+    });
+
+    it("should follow the clock", () => {
+      vi.advanceTimersByTime(1234);
+
+      expect(+ante()).toBe(NOW + 1234);
+      expect(+ante()).toBe(+dayjs());
+    });
+
+    it("should be now in the time zone of the options", () => {
+      const utcNow = ante(undefined, { utc: true });
+
+      expect(+utcNow).toBe(NOW);
+      expect(utcNow.$zone).toBe("UTC");
+      expect(utcNow.hour()).toBe(dayjs.utc().hour());
+      expect(ante(undefined, { zone: "Asia/Tokyo" }).date()).toBe(5);
+      expect(ante().date()).toBe(4);
+    });
+  });
 
   describe("null", () => {
-    it("should be NaN", () => {
-      expect(isNaN(+ante(null))).toBeTruthy();
+    it("should be invalid the same as Day.js", () => {
+      expect(stateOf(ante(null))).toEqual(stateOf(dayjs(null)));
+      expect(ante(null, { utc: true }).isValid()).toBe(false);
+      expect(ante(null, "YYYY").isValid()).toBe(false);
+      expect(ante.tz(null, "Asia/Tokyo").isValid()).toBe(false);
     });
+  });
+
+  describe("Numbers", () => {
+    const numbers = [
+      0,
+      -0,
+      1,
+      -1,
+      0.999,
+      1.5,
+      -1.5,
+      1715767230040,
+      Date.UTC(1969, 11, 31, 23, 59, 59, 999),
+      8.64e15,
+      -8.64e15,
+      8.64e15 + 1,
+      -8.64e15 - 1,
+      Number.MAX_SAFE_INTEGER,
+      Number.MAX_VALUE,
+      Number.MIN_VALUE,
+      Number.NaN,
+      Infinity,
+      -Infinity,
+    ];
+
+    it.each(numbers)("should parse %d the same as Day.js", (value) => {
+      expect(stateOf(ante(value))).toEqual(stateOf(dayjs(value)));
+      expect(stateOf(ante(value, { utc: true }))).toEqual(stateOf(dayjs.utc(value)));
+    });
+
+    it("should truncate fractions toward zero and never keep -0", () => {
+      expect(+ante(1.9)).toBe(1);
+      expect(+ante(-1.9)).toBe(-1);
+      expect(Object.is(ante(-0).$epoch, 0)).toBe(true);
+      expect(Object.is(ante(-0.5).$epoch, 0)).toBe(true);
+    });
+
+    it("should read numbers as moments in any time zone", () => {
+      for (const zone of ["UTC", "Asia/Tokyo", "America/St_Johns"]) {
+        expect(+ante(1715767230040, { zone })).toBe(1715767230040);
+      }
+    });
+  });
+
+  describe("Dates", () => {
+    const dates = [
+      new Date(2024, 4, 15, 10, 20, 30, 40),
+      new Date(0),
+      new Date(-1),
+      new Date(8.64e15),
+      new Date(-8.64e15),
+      new Date(Number.NaN),
+      new Date("garbage"),
+    ];
+
+    it.each(dates)("should parse %s the same as Day.js", (date) => {
+      expect(stateOf(ante(date))).toEqual(stateOf(dayjs(date)));
+      expect(stateOf(ante(date, { utc: true }))).toEqual(stateOf(dayjs.utc(date)));
+    });
+
+    it("should copy the date rather than keep a reference to it", () => {
+      const date = new Date(2024, 4, 15);
+      const instance = ante(date);
+
+      date.setFullYear(2000);
+
+      expect(instance.year()).toBe(2024);
+      expect(instance.toDate()).not.toBe(date);
+    });
+
+    it("should keep the years 0-99 of a date", () => {
+      const date = new Date(0);
+
+      date.setFullYear(50, 0, 1);
+
+      expect(ante(date).year()).toBe(50);
+      expect(dayjs(date).year()).toBe(50);
+    });
+  });
+
+  describe("Instances", () => {
+    it("should keep the moment the same as Day.js", () => {
+      for (const value of ["2024-05-15 10:20", "2024-01-31", null]) {
+        expect(stateOf(ante(ante(value)))).toEqual(stateOf(dayjs(dayjs(value))));
+      }
+    });
+
+    it("should keep the time zone and the locale", () => {
+      const tokyo = ante.tz("2024-05-15 10:20", "Asia/Tokyo").locale("fr");
+      const copy = ante(tokyo);
+
+      expect(copy).not.toBe(tokyo);
+      expect([copy.$epoch, copy.$zone, copy.$locale]).toEqual([tokyo.$epoch, "Asia/Tokyo", "fr"]);
+      // NOTE: Parsables with a time zone of their own keep it over `utc`, not over `zone`.
+      expect(ante(tokyo, { utc: true }).$zone).toBe("Asia/Tokyo");
+      expect(ante(tokyo, { zone: "Europe/Berlin" }).$zone).toBe("Europe/Berlin");
+      expect(ante(tokyo, { zone: "Europe/Berlin" }).hour()).toBe(3);
+      expect(ante(tokyo, { locale: "de" }).locale()).toBe("de");
+    });
+
+    it("should keep invalid instances invalid", () => {
+      expect(ante(ante(null)).isValid()).toBe(false);
+      expect(ante(ante.tz(null, "Asia/Tokyo")).$zone).toBe("Asia/Tokyo");
+    });
+  });
+
+  describe("Temporal values", () => {
+    it("should keep the moment and the time zone of a zoned date time", () => {
+      const zoned = Temporal.ZonedDateTime.from("2024-05-15T10:20:30.040+05:45[Asia/Kathmandu]");
+      const instance = ante(zoned);
+
+      expect(+instance).toBe(zoned.epochMilliseconds);
+      expect(instance.$zone).toBe("Asia/Kathmandu");
+      expect(instance.$Temporal).toBe(zoned);
+      expect([instance.hour(), instance.minute(), instance.utcOffset()]).toEqual([10, 20, 345]);
+      expect(ante(zoned, { zone: "UTC" }).hour()).toBe(4);
+    });
+
+    it("should read an instant as a moment in the system time zone", () => {
+      const instant = Temporal.Instant.from("2024-05-15T10:20:30.040Z");
+
+      expect(stateOf(ante(instant))).toEqual(stateOf(dayjs("2024-05-15T10:20:30.040Z")));
+      expect(ante(instant).$zone).toBeUndefined();
+      expect(ante(instant, { utc: true }).hour()).toBe(10);
+      // NOTE: Nanoseconds are truncated to milliseconds.
+      expect(+ante(Temporal.Instant.fromEpochNanoseconds(1_999_999n))).toBe(1);
+      expect(+ante(Temporal.Instant.fromEpochNanoseconds(-1n))).toBe(-1);
+    });
+
+    it("should read plain date times as wall clocks the same as Day.js strings", () => {
+      for (const value of [
+        "2024-05-15T10:20:30.040",
+        "2024-05-15T10:20:30.123456789",
+        "2024-01-01T00:00",
+        // NOTE: DST, 02:30 doesn't exist (moves forward) and 01:30 happens twice (the earlier one).
+        "2024-03-10T02:30",
+        "2024-11-03T01:30",
+      ]) {
+        expect(stateOf(ante(Temporal.PlainDateTime.from(value)))).toEqual(stateOf(dayjs(value)));
+        expect(stateOf(ante(Temporal.PlainDateTime.from(value), { utc: true }))).toEqual(
+          stateOf(dayjs.utc(value))
+        );
+      }
+    });
+
+    it("should read plain dates as midnight the same as Day.js strings", () => {
+      for (const value of ["2024-05-15", "2024-02-29", "1970-01-01", "2024-03-10", "2024-11-03"]) {
+        expect(stateOf(ante(Temporal.PlainDate.from(value)))).toEqual(stateOf(dayjs(value)));
+        expect(stateOf(ante(Temporal.PlainDate.from(value), { utc: true }))).toEqual(
+          stateOf(dayjs.utc(value))
+        );
+      }
+    });
+
+    it("should read plain values in the time zone the same as Temporal", () => {
+      const zones = ["Asia/Tokyo", "Europe/Berlin", "America/Sao_Paulo", "Pacific/Apia"];
+
+      for (const zone of zones) {
+        // NOTE: São Paulo skipped the midnight of 2018-11-04, Apia the whole of 2011-12-30.
+        for (const value of ["2024-05-15", "2018-11-04", "2011-12-30", "0050-01-01"]) {
+          const date = Temporal.PlainDate.from(value);
+
+          expect(+ante(date, { zone })).toBe(
+            date.toPlainDateTime().toZonedDateTime(zone).epochMilliseconds
+          );
+        }
+        for (const value of ["2024-03-31T02:30", "2024-10-27T02:30", "2011-12-30T12:00"]) {
+          const dateTime = Temporal.PlainDateTime.from(value);
+
+          expect(+ante.tz(dateTime, zone)).toBe(dateTime.toZonedDateTime(zone).epochMilliseconds);
+        }
+      }
+    });
+
+    it("should keep the years 0-99 of plain values", () => {
+      const date = Temporal.PlainDate.from("0050-01-01");
+
+      expect(ante(date).year()).toBe(50);
+      expect(+ante(date)).toBe(date.toZonedDateTime("America/New_York").epochMilliseconds);
+      expect(ante(Temporal.PlainDateTime.from("0005-06-15T10:20"), { utc: true }).format()).toBe(
+        "0005-06-15T10:20:00Z"
+      );
+    });
+  });
+
+  describe("Other values", () => {
+    // NOTE: Not parsables, both libraries fall back to the `Date` constructor.
+    it.each([{}, true, false, [2024, 4, 15]])("should read %j the same as Day.js", (value) => {
+      expect(stateOf(ante(value as never))).toEqual(stateOf(dayjs(value as never)));
+    });
+  });
+});
+
+describe("Strings", () => {
+  const loose = [
+    "2024",
+    "2024-05",
+    "2024-5",
+    "202405",
+    "2024/5",
+    "2024-05-15",
+    "2024-5-5",
+    "2024/05/15",
+    "2024/5/15",
+    "20240515",
+    "2024-05-15 10",
+    "2024-05-15T10",
+    "2024-05-15 10:20",
+    "2024-05-15 1:2",
+    "2024-05-15 10:20:30",
+    "2024-05-15T10:20:30",
+    "2024-05-15t10:20:30",
+    "2024-05-15  10:20",
+    "2024-05-15T 10:20",
+    "20240515 102030",
+    "20240515T102030",
+    "2024-05-15 10:20:30:040",
+    "2024-12-31 23:59:59.999",
+    "2024-02-29",
+    // NOTE: Out of range values overflow the same as the `Date` constructor.
+    "2023-02-29",
+    "2024-02-30",
+    "2024-13-01",
+    "2024-00-10",
+    "2024-05-00",
+    "2024-05-15T24:00",
+    "2024-05-15T25:00",
+    "2024-05-15T10:60",
+    // NOTE: DST, 02:30 doesn't exist (moves forward) and 01:30 happens twice (the earlier one).
+    "2024-03-10 02:30",
+    "2024-03-10 03:00",
+    "2024-11-03 01:30",
+    "2024-11-03 02:00",
+  ];
+  const fractions = [
+    "5",
+    "04",
+    "040",
+    "0405",
+    "12345",
+    "123456",
+    "1234567",
+    "12345678",
+    "123456789",
+  ];
+  const utcAndOffsets = [
+    "2024-05-15T10:20:30Z",
+    "2024-05-15T10:20:30z",
+    "2024-05-15t10:20:30z",
+    "2024-05-15T10:20Z",
+    "2024-05-15Z",
+    "2024-05-15T10:20:30+02:00",
+    "2024-05-15T10:20:30-02:00",
+    "2024-05-15T10:20:30+0200",
+    "2024-05-15T10:20:30-0530",
+    "2024-05-15T10:20:30+05:45",
+    "2024-05-15T10:20:30+14:00",
+    "2024-05-15T10:20:30-12:00",
+    "2024-05-15T10:20:30+00:00",
+    "2024-05-15T10:20:30.123+05:30",
+    "2024-05-15 10:20:30+02:00",
+    "2024-03-10T02:30:00-05:00",
+    "+275760-09-13T00:00:00Z",
+    "+275760-09-13T00:00:00.001Z",
+    "-271821-04-20T00:00:00Z",
+    "-271821-04-19T23:59:59.999Z",
+  ];
+  const whitespace = [
+    " 2024-05-15",
+    "2024-05-15 ",
+    "\t2024-05-15",
+    "2024-05-15\n",
+    " 2024-05-15 10:20 ",
+    "2024-05-15T10:20:30Z ",
+    " 2024-05-15T10:20:30Z",
+  ];
+  const others = [
+    "",
+    " ",
+    "garbage",
+    "NaN",
+    "Infinity",
+    "2024-",
+    "2024--05",
+    "24-05-15",
+    "12345",
+    "1715767230040",
+    "May 15, 2024",
+    "15 May 2024 10:20 GMT+0200",
+    "Wed, 15 May 2024 10:20:30 GMT",
+    "Wed May 15 2024 10:20:30 GMT-0400 (Eastern Daylight Time)",
+    "2024-05-15T10:20:30+25:00",
+    "2024-05-15T10:20:30.Z",
+  ];
+
+  it.each(loose)("should parse the loose %j the same as Day.js", (value) => {
+    expect(stateOf(ante(value))).toEqual(stateOf(dayjs(value)));
+    expect(stateOf(ante(value, { utc: true }))).toEqual(stateOf(dayjs.utc(value)));
+  });
+
+  it.each(fractions)("should parse a fraction of %j the same as Day.js", (fraction) => {
+    for (const value of [`2024-05-15T10:20:30.${fraction}`, `2024-05-15T10:20:30.${fraction}Z`]) {
+      expect(stateOf(ante(value))).toEqual(stateOf(dayjs(value)));
+      expect(stateOf(ante(value, { utc: true }))).toEqual(stateOf(dayjs.utc(value)));
+    }
+  });
+
+  it("should read the first 3 digits of a fraction as milliseconds", () => {
+    // NOTE: Same as Day.js, "5" is 5 ms rather than 500 ms without an offset.
+    expect(ante("2024-05-15T10:20:30.5").millisecond()).toBe(5);
+    expect(ante("2024-05-15T10:20:30.5Z").millisecond()).toBe(500);
+    expect(ante("2024-05-15T10:20:30.123456789").millisecond()).toBe(123);
+    expect(ante("2024-05-15T10:20:30.123456789Z").millisecond()).toBe(123);
+  });
+
+  it.each(utcAndOffsets)("should parse %j the same as Day.js", (value) => {
+    expect(stateOf(ante(value))).toEqual(stateOf(dayjs(value)));
+    expect(stateOf(ante(value, { utc: true }))).toEqual(stateOf(dayjs.utc(value)));
+    // NOTE: A moment, the time zone doesn't change it.
+    expect(+ante.tz(value, "Asia/Tokyo")).toBe(+ante(value));
+  });
+
+  it.each(whitespace)("should parse %j the same as Day.js", (value) => {
+    expect(stateOf(ante(value))).toEqual(stateOf(dayjs(value)));
+  });
+
+  it.each(others)("should parse %j the same as Day.js", (value) => {
+    expect(stateOf(ante(value))).toEqual(stateOf(dayjs(value)));
+  });
+
+  it("should read loose strings as local wall clocks, unlike Date", () => {
+    expect(+ante("2024-05-15")).toBe(+new Date(2024, 4, 15));
+    expect(+ante("2024-05-15")).not.toBe(Date.parse("2024-05-15"));
+    expect(+ante("2024-05-15", { utc: true })).toBe(Date.parse("2024-05-15"));
+  });
+
+  it.each([
+    "\t".repeat(100_000),
+    `${"\t".repeat(100_000)}x`,
+    `${" ".repeat(100_000)}+01:00x`,
+    `2024-05-15${"T".repeat(100_000)}`,
+  ])("should parse long runs of separators in linear time (%#)", (value) => {
+    const start = performance.now();
+    const valid = ante(value).isValid();
+
+    expect(performance.now() - start).toBeLessThan(100);
+    expect(valid).toBe(dayjs(value).isValid());
+  });
+});
+
+describe("Custom formats", () => {
+  freezeNow();
+
+  // NOTE: Every token, and the fields a format doesn't have default to now (2026-07-04 11:30).
+  const cases = [
+    ["2024", "YYYY"],
+    ["24", "YY"],
+    ["5", "M"],
+    ["12", "M"],
+    ["05", "MM"],
+    ["May", "MMM"],
+    ["Sep", "MMM"],
+    ["September", "MMMM"],
+    ["5", "D"],
+    ["31", "D"],
+    ["05", "DD"],
+    ["0", "H"],
+    ["23", "H"],
+    ["07", "HH"],
+    ["7 PM", "h A"],
+    ["07 pm", "hh a"],
+    ["5", "m"],
+    ["05", "mm"],
+    ["5", "s"],
+    ["05", "ss"],
+    ["040", "SSS"],
+    ["1715767230", "X"],
+    ["1715767230.5", "X"],
+    ["-1715767230", "X"],
+    ["1715767230040", "x"],
+    ["-1000", "x"],
+    ["2024-05-15 10:20:30.040", "YYYY-MM-DD HH:mm:ss.SSS"],
+    ["15/05/2024 10:20", "DD/MM/YYYY HH:mm"],
+    ["5/7/2024", "M/D/YYYY"],
+    ["15 5 2024", "D M YYYY"],
+    ["May 15th, 2024 3:04 pm", "MMMM Do, YYYY h:mm a"],
+    ["15th May 2024", "Do MMMM YYYY"],
+    ["1st Jan 2024", "Do MMM YYYY"],
+    ["2nd Feb 2024", "Do MMM YYYY"],
+    ["3rd Mar 2024", "Do MMM YYYY"],
+    ["11th Apr 2024", "Do MMM YYYY"],
+    ["22nd Jun 2024", "Do MMM YYYY"],
+    ["31st Dec 2024", "Do MMM YYYY"],
+    ["2024-05-15T10:20:30Z", "YYYY-MM-DDTHH:mm:ssZ"],
+    ["2024-05-15T10:20:30+05:30", "YYYY-MM-DDTHH:mm:ssZ"],
+    ["2024-05-15T10:20:30-0800", "YYYY-MM-DDTHH:mm:ssZ"],
+    ["2024-05-15T10:20:30+0530", "YYYY-MM-DDTHH:mm:ssZZ"],
+    ["2024-05-15T10:20:30-08:00", "YYYY-MM-DDTHH:mm:ssZZ"],
+    ["2024-05-15T10:20:30.040+05:45", "YYYY-MM-DDTHH:mm:ss.SSSZ"],
+    ["at 2024", "[at] YYYY"],
+    ["2024 at 10", "YYYY [at] H"],
+    ["[2024]", "[[]YYYY[]]"],
+    ["2024 MM", "YYYY [MM]"],
+    ["2024-05-15 extra", "YYYY-MM-DD"],
+    ["2024 2", "YYYY Q"],
+    // NOTE: Missing fields: a year alone is January 1st, a month alone the 1st of the current year.
+    ["2024 15", "YYYY DD"],
+    ["05 15", "MM DD"],
+    ["10:20", "HH:mm"],
+    ["3 PM", "h A"],
+    ["2024-05", "YYYY-MM"],
+  ] as const;
+  // NOTE: Values out of range overflow in Day.js (and antejs), Moment.js makes them invalid.
+  const overflows = [
+    ["2024-02-30", "YYYY-MM-DD"],
+    ["2024-13-01", "YYYY-MM-DD"],
+    ["2024-05-15 25:00", "YYYY-MM-DD HH:mm"],
+    ["2024-05-15 10:61", "YYYY-MM-DD HH:mm"],
+  ] as const;
+  // NOTE: Strings that don't match the format, invalid in Day.js (Moment.js is more lenient).
+  const invalid = [
+    ["garbage", "YYYY-MM-DD"],
+    ["", "YYYY"],
+    ["20", "YYYY"],
+    ["2024", "YYYY-MM"],
+    ["2024-05", "YYYY-MM-DD"],
+    ["2024-5-15", "YYYY-MM-DD"],
+    ["Foo 2024", "MMM YYYY"],
+    ["Sept 2024", "MMM YYYY"],
+    ["2024-05-15T10:20:30.5", "YYYY-MM-DDTHH:mm:ss.SSS"],
+  ] as const;
+
+  it.each(cases)("should parse %j as %j the same as Day.js and Moment.js", (value, format) => {
+    expect(stateOf(ante(value, format))).toEqual(stateOf(dayjs(value, format)));
+    expect(stateOf(ante(value, format))).toEqual(stateOf(moment(value, format)));
+  });
+
+  it.each(cases)("should parse %j as %j in UTC the same as Day.js", (value, format) => {
+    expect(stateOf(ante(value, { format, utc: true }))).toEqual(stateOf(dayjs.utc(value, format)));
+  });
+
+  it.each(overflows)("should overflow %j as %j the same as Day.js", (value, format) => {
+    expect(stateOf(ante(value, format))).toEqual(stateOf(dayjs(value, format)));
+    expect(moment(value, format).isValid()).toBe(false);
+  });
+
+  it.each(invalid)("should not parse %j as %j, the same as Day.js", (value, format) => {
+    expect(stateOf(ante(value, format))).toEqual(stateOf(dayjs(value, format)));
+    expect(ante(value, format).isValid()).toBe(false);
+  });
+
+  it("should read 12 AM as midnight and 12 PM as noon the same as Day.js and Moment.js", () => {
+    for (let hour = 0; hour <= 12; hour += 1) {
+      // NOTE: Day.js's `A` only reads "AM" / "PM" and `a` only "am" / "pm".
+      for (const [meridiem, format, width] of [
+        ["AM", "YYYY-MM-DD h:mm A", 1],
+        ["PM", "YYYY-MM-DD hh:mm A", 2],
+        ["am", "YYYY-MM-DD H:mm a", 1],
+        ["pm", "YYYY-MM-DD HH:mm a", 2],
+      ] as const) {
+        const value = `2024-05-15 ${String(hour).padStart(width, "0")}:30 ${meridiem}`;
+
+        expect(stateOf(ante(value, format))).toEqual(stateOf(dayjs(value, format)));
+        expect(stateOf(ante(value, format))).toEqual(stateOf(moment(value, format)));
+      }
+    }
+    expect(ante("12:00 AM", "hh:mm A").hour()).toBe(0);
+    expect(ante("12:00 PM", "hh:mm A").hour()).toBe(12);
+    expect(ante("12:59 am", "hh:mm a").hour()).toBe(0);
+    expect(ante("01:00 PM", "hh:mm A").hour()).toBe(13);
+    expect(ante("11:59 PM", "hh:mm A").hour()).toBe(23);
+  });
+
+  it("should read the meridiem case-insensitively (the same as Moment.js)", () => {
+    for (const [value, format] of [
+      ["3:30 pm", "h:mm A"],
+      ["3:30 Pm", "h:mm A"],
+      ["3:30 PM", "h:mm a"],
+      ["12:30 Am", "h:mm a"],
+    ] as const) {
+      expect(stateOf(ante(value, format))).toEqual(stateOf(moment(value, format)));
+    }
+    // NOTE: Day.js reads the other case as AM.
+    expect(dayjs("3:30 pm", "h:mm A").hour()).toBe(3);
+  });
+
+  it("should keep 24-hour hours after PM the same as Day.js and Moment.js", () => {
+    for (let hour = 13; hour <= 23; hour += 1) {
+      expect(stateOf(ante(`${hour}:30 PM`, "H:mm A"))).toEqual(
+        stateOf(dayjs(`${hour}:30 PM`, "H:mm A"))
+      );
+      expect(stateOf(ante(`${hour}:30 PM`, "H:mm A"))).toEqual(
+        stateOf(moment(`${hour}:30 PM`, "H:mm A"))
+      );
+    }
+  });
+
+  // NOTE: An hour past 12 is already in 24-hour time, an AM doesn't turn 13:30 into 01:30.
+  it("should keep 24-hour hours after AM the same as Day.js and Moment.js", () => {
+    for (let hour = 13; hour <= 23; hour += 1) {
+      expect(ante(`${hour}:30 AM`, "H:mm A").hour()).toBe(hour);
+      expect(stateOf(ante(`${hour}:30 AM`, "H:mm A"))).toEqual(
+        stateOf(dayjs(`${hour}:30 AM`, "H:mm A"))
+      );
+      expect(stateOf(ante(`${hour}:30 AM`, "H:mm A"))).toEqual(
+        stateOf(moment(`${hour}:30 AM`, "H:mm A"))
+      );
+    }
+  });
+
+  it("should pivot two-digit years at 68 the same as Day.js and Moment.js", () => {
+    for (let year = 0; year < 100; year += 1) {
+      const value = `${String(year).padStart(2, "0")}-05-15`;
+
+      expect(stateOf(ante(value, "YY-MM-DD"))).toEqual(stateOf(dayjs(value, "YY-MM-DD")));
+      expect(stateOf(ante(value, "YY-MM-DD"))).toEqual(stateOf(moment(value, "YY-MM-DD")));
+    }
+    expect(ante("68", "YY").year()).toBe(2068);
+    expect(ante("69", "YY").year()).toBe(1969);
+    expect(ante("00", "YY").year()).toBe(2000);
+    expect(ante("99", "YY").year()).toBe(1999);
+  });
+
+  it("should default the fields a format doesn't have to now", () => {
+    expect(ante("10:20", "HH:mm").format()).toBe("2026-07-04T10:20:00-04:00");
+    expect(ante("15", "DD").format()).toBe("2026-07-15T00:00:00-04:00");
+    expect(ante("05", "MM").format()).toBe("2026-05-01T00:00:00-04:00");
+    expect(ante("2024", "YYYY").format()).toBe("2024-01-01T00:00:00-05:00");
+    expect(ante("2024 15", "YYYY DD").format()).toBe("2024-01-15T00:00:00-05:00");
+  });
+
+  it("should default to now in the time zone of the instance", () => {
+    // NOTE: It is already July 5th in Tokyo, Day.js's `tz` takes the date from the system's zone.
+    const today = Temporal.Instant.fromEpochMilliseconds(NOW)
+      .toZonedDateTimeISO("Asia/Tokyo")
+      .toPlainDate();
+
+    expect(today.toString()).toBe("2026-07-05");
+    expect(+ante.tz("10:20", "HH:mm", "Asia/Tokyo")).toBe(
+      today.toPlainDateTime({ hour: 10, minute: 20 }).toZonedDateTime("Asia/Tokyo")
+        .epochMilliseconds
+    );
+    expect(ante("10:20", { format: "HH:mm", utc: true }).format()).toBe("2026-07-04T10:20:00Z");
+  });
+
+  it("should read an offset or a timestamp as a moment in any time zone", () => {
+    const value = "2024-05-15T10:20:30+05:30";
+
+    for (const zone of ["UTC", "Asia/Tokyo", "Europe/Berlin"]) {
+      expect(+ante.tz(value, "YYYY-MM-DDTHH:mm:ssZ", zone)).toBe(Date.UTC(2024, 4, 15, 4, 50, 30));
+      expect(+ante.tz("1715767230", "X", zone)).toBe(1715767230000);
+    }
+  });
+
+  it("should read wall clocks in a time zone the same as Day.js's tz", () => {
+    for (const zone of ["UTC", "Asia/Tokyo", "Europe/Berlin", "Asia/Kathmandu"]) {
+      const value = "15/05/2024 10:20";
+
+      expect(+ante.tz(value, "DD/MM/YYYY HH:mm", zone)).toBe(
+        +dayjs.tz(value, "DD/MM/YYYY HH:mm", zone)
+      );
+    }
+  });
+
+  it("should read month names in the locale the same as Day.js and Moment.js", () => {
+    for (const [value, format] of [
+      ["15 mayo 2024", "D MMMM YYYY"],
+      ["1 enero 2024", "D MMMM YYYY"],
+      ["15 may 2024", "D MMM YYYY"],
+      ["31 dic 2024", "D MMM YYYY"],
+    ] as const) {
+      expect(stateOf(ante(value, format, "es"))).toEqual(stateOf(dayjs(value, format, "es")));
+      expect(stateOf(ante(value, format, "es"))).toEqual(stateOf(moment(value, format, "es")));
+      expect(ante(value, format, "es").locale()).toBe("es");
+    }
+  });
+});
+
+describe("Intentional differences", () => {
+  it("should keep the years 0000-0099 as written (Day.js reads them as 1900-1999)", () => {
+    for (const [value, year] of [
+      ["0000-01-01", 0],
+      ["0001-05-15", 1],
+      ["0050-01-01", 50],
+      ["0099-12-31 23:59", 99],
+      ["0100-01-01", 100],
+    ] as const) {
+      expect(ante(value).year()).toBe(year);
+      expect(ante(value, "YYYY-MM-DD").year()).toBe(year);
+      expect(ante(value, { utc: true }).year()).toBe(year);
+      expect(ante.tz(value, "Europe/Berlin").year()).toBe(year);
+    }
+    expect(dayjs("0050-01-01").year()).toBe(1950);
+    expect(ante("0050-01-01", { utc: true }).toISOString()).toBe("0050-01-01T00:00:00.000Z");
+    expect(ante("0050-03-01").date()).toBe(1);
+  });
+
+  it("should require the separators of the format (Day.js and Moment.js skip them)", () => {
+    for (const [value, format] of [
+      ["2024/05/15", "YYYY-MM-DD"],
+      ["2024.05.15", "YYYY-MM-DD"],
+      ["x2024", "YYYY"],
+      ["2024-05-15 10.20", "YYYY-MM-DD HH:mm"],
+    ] as const) {
+      expect(ante(value, format).isValid()).toBe(false);
+      expect(dayjs(value, format).isValid()).toBe(true);
+      expect(moment(value, format).isValid()).toBe(true);
+    }
+    expect(+ante("2024/05/15", "YYYY/MM/DD")).toBe(+new Date(2024, 4, 15));
+  });
+
+  it("should read month names case-insensitively, short or long (the same as Moment.js)", () => {
+    for (const value of ["may 2024", "MAY 2024", "mAy 2024"]) {
+      expect(+ante(value, "MMM YYYY")).toBe(+new Date(2024, 4, 1));
+      expect(+ante(value, "MMM YYYY")).toBe(+moment(value, "MMM YYYY"));
+      expect(dayjs(value, "MMM YYYY").isValid()).toBe(false);
+    }
+    expect(+ante("September 2024", "MMM YYYY")).toBe(+new Date(2024, 8, 1));
+    expect(+ante("Sep 2024", "MMMM YYYY")).toBe(+new Date(2024, 8, 1));
+  });
+
+  it("should read a string second argument as a format (Day.js core ignores it)", () => {
+    // NOTE: "es" is the literal "e" followed by the `s` token, "2024-05-15" doesn't match.
+    const instance = ante("2024-05-15", "es");
+
+    expect(instance.isValid()).toBe(false);
+    expect(instance.locale()).toBe("en");
+    expect(+ante("e5", "es")).toBe(+ante("0:0:5", "H:m:s"));
+    // NOTE: The format and locale signature, or the options, set the locale.
+    expect(ante("2024-05-15", "YYYY-MM-DD", "es").locale()).toBe("es");
+    expect(ante("2024-05-15", { locale: "es" }).locale()).toBe("es");
+    expect(+ante("2024-05-15", { locale: "es" })).toBe(+dayjs("2024-05-15"));
+  });
+});
+
+describe("Options", () => {
+  it("should read wall clocks in UTC the same as Day.js", () => {
+    for (const value of ["2024-05-15 10:20", "2024-03-10 02:30", "2024-05-15T10:20:30+02:00"]) {
+      const instance = ante(value, { utc: true });
+
+      expect(stateOf(instance)).toEqual(stateOf(dayjs.utc(value)));
+      expect(instance.$zone).toBe("UTC");
+      expect(instance.format()).toBe(dayjs.utc(value).format());
+    }
+    expect(ante("2024-05-15 10:20", { utc: false }).$zone).toBeUndefined();
+  });
+
+  it("should read wall clocks in a time zone the same as Day.js's tz", () => {
+    for (const zone of ["Asia/Tokyo", "Europe/Berlin", "Asia/Kolkata", "America/Los_Angeles"]) {
+      for (const value of ["2024-05-15 10:20", "2024-01-31", "2024-03-10 02:30"]) {
+        const instance = ante(value, { zone });
+
+        expect(+instance).toBe(+dayjs.tz(value, zone));
+        expect(+instance).toBe(+ante.tz(value, zone));
+        expect(instance.$zone).toBe(zone);
+      }
+    }
+  });
+
+  it("should keep the moment of a string with an offset (Day.js's tz reads its wall clock)", () => {
+    const value = "2024-05-15T10:20:30Z";
+
+    expect(+ante(value, { zone: "Asia/Tokyo" })).toBe(Date.UTC(2024, 4, 15, 10, 20, 30));
+    expect(ante(value, { zone: "Asia/Tokyo" }).hour()).toBe(19);
+    expect(dayjs.tz(value, "Asia/Tokyo").hour()).toBe(10);
+  });
+
+  it("should canonicalize the zone, which takes precedence over utc", () => {
+    expect(ante("2024-05-15", { zone: "asia/tokyo" }).$zone).toBe("Asia/Tokyo");
+    expect(ante("2024-05-15", { zone: "Asia/Tokyo", utc: true }).$zone).toBe("Asia/Tokyo");
+    expect(ante("2024-05-15 10:20", { zone: "+05:30" }).toISOString()).toBe(
+      "2024-05-15T04:50:00.000Z"
+    );
+    expect(() => ante("2024-05-15", { zone: "Mars/Olympus_Mons" })).toThrow(RangeError);
+  });
+
+  it("should set the locale, by name or by object", () => {
+    expect(ante("2024-05-15", { locale: "fr" }).format("MMMM")).toBe("mai");
+    expect(ante("2024-05-15", { locale: "fr" }).locale()).toBe("fr");
+    // NOTE: An unknown locale is the global one, the same as Day.js.
+    expect(ante("2024-05-15", { locale: "xx-invalid-" }).locale()).toBe("en");
+    expect(dayjs("2024-05-15", { locale: "xx-invalid-" }).locale()).toBe("en");
+    expect(ante.locale()).toBe("en");
+  });
+
+  it("should combine the format, the time zone and the locale", () => {
+    const instance = ante("15 mai 2024 10:20", {
+      format: "D MMMM YYYY HH:mm",
+      locale: "fr",
+      zone: "Europe/Paris",
+    });
+
+    expect(instance.toISOString()).toBe("2024-05-15T08:20:00.000Z");
+    expect([instance.$zone, instance.$locale]).toEqual(["Europe/Paris", "fr"]);
+    expect(+ante("15 mai 2024", "D MMMM YYYY", "fr")).toBe(+new Date(2024, 4, 15));
+    expect(+ante("15 mai 2024", "D MMMM YYYY", "fr")).toBe(
+      +moment("15 mai 2024", "D MMMM YYYY", "fr")
+    );
+    expect(+new Ante({ parsable: "15/05/2024", format: "DD/MM/YYYY", utc: true })).toBe(
+      Date.UTC(2024, 4, 15)
+    );
+  });
+
+  it("should ignore a format for parsables other than strings", () => {
+    const date = new Date(2024, 4, 15);
+
+    expect(+ante(date, "YYYY")).toBe(+date);
+    expect(+ante(1715767230040, "YYYY")).toBe(1715767230040);
+    expect(+ante(Temporal.PlainDate.from("2024-05-15"), "DD/MM")).toBe(+date);
+  });
+});
+
+describe("DST when parsing wall clocks", () => {
+  // NOTE: Skipped wall clocks move forward and repeated ones use the earlier offset, the same as
+  // `Date`, Day.js and Temporal's "compatible" disambiguation.
+  const newYork = [
+    "2024-03-10 01:59",
+    "2024-03-10 02:00",
+    "2024-03-10 02:30",
+    "2024-03-10 02:59:59.999",
+    "2024-03-10 03:00",
+    "2024-11-03 00:59",
+    "2024-11-03 01:00",
+    "2024-11-03 01:30",
+    "2024-11-03 01:59:59.999",
+    "2024-11-03 02:00",
+  ];
+
+  it.each(newYork)("should read %j the same as Day.js and Temporal", (value) => {
+    const expected = Temporal.PlainDateTime.from(value.replace(" ", "T")).toZonedDateTime(
+      "America/New_York"
+    ).epochMilliseconds;
+
+    expect(+ante(value)).toBe(expected);
+    expect(+ante(value)).toBe(+dayjs(value));
+    expect(+ante(value, "YYYY-MM-DD HH:mm")).toBe(+dayjs(value, "YYYY-MM-DD HH:mm"));
+  });
+
+  it.each([
+    ["Europe/Berlin", "2024-03-31 02:30"],
+    ["Europe/Berlin", "2024-10-27 02:30"],
+    ["Australia/Lord_Howe", "2024-10-06 02:15"],
+    ["Australia/Lord_Howe", "2024-04-07 01:45"],
+    ["America/Sao_Paulo", "2018-11-04 00:30"],
+    ["Pacific/Apia", "2011-12-30 12:00"],
+    ["Pacific/Chatham", "2024-09-29 02:45"],
+    ["Pacific/Chatham", "2024-04-07 02:45"],
+  ])("should read wall clocks in %s at %j the same as Temporal", (zone, value) => {
+    const expected = Temporal.PlainDateTime.from(value.replace(" ", "T")).toZonedDateTime(zone);
+
+    expect(+ante.tz(value, zone)).toBe(expected.epochMilliseconds);
+    expect(+ante.tz(value, "YYYY-MM-DD HH:mm", zone)).toBe(expected.epochMilliseconds);
+    expect(+ante(value, { zone })).toBe(expected.epochMilliseconds);
+    expect(ante.tz(value, zone).format("YYYY-MM-DD HH:mm Z")).toBe(
+      `${expected.toPlainDate()} ${expected.toPlainTime().toString().slice(0, 5)} ${expected.offset}`
+    );
   });
 });

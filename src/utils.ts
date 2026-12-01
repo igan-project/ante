@@ -1,126 +1,206 @@
-import { ante } from "antejs";
-import { isUndefined } from "./internal.js";
+import type { ante } from "./index.js";
+import {
+  fieldsAt,
+  fromWall,
+  isAnte,
+  isUndefined,
+  shortUnits,
+  timeClip,
+  zoneIdOf,
+  type Wall,
+  type Writable,
+} from "./internal.js";
+import { current, en, locale, locales, type Formats } from "./locale.js";
 
-const getStringDateValues = (
-  tokenOrder: string[],
-  match: RegExpMatchArray,
-  natives: ante.Utils["native"]
-): [number, number, number, number, number, number, number] => {
-  const now = new Date();
-  const result = <[number, number, number, number, number, number, number]>Object.values(natives)
-    .filter((native) => native !== "Day")
-    .map((native) => now[`get${native}`]());
+/**
+ * A compiled format: the regex that matches it, and the token of each capturing group.
+ */
+type Parser = [regex: RegExp, tokens: string[]];
 
-  let am: boolean | undefined;
+/**
+ * Compiled formats, the prototype is `null` so formats such as "constructor" are safe to use.
+ *
+ * NOTE: Formats are compiled once, changes to `tokensMap` don't apply to formats already used.
+ */
+const parsers: Record<string, Parser> = Object.create(null);
 
-  for (let index = 0; index < tokenOrder.length; index += 1) {
-    const token = tokenOrder[index];
-    const rawValue = match[index + 1] ?? "";
-    const value = Number.parseInt(rawValue, 10);
+/**
+ * Compiles a format into the regex used to match it, text in brackets is literal (`"[at] HH:mm"`).
+ *
+ * NOTE: Text after the format is ignored, the same as Day.js and Moment.js (`"2024-05-15 extra"`).
+ */
+const compileFormat = (format: string, tokensMap: Record<string, string>): Parser => {
+  const tokens: string[] = [];
+  // NOTE: Each bracket, token or other character in turn, tokens come before single characters.
+  const source = format.replace(
+    new RegExp(`\\[([^\\]]*)]|${Object.keys(tokensMap).join("|")}|[^]`, "g"),
+    (part, literal?: string) => {
+      const pattern = isUndefined(literal) ? tokensMap[part] : undefined;
 
-    switch (token) {
-      case "YYYY":
-        result[0] = value;
-        break;
-      case "YY":
-        // TODO: why 68?
-        result[0] = value > 68 ? 1900 + value : 2000 + value;
-        break;
-      case "MM":
-      case "M":
-        result[1] = value - 1;
-        break;
-      case "Q":
-        result[1] = (value - 1) * 3 + 1;
-        break;
-      case "DD":
-      case "D":
-        result[2] = value;
-        break;
-      // TODO: "d", "ddd", "ddddd"
-      case "HH":
-      case "H":
-        result[3] = value;
-        break;
-      case "hh":
-      case "h":
-        result[3] = value;
-        am = true;
-        break;
-      case "mm":
-      case "m":
-        result[4] = value;
-        break;
-      case "ss":
-      case "s":
-        result[5] = value;
-        break;
-      case "SSS":
-        result[6] = value;
-        break;
-      case "A":
-      case "a":
-        am = rawValue.toLowerCase() === "am";
-        break;
+      if (isUndefined(pattern)) return (literal ?? part).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+      tokens.push(part);
+
+      return pattern;
+    }
+  );
+
+  return [new RegExp(`^${source}`), tokens];
+};
+
+/**
+ * The lowercase names of each list of names (or the first `length` letters of each), built once per
+ * `key` (the list itself by default).
+ */
+const lowercased = new WeakMap<object, string[]>();
+
+/**
+ * The index of a lowercase name in a list of names, case-insensitively. `-1` when unknown.
+ */
+const indexOfName = (
+  lower: string,
+  names: readonly string[] | undefined,
+  key: object | undefined = names,
+  length?: number
+): number => {
+  if (!names) return -1;
+
+  let lowerNames = lowercased.get(key!);
+
+  if (!lowerNames) {
+    lowercased.set(key!, (lowerNames = names.map((value) => value.slice(0, length).toLowerCase())));
+  }
+
+  return lowerNames.indexOf(lower);
+};
+
+/**
+ * The index of a month name, case-insensitively, among the names of the token first and the other
+ * names second (`MMM` also reads "May" and "September"), then the names used in a date (Russian's
+ * "мая" next to "май", see `Formats`), the same as Day.js's `customParseFormat`. `-1` when
+ * unknown.
+ */
+const monthIndexOf = (name: string, token: string, localeData: Formats) => {
+  const { months, monthsShort } = localeData;
+  const lower = name.toLowerCase();
+  // NOTE: Locales without short names read the first 3 letters of the names, the same as `MMM`.
+  const short = () =>
+    monthsShort ? indexOfName(lower, monthsShort) : indexOfName(lower, months, localeData, 3);
+  let index = token === "MMM" ? short() : indexOfName(lower, months);
+
+  // NOTE: perf, the names in a date are only read (and built) for names that aren't standalone.
+  if (index < 0) index = token === "MMM" ? indexOfName(lower, months) : short();
+  if (index < 0) index = indexOfName(lower, localeData.$months);
+  if (index < 0) index = indexOfName(lower, localeData.$monthsShort);
+
+  return index;
+};
+
+/**
+ * Reads the epoch milliseconds out of a matched format, `NaN` when a value is invalid.
+ *
+ * Fields the format doesn't have default the same as Day.js's `customParseFormat` (and Moment.js):
+ * without a year, the year (and without a month, the month and the date) is the current one,
+ * otherwise the month and date are the first. The time defaults to midnight.
+ */
+const fromMatch = (
+  [, tokens]: Parser,
+  match: RegExpExecArray,
+  timeZone: string | undefined,
+  localeOf: () => ante.Locale
+): number => {
+  const wall: (number | undefined)[] = [];
+  let pm: boolean | undefined;
+  let offset: number | undefined;
+
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
+    const raw = match[index + 1] ?? "";
+    const value = parseInt(raw, 10);
+
+    if (token === "X" || token === "x") return timeClip(+raw * (token === "X" ? 1e3 : 1));
+    if (token === "A" || token === "a") {
+      pm = raw.toLowerCase() === "pm";
+    } else if (token === "Z" || token === "ZZ") {
+      // NOTE: "+05:30", "-0800" and "Z" (minutes east of UTC).
+      offset =
+        raw === "Z" ? 0 : (raw[0] === "-" ? -1 : 1) * (+raw.slice(1, 3) * 60 + +raw.slice(-2));
+    } else if (token === "MMM" || token === "MMMM") {
+      const month = monthIndexOf(raw, token, localeOf());
+
+      if (month < 0) return NaN;
+      wall[1] = month;
+    } else if (token === "YY") {
+      // NOTE: The same pivot as Day.js and Moment.js, "69" is 1969 and "68" is 2068.
+      wall[0] = value + (value > 68 ? 1900 : 2000);
+    } else if (token === "Q") {
+      wall[1] = (value - 1) * 3;
+    } else {
+      const at = tokenIndexes[token];
+
+      if (!isUndefined(at)) wall[at] = at === 1 ? value - 1 : value;
     }
   }
 
-  if (am === false && result[4] >= 12) {
-    result[4] -= 12;
-  }
+  const [year, month, date] = wall;
+  // NOTE: Only read without a year, the rest default to the start of the year (or month).
+  const now = isUndefined(year) ? fieldsAt(Date.now(), timeZone) : [];
+  const values = <Wall>[
+    year ?? now[0],
+    month ?? now[1] ?? 0,
+    date ?? (isUndefined(month) ? now[2] : 1) ?? 1,
+    wall[3] ?? 0,
+    wall[4] ?? 0,
+    wall[5] ?? 0,
+    wall[6] ?? 0,
+  ];
 
-  return result;
+  // NOTE: 12 AM is midnight and 12 PM is noon, hours past 12 are already 24-hour (Day.js, Moment.js).
+  if (!isUndefined(pm) && values[3] < 13) values[3] = (values[3] % 12) + (pm ? 12 : 0);
+
+  return isUndefined(offset) ? fromWall(values, timeZone) : fromWall(values, "UTC") - offset * 6e4;
 };
 
-// TODO: extract `Date` class into a value inside the object to allow changing it in cases like UTC
+/**
+ * The index each numeric token writes to in the wall-clock values (see `Wall`).
+ */
+const tokenIndexes: Record<string, number> = {
+  YYYY: 0,
+  MM: 1,
+  M: 1,
+  Do: 2,
+  DD: 2,
+  D: 2,
+  HH: 3,
+  H: 3,
+  hh: 3,
+  h: 3,
+  mm: 4,
+  m: 4,
+  ss: 5,
+  s: 5,
+  SSS: 6,
+};
+
+/**
+ * Day.js core's loose `YYYY-MM-DD HH:mm:ss.SSS` regex, separators are optional.
+ */
+const REGEX_PARSE =
+  /^(\d{4})[-/]?(\d{1,2})?[-/]?(\d{0,2})[Tt\s]*(\d{1,2})?:?(\d{1,2})?:?(\d{1,2})?[.:]?(\d+)?$/;
+
 export const utils: ante.Utils = {
-  short: {
-    ms: "ms",
-    millisecond: "ms",
-    milliseconds: "ms",
-    s: "s",
-    second: "s",
-    seconds: "s",
-    m: "m",
-    minute: "m",
-    minutes: "m",
-    h: "h",
-    hour: "h",
-    hours: "h",
-    d: "d",
-    day: "d",
-    days: "d",
-    w: "w",
-    week: "w",
-    weeks: "w",
-    D: "D",
-    date: "D",
-    dates: "D",
-    M: "M",
-    month: "M",
-    months: "M",
-    q: "q",
-    quarter: "q",
-    quarters: "q",
-    y: "y",
-    year: "y",
-    years: "y",
-  } as const,
-  native: {
-    y: "FullYear",
-    M: "Month",
-    D: "Date",
-    d: "Day",
-    h: "Hours",
-    m: "Minutes",
-    s: "Seconds",
-    ms: "Milliseconds",
-  } as const,
+  short: <ante.Utils["short"]>(<unknown>shortUnits),
+  wall: { y: 0, M: 1, D: 2, h: 3, m: 4, s: 5, ms: 6 } as const,
+  // NOTE: Longer tokens must come before shorter tokens that share their prefix (`YYYY` before `YY`),
+  // the order of the keys is the order of the alternation in the tokens regex.
   tokensMap: {
     YYYY: "(\\d{4})",
     YY: "(\\d{2})",
+    MMMM: "([^\\d\\s\\-_:/,()]+)",
+    MMM: "([^\\d\\s\\-_:/,()]+)",
     MM: "(\\d{2})",
     M: "(\\d{1,2})",
+    Do: "(\\d{1,2})[^\\d\\s]*",
     DD: "(\\d{2})",
     D: "(\\d{1,2})",
     Q: "([1-4])",
@@ -135,69 +215,104 @@ export const utils: ante.Utils = {
     s: "(\\d{1,2})",
     SSS: "(\\d{3})",
     A: "([A-Za-z]{2})",
-    a: "([a-zA-Z]{2})",
+    a: "([A-Za-z]{2})",
+    ZZ: "([+-]\\d\\d:?\\d\\d|Z)",
+    Z: "([+-]\\d\\d:?\\d\\d|Z)",
+    X: "(-?\\d+(?:\\.\\d+)?)",
+    x: "(-?\\d+)",
   } as const,
-  format: "YYYY-MM-DDTHH:mm:ssZ" as const,
+  format: "YYYY-MM-DDTHH:mm:ssZ",
   cascade(anteClass) {
-    const date = anteClass.$Date;
-
-    for (const [key, native] of <
-      [ante.Unit.Short, ante.Utils["native"][keyof ante.Utils["native"]]][]
-    >Object.entries(this.native)) {
-      anteClass[key] = date[`get${native}`]();
-    }
-
-    anteClass.q = ((anteClass.M / 3) | 0) + 1; // TODO: extract
-    anteClass.w = Math.ceil(
-      ((+new Date(anteClass.y, anteClass.M, anteClass.D + 4 - anteClass.d) -
-        +new Date(
-          new Date(anteClass.y, anteClass.M, anteClass.D + 4 - anteClass.d).getFullYear(),
-          0,
-          1
-        )) /
-        86400000 +
-        1) /
-        7
-    ); // TODO: extract
+    (<Writable>anteClass).$cache = fieldsAt(anteClass.$epoch, anteClass.$zone);
 
     return anteClass;
   },
-  parse(config, format) {
-    if (isUndefined(config)) return new Date();
-    if (config === null) return new Date(NaN); // NOTE: null is an `Invalid Date`.
-    if (
-      typeof config === "string" &&
-      // NOTE: If this is an ISO 8601 string we skip it to save on time
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,})?(Z|[+-]\d{2}:?\d{2})?$/.test(config)
-    ) {
-      format ??= this.format;
+  zone({ parsable, utc, zone }) {
+    // NOTE: An empty time zone throws like any unknown one, only `undefined` is the system's.
+    if (!isUndefined(zone)) return zoneIdOf(zone);
+    // NOTE: Most parsables have no time zone of their own, skip the checks for them.
+    if (typeof parsable !== "object" || parsable === null || parsable instanceof Date) {
+      return utc ? "UTC" : undefined;
+    }
+    if (isAnte(parsable)) return parsable.$zone;
+    if (parsable instanceof Temporal.ZonedDateTime) return parsable.timeZoneId;
 
-      format = format.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const tokensRegex = new RegExp(
-        Object.keys(this.tokensMap)
-          .toSorted((a, b) => b.length - a.length)
-          .join("|"),
-        "g"
+    return utc ? "UTC" : undefined;
+  },
+  parse(config, timeZone) {
+    const { parsable, format } = config;
+
+    if (parsable === null) return NaN; // NOTE: null is invalid.
+    // NOTE: `Date.now` rather than `Temporal.Now` so fake timers apply.
+    if (isUndefined(parsable)) return Date.now();
+    if (typeof parsable === "number") return timeClip(parsable);
+    if (typeof parsable === "string") {
+      if (format) {
+        const parser = (parsers[format] ??= compileFormat(format, this.tokensMap));
+        const match = parser[0].exec(parsable);
+
+        // NOTE: Strings that don't start with the format are invalid, the same as `customParseFormat`.
+        return match
+          ? fromMatch(parser, match, timeZone, () => locales[localeNameOf(config)] ?? en)
+          : NaN;
+      }
+      // NOTE: Strings in UTC or with an offset skip the regex, it can't match a `+` or a `-` after
+      // the time separator (and backtracks a lot to find out). The offset and the separator are
+      // found apart, as one regex (`[t\s].*<offset>$`) is quadratic on long runs of whitespace.
+      const offset = /z$/i.test(parsable) ? undefined : /[+-]\d\d:?\d\d$/.exec(parsable);
+      const separator = offset ? parsable.search(/[t\s]/i) : -1;
+      if (offset !== undefined && (separator < 0 || separator > offset!.index)) {
+        const match = REGEX_PARSE.exec(parsable);
+
+        // NOTE: Same as Day.js, local time, "00" is a valid (overflowing) date and only the first
+        // 3 digits of the fraction are read as is ("5" is 5ms).
+        if (match) {
+          return fromWall(
+            [
+              +match[1]!,
+              +(match[2] ?? 1) - 1 || 0,
+              +(match[3] || 1),
+              +(match[4] ?? 0),
+              +(match[5] ?? 0),
+              +(match[6] ?? 0),
+              +(match[7] ?? "0").slice(0, 3),
+            ],
+            timeZone
+          );
+        }
+      }
+
+      return Date.parse(parsable);
+    }
+    if (parsable instanceof Date) return parsable.getTime();
+    if (isAnte(parsable)) return parsable.$epoch;
+    if (parsable instanceof Temporal.ZonedDateTime || parsable instanceof Temporal.Instant) {
+      return parsable.epochMilliseconds;
+    }
+    if (parsable instanceof Temporal.PlainDate || parsable instanceof Temporal.PlainDateTime) {
+      // NOTE: The fields of other calendars (Hebrew, …) aren't the ISO wall clock.
+      const {
+        year,
+        month,
+        day,
+        hour = 0,
+        minute = 0,
+        second = 0,
+        millisecond = 0,
+      } = <Temporal.PlainDateTime>(
+        (parsable.calendarId === "iso8601" ? parsable : parsable.withCalendar("iso8601"))
       );
 
-      const tokenOrder: string[] = [];
-      const regexString = format.replace(tokensRegex, (match) => {
-        tokenOrder.push(match);
-        return this.tokensMap[match] ?? ""; // NOTE: ?? is not actually possible, just for type-safety
-      });
-
-      const parserRegex = new RegExp(`^${regexString}$`);
-
-      const match = parserRegex.exec(config);
-
-      if (match) {
-        const result = getStringDateValues(tokenOrder, match, this.native);
-
-        return new Date(...result);
-      }
+      return fromWall([year, month - 1, day, hour, minute, second, millisecond], timeZone);
     }
-    if (ante.isAnte(config)) return new Date(config.$Date);
-
-    return new Date(config);
+    // NOTE: Everything else is read the same as the `Date` constructor would (Dates, ISO 8601, …).
+    return new Date(<string>parsable).getTime();
   },
 };
+
+/**
+ * The name of the locale of a config: its `locale` (resolved and registered), the locale of the
+ * instance it parses, or the global one. Unknown locales are the global one, the same as Day.js.
+ */
+export const localeNameOf = ({ locale: preset, parsable }: ante.Config): string =>
+  (preset && locale(preset, undefined, true)) || (isAnte(parsable) ? parsable.$locale : current);
