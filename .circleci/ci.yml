@@ -79,6 +79,26 @@ jobs:
           command: pnpm turbo test:bundle
       - post
 
+  test-browser:
+    executor: node
+    steps:
+      # NOTE: No Turbo, `test:browser` runs Vitest directly.
+      - install
+      - restore_cache:
+          keys:
+            - playwright-{{ checksum "pnpm-lock.yaml" }}
+      - run:
+          name: Install Browsers 🌐
+          # NOTE: `--with-deps` installs the system libraries (with sudo), the browsers are cached.
+          command: pnpm exec playwright install --with-deps chromium firefox webkit
+      - save_cache:
+          key: playwright-{{ checksum "pnpm-lock.yaml" }}
+          paths:
+            - ~/.cache/ms-playwright
+      - run:
+          name: Test Browsers (Chromium, Firefox, WebKit) 🧭
+          command: pnpm test:browser
+
   pages:
     executor: node
     steps:
@@ -138,6 +158,7 @@ workflows:
       - test-bundle:
           requires:
             - build
+      - test-browser
       - pages:
           requires:
             - test
