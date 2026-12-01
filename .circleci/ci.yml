@@ -3,6 +3,12 @@ version: 2.1
 orbs:
   node: circleci/node@7.2.1
 
+executors:
+  # NOTE: antejs needs native `Temporal`, which ships unflagged from Node 26.
+  node:
+    docker:
+      - image: cimg/node:26.13
+
 commands:
   pre:
     description: "Initial setup - checkout, PNPM and restore Turbo cache"
@@ -29,16 +35,16 @@ commands:
 
 jobs:
   analyze:
-    executor: node/default
+    executor: node
     steps:
       - pre
       - run:
-          name: Formatting 🖌️ & Linting 🧹 & Spelling 📝
-          command: pnpm turbo run format:check lint spell
+          name: Formatting 🖌️ & Linting 🧹 & Spelling 📝 & Unused Code ✂️
+          command: pnpm turbo run format:check lint spell knip
       - post
 
   build:
-    executor: node/default
+    executor: node
     steps:
       - pre
       - run:
@@ -51,7 +57,7 @@ jobs:
       - post
 
   test:
-    executor: node/default
+    executor: node
     steps:
       - pre
       - run:
@@ -60,7 +66,7 @@ jobs:
       - post
 
   test-bundle:
-    executor: node/default
+    executor: node
     steps:
       - pre
       - attach_workspace:

@@ -3,8 +3,7 @@
   "env": {
     "builtin": true,
     "es2022": true,
-    "node": true,
-    "browser": false
+    "node": true
   },
   "plugins": ["typescript", "unicorn", "oxc", "jsdoc", "eslint", "vitest"],
   "categories": {
@@ -12,26 +11,12 @@
     "suspicious": "error",
     "perf": "error"
   },
-  "globals": {
-    "console": "readonly",
-    "module": "readonly",
-    "exports": "readonly",
-    "require": "readonly",
-    "define": "readonly",
-    "Intl": "readonly",
-    "Uint8Array": "readonly"
-  },
   "overrides": [
     {
       "files": ["src/**"],
-      "rules": { "typescript/consistent-type-imports": "error" }
-    },
-    {
-      "files": ["**/*.test.ts", "**/*.spec.ts"],
-      "env": {
-        "vitest": true
+      "rules": {
+        "typescript/consistent-type-imports": "error"
       }
     }
-  ],
-  "ignorePatterns": ["node_modules", "dist"]
+  ]
 }
