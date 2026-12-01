@@ -139,7 +139,10 @@ jobs:
               echo "The deploy key isn't in Project Settings → SSH Keys." >&2
               exit 1
             fi
-            export GIT_SSH_COMMAND="ssh -i ${key_file} -o IdentitiesOnly=yes"
+            # NOTE: The checkout is over HTTPS (CircleCI's GitHub App), so github.com's host key isn't known
+            # yet. GitHub's published key (`gh api meta`), and no prompts: a missing key fails, never hangs.
+            echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> ~/.ssh/known_hosts
+            export GIT_SSH_COMMAND="ssh -i ${key_file} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes"
             touch site/.nojekyll
             # NOTE: Build on top of the existing branch so the push is a fast-forward, never a force.
             # `ls-remote --exit-code` exits 2 only when the branch is missing, anything else is a real failure.
