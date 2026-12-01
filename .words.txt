@@ -1,2 +1,15 @@
 igan
 antejs
+luxon
+parsables
+Kolkata
+CLDR
+mercredi
+SSSZ
+SSSZZ
+geresh
+brotlied
+Kiritimati
+Eucla
+enero
+formatjs
