@@ -1,7 +1,7 @@
 {
   "name": "antejs",
   "version": "0.1.0-alpha.0",
-  "description": "Ante is an immutable date / time / locale library alternative to Moment.js (or Day.js)",
+  "description": "Ante is an immutable date / time / locale library built on Temporal and Intl, a modern ESM alternative to Day.js (and Moment.js) with the same API",
   "keywords": [
     "ISO-8601",
     "antejs",
