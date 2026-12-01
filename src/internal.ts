@@ -139,23 +139,27 @@ const cycle = 12_622_780_800_000;
 type OffsetWindow = [start: number, end: number, offset: number];
 
 /**
- * The offsets each time zone had and the epochs they apply to, between two transitions.
+ * The offsets each time zone had and the epochs they apply to (between two transitions), by the
+ * bucket of 2^31 ms (about 25 days) of the epochs they were looked up for. A bucket with a
+ * transition has a window on each side.
  */
-const offsetWindows = new Map<string, OffsetWindow[]>();
+const offsetWindows = new Map<string, Map<number, OffsetWindow[]>>();
 
 /**
  * The UTC offset in milliseconds of valid epoch milliseconds in a time zone (not the system's),
  * along with the range of epochs `[start, end)` that share it.
  *
- * NOTE: The windows of up to 32 lookups are cached per time zone, an application's epochs tend to
- * fall in a few of them (summer and winter time) so most lookups skip Temporal.
+ * NOTE: Up to 4096 buckets (about 280 years) are cached per time zone, so most lookups skip
+ * Temporal however far apart the epochs of an application are.
  */
 const offsetWindowOf = (epoch: number, timeZone: string): OffsetWindow => {
-  let windows = offsetWindows.get(timeZone);
+  let buckets = offsetWindows.get(timeZone);
 
-  if (!windows) offsetWindows.set(timeZone, (windows = []));
+  if (!buckets) offsetWindows.set(timeZone, (buckets = new Map()));
 
-  let window = windows.find(([start, end]) => epoch >= start && epoch < end);
+  const bucket = Math.floor(epoch / 2 ** 31);
+  let windows = buckets.get(bucket);
+  let window = windows?.find(([start, end]) => epoch >= start && epoch < end);
 
   if (!window) {
     // NOTE: The previous transition is strictly before, a nanosecond later it includes a transition
@@ -165,7 +169,10 @@ const offsetWindowOf = (epoch: number, timeZone: string): OffsetWindow => {
       timeZone
     );
 
-    if (windows.length > 31) windows.length = 0;
+    if (!windows) {
+      if (buckets.size > 4095) buckets.clear();
+      buckets.set(bucket, (windows = []));
+    }
     windows.push(
       (window = [
         zoned.getTimeZoneTransition("previous")?.epochMilliseconds ?? -Infinity,
@@ -215,8 +222,18 @@ export const fromWall = (wall: Wall, timeZone: string | undefined): number => {
   if (epoch - 1.728e8 >= start && epoch + 1.728e8 < end) return timeClip(epoch - offset);
 
   try {
-    // NOTE: The UTC date time of the epoch is the wall clock.
-    return fromEpoch(epoch, "UTC")!.toPlainDateTime().toZonedDateTime(timeZone).epochMilliseconds;
+    // NOTE: The UTC fields of the epoch are the wall clock (`Date` is faster than a UTC Temporal).
+    const utc = new Date(epoch);
+
+    return new Temporal.PlainDateTime(
+      utc.getUTCFullYear(),
+      utc.getUTCMonth() + 1,
+      utc.getUTCDate(),
+      utc.getUTCHours(),
+      utc.getUTCMinutes(),
+      utc.getUTCSeconds(),
+      utc.getUTCMilliseconds()
+    ).toZonedDateTime(timeZone).epochMilliseconds;
   } catch {
     // NOTE: The edges of the range can be out of it once the offset is applied.
     return NaN;

@@ -3,13 +3,10 @@ import { lengths, shortUnit } from "./internal.js";
 import { valueOfAdd } from "./manipulate.js";
 
 /**
- * The Temporal unit each short unit is measured in, the quarter is measured in months.
+ * The Temporal unit each calendar unit is measured in (the quarter in months), time units are exact
+ * time.
  */
-const temporalUnits: Partial<Record<ante.Unit.Short, Temporal.DateUnit | Temporal.TimeUnit>> = {
-  ms: "millisecond",
-  s: "second",
-  m: "minute",
-  h: "hour",
+const temporalUnits: Partial<Record<ante.Unit.Short, Temporal.DateUnit>> = {
   d: "day",
   w: "week",
   M: "month",
@@ -50,15 +47,24 @@ export const diff = (
 
   if (!instance.$valid || !other.$valid) return NaN;
 
-  if (exact) {
-    const temporalUnit = (unit && temporalUnits[unit]) || "millisecond";
+  if (exact && unit && temporalUnits[unit]) {
+    const temporalUnit = temporalUnits[unit]!;
     // NOTE: Both are valid, so both are built.
     const start = <Temporal.ZonedDateTime>other.$Temporal;
+    const end = <Temporal.ZonedDateTime>instance.$Temporal;
 
+    // NOTE: perf, whole units are rounded by `until` itself, `total` would do the calendar math again.
     result =
-      start
-        .until(<Temporal.ZonedDateTime>instance.$Temporal, { largestUnit: temporalUnit })
-        .total({ unit: temporalUnit, relativeTo: start }) / (unit === "q" ? 3 : 1);
+      (float
+        ? start.until(end).total({ unit: temporalUnit, relativeTo: start })
+        : start.until(end, {
+            largestUnit: temporalUnit,
+            smallestUnit: temporalUnit,
+            roundingMode: "trunc",
+          })[`${temporalUnit}s`]) / (unit === "q" ? 3 : 1);
+  } else if (exact) {
+    // NOTE: Time units (and a missing or unknown unit, milliseconds) are exact time, no Temporal needed.
+    result = (instance.$epoch - other.$epoch) / ((unit && lengths[unit]) || 1);
   } else if (unit === "M" || unit === "q" || unit === "y") {
     result = monthDiff(instance, other) / (unit === "M" ? 1 : unit === "q" ? 3 : 12);
   } else {
