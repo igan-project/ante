@@ -7,7 +7,7 @@ executors:
   # NOTE: antejs needs native `Temporal`, which ships unflagged from Node 26.
   node:
     docker:
-      - image: cimg/node:26.13
+      - image: cimg/node:26.13.1
 
 commands:
   install:
