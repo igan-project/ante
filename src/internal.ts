@@ -1,8 +1,9 @@
-import { ante } from "antejs";
+import type { ante } from "./index.js";
 
 /**
  * NOTE: The purpose of these functions is to minimize the overall size of the library. They are not
- * exported for that reason.
+ * exported for that reason. This module has no runtime imports, so every other module can import it
+ * without a cycle.
  */
 
 /**
@@ -11,8 +12,308 @@ import { ante } from "antejs";
 export const isUndefined = (value: unknown): value is undefined => value === undefined;
 
 /**
- * Returns the value of the provided unit in the ante class, if no unit is provided will return the
- * value of the class itself.
+ * Wall-clock values in the order of the `Date` constructor's arguments, the month is 0-indexed.
+ *
+ * NOTE: `ante.$.wall` maps each unit to its index in this tuple.
  */
-export const valueOfPossibleUnit = (that: ante.Parsable, unit: ante.Unit | undefined): number =>
-  +(unit ? ante(that)[ante.utils.short[unit]] : ante.utils.parse(that));
+export type Wall = [
+  year: number,
+  month: number,
+  date: number,
+  hour: number,
+  minute: number,
+  second: number,
+  millisecond: number,
+];
+
+/**
+ * Checks if a value is an instance, by the marker on the prototype (see `ante.isAnte`).
+ */
+export const isAnte = (that: unknown): that is ante.Ante =>
+  !!that && typeof that === "object" && ("$isAnteClass" satisfies ante.Fields.Marker) in that;
+
+/**
+ * Every short unit and its long name, used to generate both `short` and the unit accessors.
+ */
+export const unitEntries = Object.entries({
+  ms: "millisecond",
+  s: "second",
+  m: "minute",
+  h: "hour",
+  d: "day",
+  w: "week",
+  D: "date",
+  M: "month",
+  q: "quarter",
+  y: "year",
+} satisfies ante.Unit.Map) as [ante.Unit.Short, ante.Unit.Long][];
+
+/**
+ * Every unit spelling and its short unit, exposed as `ante.$.short`. The prototype is `null` so
+ * names such as "constructor" are unknown units.
+ */
+export const shortUnits: Record<string, ante.Unit.Short> = Object.create(null);
+
+for (const [unit, name] of unitEntries) {
+  shortUnits[unit] = shortUnits[name] = shortUnits[`${name}s`] = unit;
+}
+
+/**
+ * Normalizes any unit into its short variation, case-insensitively like Day.js's `prettyUnit`.
+ *
+ * NOTE: `D` (date) and `M` (month) are exact matches, `d` and `m` are what their lowercase resolves
+ * to. Unknown units return `undefined`.
+ */
+export const shortUnit = (uglyUnit: string): ante.Unit.Short =>
+  <ante.Unit.Short>(shortUnits[uglyUnit] ?? shortUnits[String(uglyUnit).toLowerCase()]);
+
+/**
+ * Milliseconds in each unit of a fixed length: the units `add` and `startOf` treat as absolute time
+ * (shorter than a day) and the units `diff` measures in elapsed time.
+ */
+export const lengths: Partial<Record<ante.Unit.Short, number>> = {
+  ms: 1,
+  s: 1e3,
+  m: 6e4,
+  h: 36e5,
+  d: 864e5,
+  w: 6048e5,
+};
+
+/**
+ * Validated time zones and their canonical ids (`"asia/tokyo"` is `"Asia/Tokyo"`).
+ */
+const zoneIds = new Map<string, string>();
+
+/**
+ * The canonical id of a time zone (an IANA name or an offset such as `"+05:30"`).
+ *
+ * @throws { RangeError } When the time zone is unknown, the same as `Temporal` and `Intl`.
+ */
+export const zoneIdOf = (timeZone: string): string => {
+  let id = zoneIds.get(timeZone);
+
+  if (isUndefined(id)) {
+    zoneIds.set(timeZone, (id = new Temporal.ZonedDateTime(0n, timeZone).timeZoneId));
+  }
+
+  return id;
+};
+
+/**
+ * Clips epoch milliseconds the same as `Date` does: fractions are truncated and values outside of
+ * ±8.64e15 are `NaN` (invalid).
+ */
+export const timeClip = (epoch: number): number =>
+  Math.abs(epoch) <= 8.64e15 ? Math.trunc(epoch) + 0 : NaN;
+
+/**
+ * Builds the zoned date time of epoch milliseconds, `null` when invalid. An `undefined` time zone
+ * is the system's (`Temporal.Now.timeZoneId()`).
+ *
+ * NOTE: This is the only place instances build a `Temporal.ZonedDateTime`, see `Ante#$Temporal`.
+ */
+export const fromEpoch = (
+  epoch: number,
+  timeZone: string | undefined
+): Temporal.ZonedDateTime | null =>
+  epoch === epoch
+    ? new Temporal.ZonedDateTime(BigInt(epoch) * 1_000_000n, timeZone ?? Temporal.Now.timeZoneId())
+    : null;
+
+/**
+ * The offset each time zone had last and the epochs it applies to, between two transitions.
+ */
+const offsetWindows = new Map<string, [start: number, end: number, offset: number]>();
+
+/**
+ * The UTC offset in milliseconds of valid epoch milliseconds in a time zone (not the system's),
+ * along with the range of epochs `[start, end)` that share it.
+ *
+ * NOTE: The window of the last lookup is cached per time zone, the epochs of an application tend to
+ * be close to each other so most lookups skip Temporal.
+ */
+const offsetWindowOf = (
+  epoch: number,
+  timeZone: string
+): [start: number, end: number, offset: number] => {
+  let window = offsetWindows.get(timeZone);
+
+  if (!window || epoch < window[0] || epoch >= window[1]) {
+    // NOTE: The previous transition is strictly before, a nanosecond later it includes a transition
+    // at the epoch itself and nothing else changes (transitions are whole seconds).
+    const zoned = new Temporal.ZonedDateTime(
+      BigInt(epoch) * 1_000_000n + BigInt(epoch < 8.64e15),
+      timeZone
+    );
+
+    offsetWindows.set(
+      timeZone,
+      (window = [
+        zoned.getTimeZoneTransition("previous")?.epochMilliseconds ?? -Infinity,
+        zoned.getTimeZoneTransition("next")?.epochMilliseconds ?? Infinity,
+        zoned.offsetNanoseconds / 1e6,
+      ])
+    );
+  }
+
+  return window;
+};
+
+/**
+ * Converts wall-clock values in a time zone into epoch milliseconds, `NaN` when invalid. An
+ * `undefined` time zone is the system's.
+ *
+ * Out of range values overflow into the next unit the same as the `Date` constructor (e.g. `[2024,
+ * 0, 32]` is February 1st), times the time zone skips move forward and repeated times use the
+ * earlier offset (the same as `Date`, and Temporal's `"compatible"` disambiguation).
+ *
+ * NOTE: Only time zones other than the system's and UTC build a Temporal value, and only close to
+ * their transitions (see `offsetWindowOf`).
+ */
+export const fromWall = (wall: Wall, timeZone: string | undefined): number => {
+  const [year, month, date, hour, minute, second, millisecond] = wall;
+  // NOTE: The constructor and `Date.UTC` read years 0-99 as 1900-1999, those take a detour.
+  const short = year > -1 && year < 100;
+
+  if (isUndefined(timeZone)) {
+    if (!short) return new Date(year, month, date, hour, minute, second, millisecond).getTime();
+
+    const local = new Date(0);
+    local.setFullYear(year, month, date);
+
+    return local.setHours(hour, minute, second, millisecond);
+  }
+
+  // NOTE: 400 years (146,097 days) later the calendar repeats itself.
+  const epoch = short
+    ? Date.UTC(Math.trunc(year) + 400, month, date, hour, minute, second, millisecond) -
+      12_622_780_800_000
+    : Date.UTC(year, month, date, hour, minute, second, millisecond);
+
+  if (timeZone === "UTC" || epoch !== epoch) return epoch;
+
+  // NOTE: Two days away from any transition (more than any offset) the wall clock has one epoch.
+  const [start, end, offset] = offsetWindowOf(epoch, timeZone);
+
+  if (epoch - 1.728e8 >= start && epoch + 1.728e8 < end) return timeClip(epoch - offset);
+
+  try {
+    // NOTE: The UTC date time of the epoch is the wall clock.
+    return fromEpoch(epoch, "UTC")!.toPlainDateTime().toZonedDateTime(timeZone).epochMilliseconds;
+  } catch {
+    // NOTE: The edges of the range can be out of it once the offset is applied.
+    return NaN;
+  }
+};
+
+/**
+ * The number of days in a (0-indexed, overflowing) month, `NaN` when either value isn't finite.
+ */
+export const daysInMonth = (year: number, month: number): number => {
+  const index = month - Math.floor(month / 12) * 12;
+  const fullYear = year + (month - index) / 12;
+
+  // NOTE: Months alternate between 31 and 30 days, restarting in August.
+  return index === 1
+    ? fullYear % 4 || (!(fullYear % 100) && fullYear % 400)
+      ? 28
+      : 29
+    : 31 - ((index % 7) % 2);
+};
+
+/**
+ * The number of days in a year (any year, 0-99 and negative ones included).
+ */
+export const daysInYear = (year: number): number => daysInMonth(year, 1) + 337;
+
+/**
+ * The week of the year of a date, for weeks starting on `weekStart` (0 is Sunday) where the first
+ * week is the first one with at least `minimalDays` days in the year (Moment.js's `w`, Day.js's
+ * `weekOfYear` with its `yearStart`). ISO weeks start on Monday with 4 minimal days.
+ *
+ * NOTE: A week belongs to the year of its day `7 - minimalDays` (the Thursday of ISO weeks), it is
+ * the week of that day in its year. Pure arithmetic on the fields, it doesn't depend on the time
+ * zone. `NaN` when invalid.
+ */
+export const weekOfYear = (
+  { y, M, D, d }: ante.Ante,
+  weekStart: number,
+  minimalDays: number
+): number => {
+  // NOTE: The days before the month in a common year are `⌊(367 × M + 5) / 12⌋` (minus 2 after
+  // February), and the day of the year (0-indexed) of that day of the week.
+  let day =
+    Math.floor((367 * M + 5) / 12) +
+    (M > 1 ? daysInYear(y) - 367 : 0) +
+    D -
+    ((d - weekStart + 7) % 7) +
+    6 -
+    minimalDays;
+
+  if (day < 0) day += daysInYear(y - 1);
+  else if (day >= daysInYear(y)) day -= daysInYear(y);
+
+  return Math.floor(day / 7) + 1;
+};
+
+/**
+ * A whole number as a 32-bit integer (`-0` is `0`, `NaN` stays as is).
+ *
+ * NOTE: perf, a single non-integer value (`120` out of a division, `-0`) turns the fields cache
+ * into an array of doubles, which makes every getter slower.
+ */
+export const integer = (value: number): number => value | 0 || (value === value ? 0 : NaN);
+
+/**
+ * The unit fields of epoch milliseconds in a time zone (`undefined` is the system's), in the order
+ * of `cachedFields`, followed by the UTC offset in seconds (east of UTC) in time zones other than
+ * the system's (see `Ante#utcOffset`). Every value is `NaN` when invalid.
+ *
+ * NOTE: The system's time zone and UTC are read off a `Date`, other time zones add their offset
+ * (cached between transitions) without building a `Temporal` value.
+ */
+export const fieldsAt = (epoch: number, timeZone: string | undefined): number[] => {
+  // NOTE: Direct calls are much faster than looping.
+  if (isUndefined(timeZone)) {
+    const date = new Date(epoch);
+
+    return [
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+      date.getDay(),
+      date.getHours(),
+      date.getMinutes(),
+      date.getSeconds(),
+      date.getMilliseconds(),
+    ];
+  }
+
+  // NOTE: Shifted by the offset, the UTC fields are the wall clock.
+  const offset =
+    epoch !== epoch ? NaN : timeZone === "UTC" ? 0 : offsetWindowOf(epoch, timeZone)[2];
+  const date = new Date(epoch + offset);
+
+  return [
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+    date.getUTCDay(),
+    date.getUTCHours(),
+    date.getUTCMinutes(),
+    date.getUTCSeconds(),
+    date.getUTCMilliseconds(),
+    integer(offset / 1e3),
+  ];
+};
+
+/**
+ * The wall-clock values of an instance.
+ */
+export const wallOf = ({ y, M, D, h, m, s, ms }: ante.Ante): Wall => [y, M, D, h, m, s, ms];
+
+/**
+ * The unit fields `ante.$.cascade` computes, in the order of its cache.
+ */
+export const cachedFields = ["y", "M", "D", "d", "h", "m", "s", "ms"] as const;

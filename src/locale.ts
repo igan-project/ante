@@ -1,0 +1,192 @@
+import type { ante } from "./index.js";
+
+/**
+ * English ordinals ("1st", "2nd", "3rd", "11th"), the same suffixes as Day.js's `en` (without the
+ * brackets it wraps them in).
+ */
+const ordinal = (number: number): string => {
+  const suffixes = ["th", "st", "nd", "rd"];
+  const value = number % 100;
+
+  return number + (suffixes[(value - 20) % 10] || suffixes[value] || "th");
+};
+
+/**
+ * The built-in English locale, the same as Day.js's `en`: the short names are sliced off the long
+ * ones (`"Jan"`, `"Sun"`, `"Su"`) and weeks start on Sunday.
+ */
+export const en: ante.Locale = {
+  name: "en",
+  weekdays: "Sunday_Monday_Tuesday_Wednesday_Thursday_Friday_Saturday".split("_"),
+  months:
+    "January_February_March_April_May_June_July_August_September_October_November_December".split(
+      "_"
+    ),
+  ordinal,
+};
+
+/**
+ * Every locale already resolved or registered, keyed by lowercase name (Day.js's `Ls`). The
+ * prototype is `null` so names such as "constructor" are safe to look up.
+ */
+export const locales: Record<string, ante.Locale> = Object.assign(Object.create(null), { en });
+
+/**
+ * The name of the global locale, the one new instances use.
+ *
+ * NOTE: Exported as a live binding, instances read it without a call.
+ */
+export let current = "en";
+
+/**
+ * CLDR's territories whose first week of the year needs 4 days (`<minDays count="4">`).
+ */
+const MIN_DAYS_4 =
+  "AD AN AT AX BE BG CH CZ DE DK EE ES FI FJ FO FR GB GF GG GI GP GR HU IE IM IS IT JE LI LT LU MC MQ NL NO PL PT RE RU SE SJ SK SM VA";
+
+/**
+ * A locale with the month names used in a date (`$months`, `$monthsShort`), Russian's genitive
+ * "мая" next to the standalone "май". Only `Intl` locales have them, and only when they differ.
+ *
+ * NOTE: Day.js's `months.f` (and `months.s`), its locale files make `months` a function for those.
+ */
+export type Formats = ante.Locale & {
+  $months?: readonly string[] | undefined;
+  $monthsShort?: readonly string[] | undefined;
+};
+
+/**
+ * Builds a locale out of `Intl`, `undefined` when the tag is invalid or unsupported.
+ *
+ * NOTE: Names are standalone forms (Russian's nominative "май"), plus the month names used in a
+ * date where they differ (its genitive "мая", see `Formats`). There's no `Intl` API for ordinal
+ * suffixes so only English has them.
+ */
+const fromIntl = (name: string): ante.Locale | undefined => {
+  try {
+    if (!Intl.DateTimeFormat.supportedLocalesOf(name).length) return undefined;
+  } catch {
+    // NOTE: Malformed tags (`"en_US"`) throw a `RangeError`.
+    return undefined;
+  }
+
+  const tag = <Intl.Locale & { getWeekInfo(): { firstDay: number } }>new Intl.Locale(name);
+  // NOTE: Months of 2000 and the week starting on Sunday, January 2nd 2000. By index (see the getters
+  // below): the long and short months, the long, short and narrow weekdays, then the short and long
+  // months in a date (the month part of a date with its day).
+  const names = (index: number): string[] => {
+    const isMonth = index < 2 || index > 4;
+    const type = isMonth ? "month" : "weekday";
+    const format = new Intl.DateTimeFormat(name, {
+      [type]: index % 2 ? "short" : index === 4 ? "narrow" : "long",
+      day: index > 4 ? "numeric" : undefined,
+    });
+
+    return Array.from(
+      { length: isMonth ? 12 : 7 },
+      (_, at) =>
+        format
+          .formatToParts(isMonth ? new Date(2000, at) : new Date(2000, 0, at + 2))
+          .find((part) => part.type === type)!.value
+    );
+  };
+  let periods: string[] | undefined;
+  const intl = <Formats>{
+    name,
+    // NOTE: Intl's `firstDay` is 1 (Monday) to 7 (Sunday), Day.js's `weekStart` is 0 (Sunday) to 6.
+    weekStart: tag.getWeekInfo().firstDay % 7,
+    // NOTE: Day.js's `yearStart`, the days of the new year the first week needs. Intl's
+    // `minimalDays` is gone in Node.js 26, so it is CLDR's territories whose first week needs 4 days,
+    // the rest need 1.
+    yearStart: MIN_DAYS_4.includes(<string>tag.maximize().region) ? 4 : 1,
+    meridiem: (hour, _, isLowercase) => {
+      const period = (periods ??= ((format) =>
+        [0, 12].map(
+          (at) =>
+            format.formatToParts(new Date(2000, 0, 1, at)).find(({ type }) => type === "dayPeriod")!
+              .value
+        ))(new Intl.DateTimeFormat(name, { hour: "numeric", hour12: true })))[hour < 12 ? 0 : 1]!;
+
+      return isLowercase ? period.toLowerCase() : period.toUpperCase();
+    },
+    ordinal: tag.language === "en" ? ordinal : String,
+  };
+
+  // NOTE: perf, building formatters is slow, each list of names is built on its first read (most
+  // locales are only used for a few tokens). It then replaces its getter, a plain property is as fast
+  // to read as the names of other locales. The names in a date aren't enumerable, so spreading an
+  // `Intl` locale into a custom one doesn't keep them.
+  [
+    "months",
+    "monthsShort",
+    "weekdays",
+    "weekdaysShort",
+    "weekdaysMin",
+    "$monthsShort",
+    "$months",
+  ].forEach((key, index) =>
+    Object.defineProperty(intl, key, {
+      configurable: true,
+      enumerable: index < 5,
+      get(this: Formats) {
+        let value: string[] | undefined = names(index);
+
+        // NOTE: Narrow names are ambiguous in some languages ("S" is both Sunday and Saturday), those
+        // use the first 2 letters of the short names instead ("Su", "Sa"), the same as most Day.js
+        // locales.
+        if (index === 4 && new Set(value).size < 7) {
+          value = this.weekdaysShort!.map((short) => short.slice(0, 2));
+        }
+        // NOTE: The names in a date are only kept when they differ from the standalone ones, and
+        // aren't numbers (Czech's short month in a date is "1", Japanese's long one too).
+        if (
+          index > 4 &&
+          (/\d/.test(value.join()) ||
+            value.join() === this[index > 5 ? "months" : "monthsShort"]!.join())
+        ) {
+          value = undefined;
+        }
+
+        Object.defineProperty(this, key, { value, writable: true });
+
+        return value;
+      },
+    })
+  );
+
+  return intl;
+};
+
+/**
+ * Gets the global locale's name, or sets it (Day.js's `dayjs.locale`).
+ *
+ * - A name resolves a registered locale, otherwise it is built out of `Intl` (any BCP 47 tag) and
+ *   registered. Names are lowercase (`"en-GB"` is `"en-gb"`).
+ * - A name with an object registers the object under that name, overriding `Intl`.
+ * - A locale object registers it under its own `name`.
+ *
+ * @param isLocal - Only resolve (and register) the locale, keep the global one as is. This is what
+ *   instances use for `.locale(preset)`.
+ * @returns The name of the resolved locale. An unknown locale (an invalid or unsupported tag) keeps
+ *   the global locale and returns its name, or `undefined` when `isLocal`.
+ */
+export const locale = (
+  preset?: string | ante.Locale,
+  object?: ante.Locale,
+  isLocal?: boolean
+): string | undefined => {
+  if (!preset) return current;
+
+  let name: string | undefined;
+
+  if (typeof preset === "string") {
+    const key = preset.toLowerCase();
+    const resolved = object ?? locales[key] ?? fromIntl(key);
+
+    if (resolved) locales[(name = key)] = resolved;
+  } else {
+    locales[(name = preset.name)] = preset;
+  }
+
+  return isLocal ? name : (current = name ?? current);
+};

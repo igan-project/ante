@@ -1,8 +1,533 @@
-import { utils } from "./utils.js";
-import { isUndefined, valueOfPossibleUnit } from "./internal.js";
+import { diff } from "./diff.js";
+import { format, offsetString, pad } from "./format.js";
+import {
+  cachedFields,
+  daysInMonth,
+  fromEpoch,
+  fromWall,
+  integer,
+  isAnte,
+  isUndefined,
+  shortUnit,
+  unitEntries,
+  wallOf,
+  weekOfYear,
+  zoneIdOf,
+} from "./internal.js";
+import { current, en, locale, locales } from "./locale.js";
+import { boundsOf, valueOfAdd } from "./manipulate.js";
+import { localeNameOf, utils } from "./utils.js";
+
+const ante = <ante.Factory>(
+  ((
+    parsable?: ante.Parsable,
+    options?: string | ante.Options,
+    preset?: string | ante.Locale
+  ): ante.Ante =>
+    new Ante(
+      typeof options === "object"
+        ? { ...options, parsable }
+        : { parsable, format: options, locale: preset }
+    ))
+);
+
+ante.$ = utils;
+
+ante.isAnte = isAnte;
+
+/**
+ * An instance whose fields can be written, including the lazily built `Temporal` cache.
+ */
+type Writable = ante.Mutable & {
+  $zoned: Temporal.ZonedDateTime | null | undefined;
+  $cache: number[] | undefined;
+};
+
+/**
+ * The locale object of an instance, `en` when its name isn't registered.
+ */
+const localeOf = ({ $locale }: ante.Ante): ante.Locale => locales[$locale] ?? en;
+
+/**
+ * The formatters of the time zone names `toString` uses, by time zone.
+ */
+const zoneNames: Record<string, Intl.DateTimeFormat> = Object.create(null);
+
+/**
+ * The days since the Unix Epoch of the last `toISOString`, and its `YYYY-MM-DD`.
+ */
+let isoDay = NaN;
+let isoDate = "";
+
+/**
+ * The cached unit fields of an instance and its offset (see `fieldsAt`), computed on first access.
+ */
+const fieldsOf = (instance: ante.Ante): number[] =>
+  (<Writable>instance).$cache ?? (<Writable>ante.$.cascade(<Writable>instance)).$cache!;
+
+/**
+ * A new instance at an epoch, in the time zone and locale of another.
+ */
+const derive = ({ $zone, $locale }: ante.Ante, epoch: number): ante.Ante =>
+  Ante.create(epoch, $zone, undefined, $locale);
+
+/**
+ * The start (`which` 1), the end (2) or both (3) of a unit of an instance, in its time zone and
+ * locale. Without a unit both are the epoch itself.
+ */
+const boundsOfUnit = (
+  instance: ante.Ante,
+  unit: ante.Unit | "isoWeek" | undefined,
+  which: 1 | 2 | 3
+): [number, number] =>
+  isUndefined(unit)
+    ? [instance.$epoch, instance.$epoch]
+    : boundsOf(instance, unit, localeOf(instance).weekStart ?? 0, which);
+
+/**
+ * The epoch of a parsable, without creating an instance.
+ */
+const epochOf = (that: ante.Parsable): number =>
+  isAnte(that) ? that.$epoch : ante.$.parse({ parsable: that }, undefined);
+
+export class Ante implements ante.Ante {
+  declare readonly $isAnteClass: true;
+
+  get $valid(): boolean {
+    // NOTE: `NaN` is the only value not equal to itself.
+    return this.$epoch === this.$epoch;
+  }
+
+  /**
+   * Milliseconds since the Unix Epoch, `NaN` when invalid. Along with `$zone` it is the whole state
+   * of the instance, the unit fields below are derived from both by `ante.$.cascade`.
+   */
+  declare readonly $epoch: number;
+
+  /**
+   * The IANA time zone of the instance, `undefined` is the system's (which `Date` follows).
+   */
+  declare readonly $zone: string | undefined;
+
+  /**
+   * The name of the instance's locale (`"en"`), the global locale when it was created.
+   */
+  declare readonly $locale: string;
+
+  /**
+   * The cache of `$Temporal`, `undefined` until it is first built.
+   */
+  declare private readonly $zoned: Temporal.ZonedDateTime | null | undefined;
+
+  /**
+   * The zoned date time of the instance, `null` when invalid.
+   *
+   * NOTE: Built on first access and cached, the hot paths (parsing, getters, comparisons and most
+   * setters in the system's time zone or UTC) don't need it.
+   */
+  get $Temporal(): Temporal.ZonedDateTime | null {
+    return ((<Writable>(<unknown>this)).$zoned ??= fromEpoch(this.$epoch, this.$zone));
+  }
+
+  declare readonly ms: number;
+  declare readonly s: number;
+  declare readonly m: number;
+  declare readonly h: number;
+  declare readonly d: number;
+  declare readonly D: number;
+  declare readonly M: number;
+  declare readonly y: number;
+
+  // NOTE: The unit accessors are generated onto the prototype below the class.
+  declare readonly millisecond: ante.Ante["millisecond"];
+  declare readonly second: ante.Ante["second"];
+  declare readonly minute: ante.Ante["minute"];
+  declare readonly hour: ante.Ante["hour"];
+  declare readonly day: ante.Ante["day"];
+  declare readonly week: ante.Ante["week"];
+  declare readonly date: ante.Ante["date"];
+  declare readonly month: ante.Ante["month"];
+  declare readonly quarter: ante.Ante["quarter"];
+  declare readonly year: ante.Ante["year"];
+
+  /**
+   * NOTE: The quarter and week are computed on access since they are rarely used.
+   */
+  get q(): number {
+    return Math.floor(this.M / 3) + 1;
+  }
+
+  /**
+   * The ISO week of the year (weeks start on Monday, the first week contains January 4th).
+   */
+  get w(): number {
+    return weekOfYear(this, 1, 4);
+  }
+
+  constructor(config: ante.Config) {
+    const zone = ante.$.zone(config);
+    const instance = <Writable>(<unknown>this);
+    const { parsable } = config;
+
+    // NOTE: The fields are assigned in the same order everywhere, instances share a single shape.
+    instance.$epoch = ante.$.parse(config, zone);
+    instance.$zone = zone;
+    instance.$locale = localeNameOf(config);
+    // NOTE: A parsed zoned date time in the same time zone is its own cache.
+    instance.$zoned = isAnte(parsable)
+      ? parsable.$zone === zone
+        ? (<Writable>parsable).$zoned
+        : undefined
+      : parsable instanceof Temporal.ZonedDateTime && parsable.timeZoneId === zone
+        ? parsable
+        : undefined;
+    instance.$cache = undefined;
+  }
+
+  /**
+   * Creates an instance straight from epoch milliseconds (`NaN` for invalid) in a time zone
+   * (`undefined` for the system's), skipping parsing. This is how every method that returns a new
+   * instance creates it.
+   *
+   * @param zoned - The zoned date time of the same epoch and time zone if one was already built, it
+   *   becomes the `$Temporal` cache.
+   * @param localeName - The name of a registered locale, the global locale by default.
+   */
+  static create(
+    epoch: number,
+    zone: string | undefined,
+    zoned?: Temporal.ZonedDateTime | null,
+    localeName?: string
+  ): ante.Ante {
+    const instance: Writable = Object.create(Ante.prototype);
+
+    instance.$epoch = epoch;
+    instance.$zone = zone;
+    instance.$locale = localeName ?? current;
+    instance.$zoned = zoned;
+    instance.$cache = undefined;
+
+    return instance;
+  }
+
+  clone(): ante.Ante {
+    // NOTE: Copying the caches skips the cascade, instances are immutable so they still match.
+    const { $epoch, $zone, $locale, $zoned, $cache } = <Writable>(<unknown>this);
+    const instance: Writable = Object.create(Ante.prototype);
+
+    instance.$epoch = $epoch;
+    instance.$zone = $zone;
+    instance.$locale = $locale;
+    instance.$zoned = $zoned;
+    instance.$cache = $cache;
+
+    return instance;
+  }
+
+  get(): string;
+  get(unit: ante.Unit): number;
+  get(uglyUnit?: ante.Unit): string | number {
+    if (isUndefined(uglyUnit)) return this.toString();
+
+    return this[shortUnit(uglyUnit)];
+  }
+
+  set(uglyUnit: ante.Unit, value: number): ante.Ante {
+    if (!this.$valid) return this;
+
+    const unit = shortUnit(uglyUnit);
+
+    // NOTE: Fractional days are rounded the same as Day.js's `add` (and Moment.js's above 0).
+    if (unit === "w") return this.add(value - this.w, unit);
+
+    const wall = wallOf(this);
+
+    if (unit === "d") {
+      // NOTE: Moves within the current Sunday to Saturday week.
+      wall[2] += value - this.d;
+    } else if (unit === "M" || unit === "y" || unit === "q") {
+      // NOTE: Same as Day.js, the date is clamped to the last day of the new month (Jan 31 -> Feb 29).
+      // The value is truncated first, the same as `Date#setMonth` and `Date#setFullYear`. A quarter
+      // keeps the month within it, the same as Day.js's `quarterOfYear` and Moment.js.
+      wall[unit === "y" ? 0 : 1] = Math.trunc(
+        unit === "q" ? (value - 1) * 3 + (this.M % 3) : value
+      );
+      wall[2] = Math.min(this.D, daysInMonth(wall[0], wall[1]));
+    } else if (unit in ante.$.wall) {
+      // NOTE: Out of range values overflow the same as `Date`'s setters (`date(32)`, `hour(25)`).
+      wall[ante.$.wall[<keyof ante.Utils["wall"]>unit]] = value;
+    } else {
+      return this;
+    }
+
+    return derive(this, fromWall(wall, this.$zone));
+  }
+
+  add(value: number, unit?: ante.Unit): ante.Ante {
+    return derive(this, valueOfAdd(this, value, unit));
+  }
+
+  subtract(value: number, unit?: ante.Unit): ante.Ante {
+    return derive(this, valueOfAdd(this, -value, unit));
+  }
+
+  startOf(unit: ante.Unit | "isoWeek"): ante.Ante {
+    return derive(this, boundsOfUnit(this, unit, 1)[0]);
+  }
+
+  endOf(unit: ante.Unit | "isoWeek"): ante.Ante {
+    return derive(this, boundsOfUnit(this, unit, 2)[1]);
+  }
+
+  isBefore(that: ante.Parsable, unit?: ante.Unit | "isoWeek"): boolean {
+    return boundsOfUnit(this, unit, 2)[1] < epochOf(that);
+  }
+
+  isSameOrBefore(that: ante.Parsable, unit?: ante.Unit | "isoWeek"): boolean {
+    return boundsOfUnit(this, unit, 1)[0] <= epochOf(that);
+  }
+
+  isSame(that: ante.Parsable, unit?: ante.Unit | "isoWeek"): boolean {
+    const epoch = epochOf(that);
+    const [start, end] = boundsOfUnit(this, unit, 3);
+
+    return start <= epoch && epoch <= end;
+  }
+
+  isSameOrAfter(that: ante.Parsable, unit?: ante.Unit | "isoWeek"): boolean {
+    return epochOf(that) <= boundsOfUnit(this, unit, 2)[1];
+  }
+
+  isAfter(that: ante.Parsable, unit?: ante.Unit | "isoWeek"): boolean {
+    return epochOf(that) < boundsOfUnit(this, unit, 1)[0];
+  }
+
+  isValid(): boolean {
+    return this.$valid;
+  }
+
+  diff(that?: ante.Parsable, unit?: ante.Unit, options?: boolean | ante.DiffOptions): number {
+    const other = isAnte(that) ? that : ante(that);
+
+    return diff(
+      this,
+      other.$zone === this.$zone ? other : Ante.create(other.$epoch, this.$zone),
+      unit,
+      options
+    );
+  }
+
+  format(template?: string): string {
+    // NOTE: The same as Day.js's `utc` plugin and Moment.js, UTC is "Z" rather than "+00:00".
+    return format(
+      this,
+      template || (this.$zone === "UTC" ? "YYYY-MM-DDTHH:mm:ss[Z]" : ante.$.format),
+      localeOf(this)
+    );
+  }
+
+  locale(): string;
+  locale(preset: string | ante.Locale, object?: ante.Locale): ante.Ante;
+  locale(preset?: string | ante.Locale, object?: ante.Locale): string | ante.Ante {
+    if (!preset) return this.$locale;
+
+    const instance = <Writable>this.clone();
+
+    // NOTE: An unknown locale keeps the current one, the same as Day.js.
+    instance.$locale = locale(preset, object, true) ?? this.$locale;
+
+    return instance;
+  }
+
+  tz(): string;
+  tz(zone: string, keepLocalTime?: boolean): ante.Ante;
+  tz(zone?: string, keepLocalTime?: boolean): string | ante.Ante {
+    if (isUndefined(zone)) return this.$zone ?? Temporal.Now.timeZoneId();
+
+    const id = zoneIdOf(zone);
+
+    return Ante.create(
+      keepLocalTime && this.$valid ? fromWall(wallOf(this), id) : this.$epoch,
+      id,
+      undefined,
+      this.$locale
+    );
+  }
+
+  utc(keepLocalTime?: boolean): ante.Ante {
+    return this.tz("UTC", keepLocalTime);
+  }
+
+  local(): ante.Ante {
+    return Ante.create(this.$epoch, undefined, undefined, this.$locale);
+  }
+
+  daysInMonth(): number {
+    return daysInMonth(this.y, this.M);
+  }
+
+  utcOffset(): number {
+    const fields = fieldsOf(this);
+
+    // NOTE: perf, cached along with the fields (seconds east of UTC). The cascade of other time zones
+    // computes it anyway, the system's is added on first use (`getTimezoneOffset` slows the cascade).
+    // Rounded to 15 minutes the same as Day.js, `+ 0` turns the `-0` of UTC into `0`.
+    return (
+      -Math.round(-(fields[8] ??= integer(-new Date(this.$epoch).getTimezoneOffset() * 60)) / 900) *
+        15 +
+      0
+    );
+  }
+
+  unix(): number {
+    return Math.floor(this.valueOf() / 1e3);
+  }
+
+  toDate(): Date {
+    return new Date(this.valueOf());
+  }
+
+  toTemporal(): Temporal.ZonedDateTime {
+    const zoned = this.$Temporal;
+
+    if (!zoned) throw new RangeError("Invalid Date");
+
+    return zoned;
+  }
+
+  toInstant(): Temporal.Instant {
+    // NOTE: Throws a `RangeError` when invalid (`NaN`).
+    return Temporal.Instant.fromEpochMilliseconds(this.$epoch);
+  }
+
+  toPlainDate(): Temporal.PlainDate {
+    // NOTE: Throws a `RangeError` when invalid (`NaN` fields).
+    return new Temporal.PlainDate(this.y, this.M + 1, this.D);
+  }
+
+  toJSON(): string | null {
+    return this.$valid ? this.toISOString() : null;
+  }
+
+  toISOString(): string {
+    const epoch = this.$epoch;
+    const day = Math.floor(epoch / 864e5);
+    const time = epoch - day * 864e5;
+
+    // NOTE: perf, `Date#toISOString` is slow in V8. The date of the last day is cached and the time
+    // is plain arithmetic. Years past 4 digits (`+010000`) and invalid instances (a `RangeError`,
+    // the same as Day.js) are left to `Date`.
+    if (day !== isoDay) {
+      const date = new Date(epoch);
+      const year = date.getUTCFullYear();
+
+      if (!(year >= 0 && year < 1e4)) return date.toISOString();
+
+      isoDay = day;
+      isoDate = `${pad(year, 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+    }
+
+    return `${isoDate}T${pad(Math.floor(time / 36e5))}:${pad(Math.floor(time / 6e4) % 60)}:${pad(Math.floor(time / 1e3) % 60)}.${pad(time % 1e3, 3)}Z`;
+  }
+
+  toString(): string {
+    const zone = this.$zone;
+
+    // NOTE: `Date` already formats the system's time zone (and "Invalid Date").
+    if (isUndefined(zone) || !this.$valid) return this.toDate().toString();
+
+    const offset = fieldsOf(this)[8]! / 60;
+    // NOTE: Shifted by the offset, the UTC string is the wall clock: "Wed, 15 May 2024 06:00:00 GMT".
+    const [weekday, date, month, year, time] = new Date(this.$epoch + offset * 6e4)
+      .toUTCString()
+      .split(" ");
+    // NOTE: perf, a formatter per time zone (building one is slow), the offset is the cached one.
+    const zoneName = (zoneNames[zone] ??= new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      timeZoneName: "long",
+    }))
+      .formatToParts(this.$epoch)
+      .find(({ type }) => type === "timeZoneName")!.value;
+
+    return `${weekday!.slice(0, 3)} ${month} ${date} ${year} ${time} GMT${offsetString(offset, "")} (${zoneName})`;
+  }
+
+  toUTCString(): string {
+    return this.toDate().toUTCString();
+  }
+
+  valueOf(): number {
+    return this.$epoch;
+  }
+}
+
+const prototype: ante.Mutable = Ante.prototype;
+
+prototype.$isAnteClass = true;
+
+// NOTE: How `console.log` and `util.inspect` print instances in Node.js (`Ante<2024-05-15T10:20:30.040-04:00
+// America/New_York>`), assigned here since the key isn't a `unique symbol` TypeScript can declare.
+Object.defineProperty(prototype, Symbol.for("nodejs.util.inspect.custom"), {
+  value(this: ante.Ante) {
+    return `Ante<${this.$valid ? format(this, "YYYY-MM-DDTHH:mm:ss.SSSZ", en) : "Invalid Date"} ${this.tz()}>`;
+  },
+});
+
+// NOTE: The unit fields are computed together by `ante.$.cascade` on the first read of any of them,
+// most instances are created and compared or formatted without reading every unit.
+cachedFields.forEach((field, index) =>
+  Object.defineProperty(prototype, field, {
+    get(this: Writable) {
+      return fieldsOf(this)[index];
+    },
+  })
+);
+
+for (const [unit, name] of unitEntries) {
+  prototype[name] = <ante.Mutable[typeof name]>function (this: ante.Ante, value?: number) {
+    return isUndefined(value) ? this[unit] : this.set(unit, value);
+  };
+}
+
+/**
+ * Marks extensions and plugins already installed, each is installed once.
+ *
+ * NOTE: perf, a marker property (like Day.js's `$i`) is much faster to add than a `WeakSet` entry.
+ * A symbol keeps it apart from Day.js's own marker.
+ */
+const installed = Symbol();
+
+const install = (installable: object, run: () => void) => {
+  const marked = <{ [installed]?: true }>installable;
+
+  if (!marked[installed]) {
+    marked[installed] = true;
+    run();
+  }
+};
+
+ante.extend = <T>(extension: ante.Extension<T>, config?: T) =>
+  install(extension, () => extension(config as T, Ante));
+
+ante.plug = <T>(plugin: ante.Plugin<T>, config?: T) =>
+  install(plugin, () => plugin(config as T, ante));
+
+ante.unix = (timestamp: number) => new Ante({ parsable: timestamp * 1e3 });
+
+ante.tz = (parsable: ante.Parsable, formatOrZone: string, zone?: string) =>
+  new Ante({ parsable, format: zone && formatOrZone, zone: zone ?? formatOrZone });
+
+ante.locale = <ante.Factory["locale"]>locale;
+
+ante.locales = ante.Ls = locales;
+
+ante.en = en;
 
 declare namespace ante {
   export interface Ante {
+    /**
+     * Get the current millisecond.
+     */
     millisecond(): number;
     millisecond(value: number): ante.Ante;
 
@@ -68,29 +593,186 @@ declare namespace ante {
     set(unit: Unit, value: number): Ante;
 
     /**
-     * Checks if the current Ante object is before the provided object.
+     * Adds an amount of a unit (milliseconds by default), Day.js's `add`.
+     *
+     * - `y`, `Q` and `M` move the wall clock and clamp the date to the end of the month (Jan 31 + 1
+     *   month is Feb 29 in 2024), fractions are truncated.
+     * - `w` and `d` (or `D`) move the wall clock by whole days (fractions are rounded), keeping the
+     *   time of day across DST.
+     * - `h`, `m`, `s` and `ms` are absolute time (an hour across DST is 60 minutes later).
+     *
+     * NOTE: Units are case-insensitive. Lowercase `q` is a quarter (Day.js adds milliseconds).
+     *
+     * @example
+     *   ante("2024-01-31").add(1, "month"); // 2024-02-29
      */
-    isBefore(that: Parsable, unit?: Unit): boolean;
+    add(value: number, unit?: Unit): Ante;
 
     /**
-     * Checks if the current Ante object is same / before the provided object.
+     * Subtracts an amount of a unit, `add` with the value negated.
+     *
+     * @example
+     *   ante("2024-03-31").subtract(1, "M"); // 2024-02-29
      */
-    isSameOrBefore(that: Parsable, unit?: Unit): boolean;
+    subtract(value: number, unit?: Unit): Ante;
 
     /**
-     * Checks if the current Ante object is same as the provided object.
+     * The start of a unit in the instance's time zone (`startOf("month")` is the 1st at 00:00).
+     *
+     * - `"week"` starts on the `weekStart` of the instance's locale (Sunday for `en`, Monday for
+     *   `en-gb`), `"isoWeek"` always starts on Monday.
+     * - Calendar units are wall-clock midnights, a midnight the time zone skips moves forward.
+     * - `h`, `m` and `s` keep the instance's offset (the repeated hour of a DST fall back starts at
+     *   its own 01:00, the same as Moment.js).
+     *
+     * NOTE: Milliseconds, unknown and missing units return the same moment.
      */
-    isSame(that: Parsable, unit?: Unit): boolean;
+    startOf(unit: Unit | "isoWeek"): Ante;
 
     /**
-     * Checks if the current Ante object is same / after the provided object.
+     * The end of a unit, the start of the next one minus 1 ms (`endOf("day")` is 23:59:59.999).
+     *
+     * @see startOf
      */
-    isSameOrAfter(that: Parsable, unit?: Unit): boolean;
+    endOf(unit: Unit | "isoWeek"): Ante;
 
     /**
-     * Checks if the current Ante object is after the provided object.
+     * Checks if the instance is before a parsable, with a unit: if the end of the instance's unit
+     * is before it (`isBefore(x, "day")` is true when `x` is on a later day).
+     *
+     * NOTE: The unit is in the instance's time zone and locale (see `startOf`).
      */
-    isAfter(that: Parsable, unit?: Unit): boolean;
+    isBefore(that: Parsable, unit?: Unit | "isoWeek"): boolean;
+
+    /**
+     * Checks if the instance is the same as or before a parsable (by unit, see `isBefore`).
+     */
+    isSameOrBefore(that: Parsable, unit?: Unit | "isoWeek"): boolean;
+
+    /**
+     * Checks if the instance is the same moment as a parsable, with a unit: if the parsable is
+     * within the instance's unit (`isSame(x, "week")` is the same Sunday to Saturday week in
+     * `en`).
+     *
+     * NOTE: The unit is in the instance's time zone and locale (see `startOf`).
+     */
+    isSame(that: Parsable, unit?: Unit | "isoWeek"): boolean;
+
+    /**
+     * Checks if the instance is the same as or after a parsable (by unit, see `isAfter`).
+     */
+    isSameOrAfter(that: Parsable, unit?: Unit | "isoWeek"): boolean;
+
+    /**
+     * Checks if the instance is after a parsable, with a unit: if the parsable is before the start
+     * of the instance's unit.
+     *
+     * NOTE: The unit is in the instance's time zone and locale (see `startOf`).
+     */
+    isAfter(that: Parsable, unit?: Unit | "isoWeek"): boolean;
+
+    /**
+     * Get the validity of the class, opposite of "Invalid Date" in the JS `Date` object.
+     *
+     * NOTE: Equivalent to `!isNaN(ante().$epoch)`.
+     */
+    isValid(): boolean;
+
+    /**
+     * The difference from a parsable (now when omitted) to the instance in a unit, milliseconds by
+     * default. `NaN` when either is invalid (for every unit, Day.js gives `0` for months).
+     *
+     * By default it matches Day.js: months, quarters and years use Moment.js's month difference
+     * (`2024-05-15` to `2024-01-31` is 3.48 months), days and weeks discount the change of the UTC
+     * offset, and the result is truncated toward zero.
+     *
+     * NOTE: The parsable is compared in the instance's time zone, the same as Moment.js.
+     *
+     * @example
+     *   ante("2024-05-15").diff("2024-01-31", "month", true); // 3.48…
+     *
+     * @param options - `true` keeps the fraction (Day.js's `float`), see `DiffOptions`.
+     */
+    diff(that?: Parsable, unit?: Unit, options?: boolean | DiffOptions): number;
+
+    /**
+     * Formats with a template, Day.js's `format` and its `advancedFormat` tokens, in the instance's
+     * locale. Text in brackets is escaped (`"[Today is] dddd"`).
+     *
+     * - `YY YYYY M MM MMM MMMM D DD Do d dd ddd dddd H HH h hh a A m mm s ss SSS Z ZZ Q`
+     * - `w ww` the week of the locale (its `weekStart` and `yearStart`), `W WW` the ISO week.
+     *
+     * NOTE: With no template it is ISO 8601 with the offset (`"2024-05-15T06:00:00-04:00"`, and
+     * `"…Z"` in UTC), invalid instances are the locale's `invalidDate` (`"Invalid Date"`).
+     *
+     * @example
+     *   ante("2024-05-15").format("dddd, MMMM Do YYYY"); // "Wednesday, May 15th 2024"
+     */
+    format(template?: string): string;
+
+    /**
+     * Get the name of the instance's locale (`"en"`).
+     */
+    locale(): string;
+    /**
+     * A clone in another locale, Day.js's `locale`. Names are any BCP 47 tag (built out of `Intl`)
+     * or registered locales, an object registers it under the name. An unknown locale keeps the
+     * current one.
+     *
+     * NOTE: The global locale stays as is, see `ante.locale`.
+     *
+     * @example
+     *   ante("2024-05-15").locale("fr").format("dddd D MMMM"); // "mercredi 15 mai"
+     */
+    locale(preset: string | Locale, object?: Locale): Ante;
+
+    /**
+     * Get the IANA time zone of the instance (the system's when it has none of its own).
+     */
+    tz(): string;
+    /**
+     * The same moment in another time zone (an IANA name, or an offset such as `"+05:30"`).
+     *
+     * @example
+     *   ante("2024-05-15T10:00:00Z").tz("Asia/Tokyo").hour(); // 19
+     *
+     * @param keepLocalTime - Keep the wall clock rather than the moment (`10:00` in New York
+     *   becomes `10:00` in Tokyo).
+     * @throws { RangeError } When the time zone is unknown.
+     */
+    tz(zone: string, keepLocalTime?: boolean): Ante;
+
+    /**
+     * The same moment in UTC, `tz("UTC")`.
+     */
+    utc(keepLocalTime?: boolean): Ante;
+
+    /**
+     * The same moment in the system's time zone.
+     */
+    local(): Ante;
+
+    /**
+     * Get the number of days in the current month.
+     *
+     * NOTE: `NaN` when invalid.
+     */
+    daysInMonth(): number;
+
+    /**
+     * Get the offset from UTC in minutes, rounded to 15 minutes like Day.js (`-240` for New York in
+     * summer).
+     *
+     * NOTE: `NaN` when invalid.
+     */
+    utcOffset(): number;
+
+    /**
+     * Get the number of seconds since the Unix Epoch, floored.
+     *
+     * NOTE: Equivalent to `Math.floor(ante().valueOf() / 1000)`.
+     */
+    unix(): number;
 
     /**
      * Formats to a Date class equivalent value of the class.
@@ -98,30 +780,55 @@ declare namespace ante {
     toDate(): Date;
 
     /**
-     * Get the validity of the class, opposite of "Invalid Date" in the JS `Date` object.
+     * The `Temporal.ZonedDateTime` of the instance (its time zone, the system's when it has none).
      *
-     * NOTE: Equivalent to !isNaN(ante().valueOf()).
+     * NOTE: The same object as `$Temporal`, built once. Throws a `RangeError` when invalid.
      */
-    isValid(): boolean;
+    toTemporal(): Temporal.ZonedDateTime;
 
     /**
-     * Formats to an ISO 8601 string equivalent value of the class.
+     * The `Temporal.Instant` of the instance, throws a `RangeError` when invalid.
+     */
+    toInstant(): Temporal.Instant;
+
+    /**
+     * The `Temporal.PlainDate` of the instance's date in its time zone, throws a `RangeError` when
+     * invalid.
+     */
+    toPlainDate(): Temporal.PlainDate;
+
+    /**
+     * Serializes to the ISO 8601 string, or `null` when invalid (used by `JSON.stringify`).
+     */
+    toJSON(): string | null;
+
+    /**
+     * Formats to an ISO 8601 string in UTC with milliseconds (`"2024-05-15T10:00:00.000Z"`).
      *
-     * NOTE: Equivalent to `ante().toDate().toISOString()`
+     * NOTE: Equivalent to `ante().toDate().toISOString()`, throws a `RangeError` when invalid.
      */
     toISOString(): string;
 
     /**
-     * Formats to an string equivalent value of the class.
+     * Formats to a string in the instance's time zone (`"Wed May 15 2024 06:00:00 GMT-0400 (Eastern
+     * Daylight Time)"`), "Invalid Date" when invalid.
      *
-     * NOTE: Equivalent to `ante().toDate().toString()`
+     * NOTE: Equivalent to `ante().toDate().toString()` in the system's time zone. Day.js returns
+     * the UTC string instead, see `toUTCString`.
      */
     toString(): string;
 
     /**
+     * Formats to a UTC string (`"Wed, 15 May 2024 10:00:00 GMT"`), "Invalid Date" when invalid.
+     *
+     * NOTE: Equivalent to `ante().toDate().toUTCString()` and Day.js's `toString()`.
+     */
+    toUTCString(): string;
+
+    /**
      * Get the number of milliseconds since the Unix Epoch of the Ante class.
      *
-     * NOTE: Equivalent to `ante().toDate().valueOf()`
+     * NOTE: Equivalent to `ante().toDate().valueOf()`, `NaN` when invalid.
      */
     valueOf(): number;
   }
@@ -130,16 +837,81 @@ declare namespace ante {
 
   export interface Config {
     parsable?: Parsable;
+    /**
+     * The format of a string parsable (`"DD/MM/YYYY HH:mm"`), see `ante.$.parse`.
+     */
     format?: string;
+    /**
+     * Use the `"UTC"` time zone instead of the system's, parsables that have a time zone of their
+     * own (Ante instances, `Temporal.ZonedDateTime`) keep it.
+     */
     utc?: boolean;
+    /**
+     * The time zone of the instance (an IANA name, or an offset such as `"+05:30"`), it takes
+     * precedence over `utc` and the time zone of the parsable. Wall-clock values are read in it.
+     */
+    zone?: string;
+    /**
+     * The locale of the instance, a name or an object to register (see `ante.locale`). The global
+     * locale by default, or the locale of a parsed instance.
+     */
+    locale?: string | Locale;
+  }
+
+  /**
+   * The options of `ante(parsable, options)`, a config without the parsable.
+   */
+  export type Options = Omit<Config, "parsable">;
+
+  /**
+   * The options of `diff`, a boolean is the same as `{ float }` (Day.js's third argument).
+   */
+  export interface DiffOptions {
+    /**
+     * Keep the fraction instead of truncating toward zero.
+     */
+    float?: boolean;
+    /**
+     * Use Temporal's calendar arithmetic (`ZonedDateTime#until` totaled in the unit) instead of
+     * Day.js's algorithm: Jan 31 to Feb 29 is exactly 1 month.
+     */
+    exact?: boolean;
   }
 
   export interface Factory {
     /**
-     * Create a new `Ante` class.
+     * Create an instance, now by default (see `Parsable`). Strings without a format are ISO 8601
+     * and Day.js's loose `YYYY-MM-DD HH:mm:ss.SSS` in the system's time zone.
+     *
+     * @example
+     *   ante("2024-05-15 10:20");
      */
     (parsable?: Parsable): Ante;
-    (parsable: Parsable, format: string): Ante;
+    /**
+     * Create an instance from a string in a format (Day.js's `customParseFormat`), and optionally
+     * in a locale (for `MMM` / `MMMM` names, and the instance's locale).
+     *
+     * Tokens: `YYYY YY M MM MMM MMMM D DD Do H HH h hh m mm s ss SSS A a Q Z ZZ X x`, text in
+     * brackets is literal. Missing fields default the same as Day.js (the current year, the 1st of
+     * the month, midnight), strings that don't match are invalid.
+     *
+     * @example
+     *   ante("15/05/2024", "DD/MM/YYYY");
+     *
+     * @example
+     *   ante("15 mai 2024", "D MMMM YYYY", "fr");
+     */
+    (parsable: Parsable, format: string, locale?: string | Locale): Ante;
+    /**
+     * Create an instance with options, Day.js's `dayjs(date, { utc, locale })`.
+     *
+     * @example
+     *   ante("2024-05-15 10:20", { utc: true });
+     *
+     * @example
+     *   ante("2024-05-15", { locale: "es" });
+     */
+    (parsable: Parsable, options: Options): Ante;
 
     /**
      * Check if a value is an `Ante` class.
@@ -150,6 +922,51 @@ declare namespace ante {
      * Create a Ante object from a Unix timestamp, 10 digits, seconds since the Unix Epoch.
      */
     unix(value: number): Ante;
+
+    /**
+     * Create an instance in a time zone (Day.js's `dayjs.tz`): wall-clock values (strings without
+     * an offset, plain Temporal values) are read in it, moments (numbers, dates, instants, strings
+     * with an offset) keep their moment.
+     *
+     * @example
+     *   ante.tz("2024-05-15 10:20", "Asia/Tokyo").toISOString(); // "2024-05-15T01:20:00.000Z"
+     *
+     * @throws { RangeError } When the time zone is unknown.
+     */
+    tz(parsable: Parsable, zone: string): Ante;
+    tz(parsable: Parsable, format: string, zone: string): Ante;
+
+    /**
+     * Get the global locale's name (`"en"`).
+     */
+    locale(): string;
+    /**
+     * Set the global locale (the one new instances use) and return its name. Names are any BCP 47
+     * tag (built out of `Intl`, lowercased: `"en-GB"` is `"en-gb"`) or registered locales, a name
+     * with an object registers the object (overriding `Intl`), and a locale object registers it
+     * under its own name. Unknown locales keep the global one.
+     */
+    locale(preset: string | Locale, object?: Locale): string;
+    /**
+     * Resolve (and register) a locale without setting the global one, its name or `undefined` when
+     * unknown.
+     */
+    locale(preset: string | Locale, object: Locale | undefined, isLocal: true): string | undefined;
+
+    /**
+     * Every registered locale, keyed by name (built-in `en`, and every locale resolved so far).
+     */
+    locales: Record<string, Locale>;
+
+    /**
+     * Day.js's name of `locales`.
+     */
+    Ls: Record<string, Locale>;
+
+    /**
+     * The built-in English locale (Day.js's `en`).
+     */
+    en: Locale;
 
     /**
      * Extend an extension into the ante class.
@@ -164,12 +981,12 @@ declare namespace ante {
      */
     plug<T = never>(
       extension: ante.Plugin<T>,
-      ...args: T extends never ? [] : T extends undefined ? [] : [config: T]
+      ...args: [T] extends [never] ? [] : [T] extends [undefined] ? [] : [config: T]
     ): void;
   }
 
   /**
-   * A lot of the current parsable options will be completely invalid when `Temporal `
+   * Every value `ante()` can parse, see `ante.$.parse` for how each is read.
    */
   export interface ExpandableParsable {
     /**
@@ -191,11 +1008,18 @@ declare namespace ante {
     timestamp: number;
     dateClass: Date;
     itself: Ante;
+    zonedDateTime: Temporal.ZonedDateTime;
+    instant: Temporal.Instant;
+    plainDateTime: Temporal.PlainDateTime;
+    plainDate: Temporal.PlainDate;
   }
 
   export type Parsable = ExpandableParsable[keyof ExpandableParsable];
 
-  export type Unit = Unit.Short | Unit.Long | Unit.Plural;
+  /**
+   * Units are case-insensitive (`"Year"`, `"MONTHS"`), except the short `D` (date) and `M` (month).
+   */
+  export type Unit = Unit.Short | Unit.Long | Unit.Plural | Unit.Loose;
 
   export namespace Unit {
     export interface Map {
@@ -216,207 +1040,9 @@ declare namespace ante {
     export type Long = Map[keyof Map];
 
     export type Plural = `${Long}s`;
+
+    export type Loose = Capitalize<Long | Plural> | Uppercase<Long | Plural> | "Q";
   }
 }
-
-const ante = <ante.Factory>(
-  ((parsable?: ante.Parsable, format?: string): ante.Ante => new Ante({ parsable, format }))
-);
-
-const isAnte = (that: unknown): that is ante.Ante =>
-  !!that &&
-  typeof that === "object" &&
-  (("$isAnteClass" satisfies ante.Fields.Marker) in that || that instanceof Ante);
-
-ante.utils = utils;
-
-ante.isAnte = isAnte;
-
-export class Ante implements ante.Ante {
-  readonly $isAnteClass = true;
-
-  readonly $valid!: boolean;
-
-  readonly $Date!: Date;
-
-  readonly ms!: number;
-  millisecond(): number;
-  millisecond(value: number): ante.Ante;
-  millisecond(value?: number): number | ante.Ante {
-    if (isUndefined(value)) return this.ms;
-
-    return this.set("ms", value);
-  }
-
-  readonly s!: number;
-  second(): number;
-  second(value: number): ante.Ante;
-  second(value?: number): number | ante.Ante {
-    if (isUndefined(value)) return this.s;
-
-    return this.set("s", value);
-  }
-
-  readonly m!: number;
-  minute(): number;
-  minute(value: number): ante.Ante;
-  minute(value?: number): number | ante.Ante {
-    if (isUndefined(value)) return this.m;
-
-    return this.set("m", value);
-  }
-
-  readonly h!: number;
-  hour(): number;
-  hour(value: number): ante.Ante;
-  hour(value?: number): number | ante.Ante {
-    if (isUndefined(value)) return this.h;
-
-    return this.set("h", value);
-  }
-
-  readonly d!: number;
-  day(): number;
-  day(value: number): ante.Ante;
-  day(value?: number): number | ante.Ante {
-    if (isUndefined(value)) return this.d;
-
-    return this.set("d", value);
-  }
-
-  readonly w!: number;
-  week(): number;
-  week(value: number): ante.Ante;
-  week(value?: number): number | ante.Ante {
-    if (isUndefined(value)) return this.d;
-
-    return this.set("w", value);
-  }
-
-  readonly D!: number;
-  date(): number;
-  date(value: number): ante.Ante;
-  date(value?: number): number | ante.Ante {
-    if (isUndefined(value)) return this.D;
-
-    return this.set("D", value);
-  }
-
-  readonly M!: number;
-  month(): number;
-  month(value: number): ante.Ante;
-  month(value?: number): number | ante.Ante {
-    if (isUndefined(value)) return this.M;
-
-    return this.set("M", value);
-  }
-
-  readonly q!: number;
-  quarter(): number;
-  quarter(value: number): ante.Ante;
-  quarter(value?: number): number | ante.Ante {
-    if (isUndefined(value)) return this.M;
-
-    return this.set("q", value);
-  }
-
-  readonly y!: number;
-  year(): number;
-  year(value: number): ante.Ante;
-  year(value?: number): number | ante.Ante {
-    if (isUndefined(value)) return this.y;
-
-    return this.set("y", value);
-  }
-
-  constructor({ parsable, format }: ante.Config) {
-    this.$Date = ante.utils.parse(parsable, format);
-
-    ante.utils.cascade(this);
-  }
-
-  static create(date: Date): ante.Ante {
-    const instance: ante.Mutable = Object.create(Ante.prototype);
-    instance.$isAnteClass = true;
-    instance.$valid = !isNaN(+date); // TODO: If at any point there is a need for more `isNaN` checks, export to internal.ts
-    instance.$Date = date;
-
-    return ante.utils.cascade(instance);
-  }
-
-  clone(): ante.Ante {
-    return Ante.create(this.$Date);
-  }
-
-  get(): string;
-  get(unit: ante.Unit): number;
-  get(uglyUnit?: ante.Unit): string | number {
-    if (isUndefined(uglyUnit)) return this.toString();
-
-    return this[ante.utils.short[uglyUnit]];
-  }
-
-  set(uglyUnit: ante.Unit, value: number): ante.Ante {
-    const nextDate = new Date(this.$Date.getTime());
-
-    const unit = ante.utils.short[uglyUnit];
-
-    if (unit === "d") {
-      nextDate.setDate(nextDate.getDate() + (value - nextDate.getDay()));
-    } else if (unit === "w") {
-      nextDate.setMonth(0, 4 - this.d + 1 + (value - 1) * 7 + (this.d - 1));
-    } else if (unit === "q") {
-      nextDate.setMonth((value - 1) * 3 + (this.M % 3));
-    } else {
-      nextDate[`set${ante.utils.native[unit]}`](value);
-    }
-
-    return Ante.create(nextDate);
-  }
-
-  isBefore(that: ante.Parsable, uglyUnit?: ante.Unit): boolean {
-    return valueOfPossibleUnit(this, uglyUnit) > valueOfPossibleUnit(that, uglyUnit);
-  }
-
-  isSameOrBefore(that: ante.Parsable, uglyUnit?: ante.Unit): boolean {
-    return valueOfPossibleUnit(this, uglyUnit) >= valueOfPossibleUnit(that, uglyUnit);
-  }
-
-  isSame(that: ante.Parsable, uglyUnit?: ante.Unit): boolean {
-    return valueOfPossibleUnit(this, uglyUnit) === valueOfPossibleUnit(that, uglyUnit);
-  }
-
-  isSameOrAfter(that: ante.Parsable, uglyUnit?: ante.Unit): boolean {
-    return valueOfPossibleUnit(this, uglyUnit) <= valueOfPossibleUnit(that, uglyUnit);
-  }
-
-  isAfter(that: ante.Parsable, uglyUnit?: ante.Unit): boolean {
-    return valueOfPossibleUnit(this, uglyUnit) < valueOfPossibleUnit(that, uglyUnit);
-  }
-
-  isValid(): boolean {
-    return this.$valid;
-  }
-
-  toDate(): Date {
-    return new Date(this.$Date.valueOf());
-  }
-
-  toISOString(): string {
-    return this.$Date.toISOString();
-  }
-
-  toString(): string {
-    return this.$Date.toString();
-  }
-
-  valueOf(): number {
-    return this.$Date.valueOf();
-  }
-}
-
-ante.extend = <T>(plugin: ante.Extension<T>, config?: T) => plugin(config as T, Ante);
-
-ante.unix = (timestamp: number) => new Ante({ parsable: timestamp * 1e3 });
 
 export { ante };

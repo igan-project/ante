@@ -3,7 +3,7 @@ import "antejs";
 declare module "antejs" {
   export namespace ante {
     export interface Factory {
-      utils: Utils;
+      $: Utils;
     }
 
     export interface Utils {
@@ -44,54 +44,67 @@ declare module "antejs" {
       };
 
       /**
-       * Converts a short unit into it's native (Date) name.
+       * The index of each settable unit in the wall-clock values `[y, M, D, h, m, s, ms]`, the same
+       * order as the `Date` constructor's arguments (the month is 0-indexed).
        */
-      readonly native: {
-        y: "FullYear";
-        M: "Month";
-        D: "Date";
-        d: "Day";
-        h: "Hours";
-        m: "Minutes";
-        s: "Seconds";
-        ms: "Milliseconds";
+      readonly wall: {
+        y: 0;
+        M: 1;
+        D: 2;
+        h: 3;
+        m: 4;
+        s: 5;
+        ms: 6;
       };
 
-      readonly tokensMap: Record<string, string>;
+      /**
+       * The regex of each format parsing token, every token has a single capturing group. The order
+       * of the keys is the order of the alternation, longer tokens come first (`YYYY` before
+       * `YY`).
+       *
+       * NOTE: Formats are compiled once, changes only apply to formats not used yet.
+       */
+      readonly tokensMap: Readonly<Record<string, string>>;
 
       /**
-       * The default format the parser uses.
+       * The default display format, ISO 8601 with the local offset (the same as Day.js).
        *
        * @constant "YYYY-MM-DDTHH:mm:ssZ"
        */
       readonly format: string;
 
       /**
-       * Extracts a date out of the provided config and the provided format.
+       * The time zone an instance of the config is in, `undefined` is the system's.
+       *
+       * `config.zone` comes first (validated, a `RangeError` when unknown), then Ante instances and
+       * `Temporal.ZonedDateTime`s keep theirs, and `config.utc` is `"UTC"`.
        */
-      parse(config?: Parsable, format?: string): Date;
+      zone(config: Config): string | undefined;
 
       /**
-       * Cascades for each of the ante's fields and sets them to the date's value.
+       * Extracts the epoch milliseconds out of the provided config, `NaN` when invalid. Wall-clock
+       * values are read in `timeZone` (see `zone`).
        *
-       * If a unit is provided it will be the starting point of the cascade.
+       * - `undefined` is now, `null` is invalid, numbers are epoch milliseconds.
+       * - Ante instances, `Temporal.ZonedDateTime` and `Temporal.Instant` keep their epoch.
+       * - `Temporal.PlainDateTime` and `Temporal.PlainDate` are wall-clock values.
+       * - Strings with a format use it (Day.js's `customParseFormat`, missing fields default to the
+       *   current year, the 1st and midnight, mismatches are invalid). Strings without one use
+       *   Day.js core's loose `YYYY-MM-DD HH:mm:ss.SSS` regex as wall-clock values (unless they end
+       *   in `Z` or an offset). Years 0000-0099 stay as is.
+       * - Everything else (dates, other strings) is read the same as the `Date` constructor.
+       */
+      parse(config: Config, timeZone: string | undefined): number;
+
+      /**
+       * Computes every cached unit field (`y M D d h m s ms`, then the UTC offset in minutes) from
+       * the instance's `$epoch` in its `$zone`, all of them are `NaN` when invalid. Instances call
+       * it on the first read of any of them, it returns the instance.
        *
-       * @example
-       *   "h" -> ["h", "d", "D", "M", "y"]
+       * NOTE: The system's time zone and UTC are read off a `Date`, other time zones add their
+       * offset (cached between transitions) without building `$Temporal`.
        */
       cascade(ante: Mutable): Ante;
-    }
-
-    export namespace Unit {
-      export type Native =
-        | "FullYear"
-        | "Month"
-        | "Date"
-        | "Day"
-        | "Hours"
-        | "Minutes"
-        | "Seconds"
-        | "Milliseconds";
     }
   }
 }
