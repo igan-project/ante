@@ -44,8 +44,9 @@ export const valueOfAdd = (instance: ante.Ante, value: number, uglyUnit?: ante.U
 };
 
 /**
- * The epoch milliseconds of the start of a unit (or its end with `end`, the start of the next unit
- * minus 1 ms), in the instance's time zone. Unknown units, `ms` and a missing unit are the epoch.
+ * The `[start, end]` of a unit (the end is the start of the next unit minus 1 ms) in the instance's
+ * time zone: only the start (`which` 1), only the end (2, the start is `NaN`) or both (3). Unknown
+ * units, `ms` and a missing unit are the epoch.
  *
  * - `y`, `q`, `M`, `w` and `d` (or `D`) are wall-clock midnights, a midnight the time zone skips
  *   moves forward.
@@ -53,19 +54,8 @@ export const valueOfAdd = (instance: ante.Ante, value: number, uglyUnit?: ante.U
  *   hour at the second 01:00).
  *
  * @param weekStart - The first day of the week for `w` (0 is Sunday). `isoWeek` starts on Monday.
- */
-export const valueOfStartOf = (
-  instance: ante.Ante,
-  uglyUnit?: ante.Unit | "isoWeek",
-  weekStart = 0,
-  end = false
-): number => boundsOf(instance, uglyUnit, weekStart, end ? 2 : 1)[end ? 1 : 0];
-
-/**
- * The `[start, end]` of a unit, see `valueOfStartOf`: only the start (`which` 1), only the end (2,
- * the start is `NaN`) or both (3).
  *
- * NOTE: Both read the fields and resolve the unit once, comparisons by unit need both.
+ *   NOTE: Both read the fields and resolve the unit once, comparisons by unit need both.
  */
 export const boundsOf = (
   instance: ante.Ante,

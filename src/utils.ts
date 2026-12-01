@@ -8,13 +8,9 @@ import {
   timeClip,
   zoneIdOf,
   type Wall,
+  type Writable,
 } from "./internal.js";
 import { current, en, locale, locales, type Formats } from "./locale.js";
-
-/**
- * An instance with its unit fields cache, see `cachedFields`.
- */
-type Cached = { $cache?: number[] };
 
 /**
  * A compiled format: the regex that matches it, and the token of each capturing group.
@@ -53,6 +49,32 @@ const compileFormat = (format: string, tokensMap: Record<string, string>): Parse
 };
 
 /**
+ * The lowercase names of each list of names (or the first `length` letters of each), built once per
+ * `key` (the list itself by default).
+ */
+const lowercased = new WeakMap<object, string[]>();
+
+/**
+ * The index of a lowercase name in a list of names, case-insensitively. `-1` when unknown.
+ */
+const indexOfName = (
+  lower: string,
+  names: readonly string[] | undefined,
+  key: object | undefined = names,
+  length?: number
+): number => {
+  if (!names) return -1;
+
+  let lowerNames = lowercased.get(key!);
+
+  if (!lowerNames) {
+    lowercased.set(key!, (lowerNames = names.map((value) => value.slice(0, length).toLowerCase())));
+  }
+
+  return lowerNames.indexOf(lower);
+};
+
+/**
  * The index of a month name, case-insensitively, among the names of the token first and the other
  * names second (`MMM` also reads "May" and "September"), then the names used in a date (Russian's
  * "мая" next to "май", see `Formats`), the same as Day.js's `customParseFormat`. `-1` when
@@ -61,16 +83,15 @@ const compileFormat = (format: string, tokensMap: Record<string, string>): Parse
 const monthIndexOf = (name: string, token: string, localeData: Formats) => {
   const { months, monthsShort } = localeData;
   const lower = name.toLowerCase();
-  const short = monthsShort ?? months.map((month) => month.slice(0, 3));
-  const find = (names?: readonly string[]) =>
-    names?.findIndex((value) => value.toLowerCase() === lower) ?? -1;
-  const [first, second] = token === "MMM" ? [short, months] : [months, short];
-  let index = find(first);
+  // NOTE: Locales without short names read the first 3 letters of the names, the same as `MMM`.
+  const short = () =>
+    monthsShort ? indexOfName(lower, monthsShort) : indexOfName(lower, months, localeData, 3);
+  let index = token === "MMM" ? short() : indexOfName(lower, months);
 
   // NOTE: perf, the names in a date are only read (and built) for names that aren't standalone.
-  if (index < 0) index = find(second);
-  if (index < 0) index = find(localeData.$months);
-  if (index < 0) index = find(localeData.$monthsShort);
+  if (index < 0) index = token === "MMM" ? indexOfName(lower, months) : short();
+  if (index < 0) index = indexOfName(lower, localeData.$months);
+  if (index < 0) index = indexOfName(lower, localeData.$monthsShort);
 
   return index;
 };
@@ -202,7 +223,7 @@ export const utils: ante.Utils = {
   } as const,
   format: "YYYY-MM-DDTHH:mm:ssZ",
   cascade(anteClass) {
-    (<Cached>anteClass).$cache = fieldsAt(anteClass.$epoch, anteClass.$zone);
+    (<Writable>anteClass).$cache = fieldsAt(anteClass.$epoch, anteClass.$zone);
 
     return anteClass;
   },
@@ -240,7 +261,7 @@ export const utils: ante.Utils = {
       // found apart, as one regex (`[t\s].*<offset>$`) is quadratic on long runs of whitespace.
       const offset = /z$/i.test(parsable) ? undefined : /[+-]\d\d:?\d\d$/.exec(parsable);
       const separator = offset ? parsable.search(/[t\s]/i) : -1;
-      if (offset !== undefined && !(offset && separator !== -1 && separator < offset.index)) {
+      if (offset !== undefined && (separator < 0 || separator > offset!.index)) {
         const match = REGEX_PARSE.exec(parsable);
 
         // NOTE: Same as Day.js, local time, "00" is a valid (overflowing) date and only the first
@@ -248,7 +269,7 @@ export const utils: ante.Utils = {
         if (match) {
           return fromWall(
             [
-              +(match[1] ?? 0),
+              +match[1]!,
               +(match[2] ?? 1) - 1 || 0,
               +(match[3] || 1),
               +(match[4] ?? 0),

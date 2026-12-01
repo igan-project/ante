@@ -2,8 +2,8 @@ import type { ante } from "./index.js";
 
 /**
  * NOTE: The purpose of these functions is to minimize the overall size of the library. They are not
- * exported for that reason. This module has no runtime imports, so every other module can import it
- * without a cycle.
+ * part of the public API (not re-exported from the entry point). This module has no runtime
+ * imports, so every other module can import it without a cycle.
  */
 
 /**
@@ -25,6 +25,15 @@ export type Wall = [
   second: number,
   millisecond: number,
 ];
+
+/**
+ * An instance whose fields can be written, including the lazily built `Temporal` cache and the unit
+ * fields cache (see `cachedFields`).
+ */
+export type Writable = ante.Mutable & {
+  $zoned: Temporal.ZonedDateTime | null | undefined;
+  $cache: number[] | undefined;
+};
 
 /**
  * Checks if a value is an instance, by the marker on the prototype (see `ante.isAnte`).
@@ -122,24 +131,33 @@ export const fromEpoch = (
     : null;
 
 /**
- * The offset each time zone had last and the epochs it applies to, between two transitions.
+ * The 400 years (146,097 days, a whole number of weeks) after which the calendar repeats itself, in
+ * milliseconds. Moving by it gets around the ends of `Date`'s range and its reading of years 0-99.
  */
-const offsetWindows = new Map<string, [start: number, end: number, offset: number]>();
+const cycle = 12_622_780_800_000;
+
+type OffsetWindow = [start: number, end: number, offset: number];
+
+/**
+ * The offsets each time zone had and the epochs they apply to, between two transitions.
+ */
+const offsetWindows = new Map<string, OffsetWindow[]>();
 
 /**
  * The UTC offset in milliseconds of valid epoch milliseconds in a time zone (not the system's),
  * along with the range of epochs `[start, end)` that share it.
  *
- * NOTE: The window of the last lookup is cached per time zone, the epochs of an application tend to
- * be close to each other so most lookups skip Temporal.
+ * NOTE: The windows of up to 32 lookups are cached per time zone, an application's epochs tend to
+ * fall in a few of them (summer and winter time) so most lookups skip Temporal.
  */
-const offsetWindowOf = (
-  epoch: number,
-  timeZone: string
-): [start: number, end: number, offset: number] => {
-  let window = offsetWindows.get(timeZone);
+const offsetWindowOf = (epoch: number, timeZone: string): OffsetWindow => {
+  let windows = offsetWindows.get(timeZone);
 
-  if (!window || epoch < window[0] || epoch >= window[1]) {
+  if (!windows) offsetWindows.set(timeZone, (windows = []));
+
+  let window = windows.find(([start, end]) => epoch >= start && epoch < end);
+
+  if (!window) {
     // NOTE: The previous transition is strictly before, a nanosecond later it includes a transition
     // at the epoch itself and nothing else changes (transitions are whole seconds).
     const zoned = new Temporal.ZonedDateTime(
@@ -147,8 +165,8 @@ const offsetWindowOf = (
       timeZone
     );
 
-    offsetWindows.set(
-      timeZone,
+    if (windows.length > 31) windows.length = 0;
+    windows.push(
       (window = [
         zoned.getTimeZoneTransition("previous")?.epochMilliseconds ?? -Infinity,
         zoned.getTimeZoneTransition("next")?.epochMilliseconds ?? Infinity,
@@ -185,10 +203,8 @@ export const fromWall = (wall: Wall, timeZone: string | undefined): number => {
     return local.setHours(hour, minute, second, millisecond);
   }
 
-  // NOTE: 400 years (146,097 days) later the calendar repeats itself.
   const epoch = short
-    ? Date.UTC(Math.trunc(year) + 400, month, date, hour, minute, second, millisecond) -
-      12_622_780_800_000
+    ? Date.UTC(Math.trunc(year) + 400, month, date, hour, minute, second, millisecond) - cycle
     : Date.UTC(year, month, date, hour, minute, second, millisecond);
 
   if (timeZone === "UTC" || epoch !== epoch) return epoch;
@@ -294,10 +310,10 @@ export const fieldsAt = (epoch: number, timeZone: string | undefined): number[] 
   const offset =
     epoch !== epoch ? NaN : timeZone === "UTC" ? 0 : offsetWindowOf(epoch, timeZone)[2];
   const shifted = epoch + offset;
-  // NOTE: Shifting can leave the range of `Date` (±8.64e15) near its ends, there it moves by 400
-  // years, a whole cycle of the calendar and of weekdays (146097 days), and back in the year.
+  // NOTE: Shifting can leave the range of `Date` (±8.64e15) near its ends, there it moves by a
+  // cycle and back in the year.
   const cycles = shifted > 8.64e15 ? -1 : shifted < -8.64e15 ? 1 : 0;
-  const date = new Date(shifted + cycles * 12_622_780_800_000);
+  const date = new Date(shifted + cycles * cycle);
 
   return [
     date.getUTCFullYear() - cycles * 400,

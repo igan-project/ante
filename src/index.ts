@@ -13,6 +13,7 @@ import {
   wallOf,
   weekOfYear,
   zoneIdOf,
+  type Writable,
 } from "./internal.js";
 import { current, en, locale, locales } from "./locale.js";
 import { boundsOf, valueOfAdd } from "./manipulate.js";
@@ -34,14 +35,6 @@ const ante = <ante.Factory>(
 ante.$ = utils;
 
 ante.isAnte = isAnte;
-
-/**
- * An instance whose fields can be written, including the lazily built `Temporal` cache.
- */
-type Writable = ante.Mutable & {
-  $zoned: Temporal.ZonedDateTime | null | undefined;
-  $cache: number[] | undefined;
-};
 
 /**
  * The locale object of an instance, `en` when its name isn't registered.
@@ -218,12 +211,8 @@ export class Ante implements ante.Ante {
   clone(): ante.Ante {
     // NOTE: Copying the caches skips the cascade, instances are immutable so they still match.
     const { $epoch, $zone, $locale, $zoned, $cache } = <Writable>(<unknown>this);
-    const instance: Writable = Object.create(Ante.prototype);
+    const instance = <Writable>Ante.create($epoch, $zone, $zoned, $locale);
 
-    instance.$epoch = $epoch;
-    instance.$zone = $zone;
-    instance.$locale = $locale;
-    instance.$zoned = $zoned;
     instance.$cache = $cache;
 
     return instance;
@@ -242,22 +231,20 @@ export class Ante implements ante.Ante {
 
     const unit = shortUnit(uglyUnit);
 
-    // NOTE: Fractional days are rounded the same as Day.js's `add` (and Moment.js's above 0).
-    if (unit === "w") return this.add(value - this.w, unit);
+    // NOTE: Moving by the difference is the same as setting: fractional weeks are rounded the same
+    // as Day.js's `add` (and Moment.js's above 0), months and years are truncated the same as
+    // `Date#setMonth` and `Date#setFullYear` and clamp the date to the end of the month
+    // (Jan 31 -> Feb 29). A quarter keeps the month within it, the same as Day.js's `quarterOfYear`
+    // and Moment.js.
+    if (unit === "w" || unit === "M" || unit === "y" || unit === "q") {
+      return this.add(value - this[unit], unit);
+    }
 
     const wall = wallOf(this);
 
     if (unit === "d") {
       // NOTE: Moves within the current Sunday to Saturday week.
       wall[2] += value - this.d;
-    } else if (unit === "M" || unit === "y" || unit === "q") {
-      // NOTE: Same as Day.js, the date is clamped to the last day of the new month (Jan 31 -> Feb 29).
-      // The value is truncated first, the same as `Date#setMonth` and `Date#setFullYear`. A quarter
-      // keeps the month within it, the same as Day.js's `quarterOfYear` and Moment.js.
-      wall[unit === "y" ? 0 : 1] = Math.trunc(
-        unit === "q" ? (value - 1) * 3 + (this.M % 3) : value
-      );
-      wall[2] = Math.min(this.D, daysInMonth(wall[0], wall[1]));
     } else if (unit in ante.$.wall) {
       // NOTE: Out of range values overflow the same as `Date`'s setters (`date(32)`, `hour(25)`).
       wall[ante.$.wall[<keyof ante.Utils["wall"]>unit]] = value;
@@ -316,7 +303,7 @@ export class Ante implements ante.Ante {
 
     return diff(
       this,
-      other.$zone === this.$zone ? other : Ante.create(other.$epoch, this.$zone),
+      other.$zone === this.$zone ? other : derive(this, other.$epoch),
       unit,
       options
     );

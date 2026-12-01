@@ -1,9 +1,10 @@
 import { Ante, ante } from "@/index.js";
-import { valueOfStartOf } from "@/manipulate.js";
+import { boundsOf } from "@/manipulate.js";
 import dayjs from "dayjs";
 import moment from "moment";
 import utc from "dayjs/plugin/utc.js";
 import { describe, expect, it } from "vitest";
+import { samples, zoned } from "./helpers.js";
 
 dayjs.extend(utc);
 
@@ -35,50 +36,10 @@ const weekStarting = (weekStart: number): ante.Locale => ({
 });
 
 /**
- * A seeded pseudo-random generator (mulberry32), the property checks are deterministic.
- */
-const random = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
-
-/**
- * Epoch milliseconds between 1971 and 2037, half of them on the edges of months and DST (the last
- * days of a month and the hours 00:00-03:59).
- */
-const samples = (seed: number, count: number) => {
-  const next = random(seed);
-  const int = (max: number) => Math.floor(next() * max);
-
-  return Array.from({ length: count }, (_, index) =>
-    index % 2
-      ? new Date(
-          1971 + int(66),
-          int(12),
-          28 + int(4),
-          int(4),
-          int(60),
-          int(60),
-          int(1000)
-        ).getTime()
-      : Math.floor(31536e6 + next() * 2e12)
-  );
-};
-
-/**
  * The ISO date of an instance (`YYYY-MM-DD`, years 0-99 included).
  */
 const ymd = (instance: ante.Ante) =>
   (instance.$Temporal as Temporal.ZonedDateTime).toPlainDate().toString();
-
-/**
- * Wall-clock values in a time zone other than the system's.
- */
-const zoned = (wall: string, zone: string) =>
-  ante(Temporal.PlainDateTime.from(wall).toZonedDateTime(zone));
 
 describe("Manipulate", () => {
   describe("add & subtract", () => {
@@ -257,7 +218,7 @@ describe("Manipulate", () => {
 
         expect(+instance.startOf(unit as ante.Unit)).toBe(+expected.startOf(loose(unit)));
         expect(+instance.endOf(unit as ante.Unit)).toBe(+expected.endOf(loose(unit)));
-        expect(valueOfStartOf(instance, unit as ante.Unit)).toBe(+expected.startOf(loose(unit)));
+        expect(boundsOf(instance, unit as ante.Unit, 0, 1)[0]).toBe(+expected.startOf(loose(unit)));
       }
     );
 
@@ -368,15 +329,15 @@ describe("Manipulate", () => {
       for (const unit of ["y", "q", "M", "w", "d", "h", "m", "s", "ms", "isoWeek"] as const) {
         expect(ante(null).startOf(unit).isValid()).toBe(false);
         expect(ante(null).endOf(unit).isValid()).toBe(false);
-        expect(valueOfStartOf(ante(null), unit)).toBeNaN();
+        expect(boundsOf(ante(null), unit, 0, 1)[0]).toBeNaN();
       }
     });
 
     it("should return the epoch for a missing unit", () => {
       const instance = ante("2024-05-15 10:20:30.040");
 
-      expect(valueOfStartOf(instance)).toBe(+instance);
-      expect(valueOfStartOf(instance, undefined, 0, true)).toBe(+instance);
+      expect(boundsOf(instance, undefined, 0, 1)[0]).toBe(+instance);
+      expect(boundsOf(instance, undefined, 0, 2)[1]).toBe(+instance);
     });
 
     it("should not mutate the instance", () => {
