@@ -4,7 +4,7 @@
 
 It has the API of [Day.js](https://day.js.org) core (and the parts of its plugins most apps load), built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API, with time zones and every `Intl` locale included. See [Day.js parity](./docs/dayjs-parity.md) for every API and difference.
 
-The [reports page](https://igan-project.github.io/ante/) has the latest tests, benchmarks against Day.js, Moment.js and Luxon, and a map of the bundle size, from every push to `main`.
+The [reports page](https://vitest.igan.dev/ante/) has the latest tests, benchmarks against Day.js, Moment.js and Luxon, and a map of the bundle size, from every push to `main`.
 
 ## Install
 
@@ -113,4 +113,4 @@ Ante keeps `Temporal` off the hot paths: the system's time zone and UTC are read
 | `.tz("Europe/Berlin")`                |  32.2M |    40K |         — |  392K |
 | `.add(1, "d")` in `Europe/Berlin`     |  16.9M |   1.9M |         — |  166K |
 
-Day.js runs with its `customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore` and `isSameOrAfter` plugins (Moment.js without `moment-timezone`). Every function and getter is benchmarked in `benchmarks/`, by area, in several scenarios (time zones, units, inputs, locales, invalid instances, cold caches). The [reports page](https://igan-project.github.io/ante/) has all of them, from the latest run on `main`.
+Day.js runs with its `customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore` and `isSameOrAfter` plugins (Moment.js without `moment-timezone`). Every function and getter is benchmarked in `benchmarks/`, by area, in several scenarios (time zones, units, inputs, locales, invalid instances, cold caches). The [reports page](https://vitest.igan.dev/ante/) has all of them, from the latest run on `main`.
