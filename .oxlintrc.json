@@ -17,6 +17,12 @@
       "rules": {
         "typescript/consistent-type-imports": "error"
       }
+    },
+    {
+      "files": ["benchmarks/**"],
+      "rules": {
+        "vitest/expect-expect": "off"
+      }
     }
   ]
 }

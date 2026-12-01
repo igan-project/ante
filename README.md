@@ -88,3 +88,25 @@ In Node.js, `console.log(ante())` prints `Ante<2024-05-15T10:20:30.040-04:00 Ame
 ## Size
 
 6.06 kB minified and brotlied, everything included (parsing formats, time zones, Intl locales). Day.js core is 2.8 kB, and 6.4 kB with the 9 plugins that add the same features, before locale files.
+
+## Performance
+
+Ante keeps `Temporal` off the hot paths: the system's time zone and UTC are read off `Date`, other time zones use offsets cached between transitions, and unit fields are computed lazily on the first read. Operations per second on Node.js 26 (`pnpm bench`, higher is better):
+
+| Operation                             | antejs | Day.js | Moment.js | Luxon |
+| ------------------------------------- | -----: | -----: | --------: | ----: |
+| `ante(date)`                          |  30.7M |  15.2M |      6.2M |  4.4M |
+| `ante(isoString)`                     |   7.4M |   5.8M |      306K |  742K |
+| `ante(value, "YYYY-MM-DD hh:mm A")`   |   2.5M |   785K |      449K |  208K |
+| `.year()`, `.month()`, `.date()`      |  36.6M |  25.5M |     17.8M | 34.9M |
+| `.month(0)`                           |   6.8M |   555K |      4.8M |  3.0M |
+| `.add(1, "M")`                        |   7.2M |   567K |      2.4M |  786K |
+| `.startOf("month")`                   |   5.3M |   3.3M |      3.4M |  2.1M |
+| `.isBefore(other)`                    |  37.5M |   3.1M |     23.2M | 11.5M |
+| `.isSame(other, "month")`             |   4.9M |   810K |      1.9M |  272K |
+| `.diff(other, "M")`                   |   3.2M |   229K |      665K |  307K |
+| `.format("dddd, MMMM D YYYY h:mm A")` |   9.6M |   652K |      2.8M |  1.4M |
+| `.tz("Europe/Berlin")`                |  32.2M |    40K |         — |  392K |
+| `.add(1, "d")` in `Europe/Berlin`     |  16.9M |   1.9M |         — |  166K |
+
+Day.js runs with its `customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore` and `isSameOrAfter` plugins (Moment.js without `moment-timezone`). Every function and getter is benchmarked in `benchmarks/`, by area, in several scenarios (time zones, units, inputs, locales, invalid instances, cold caches).

@@ -49,6 +49,7 @@
   },
   "scripts": {
     "size": "size-limit",
+    "bench": "vitest bench --project=\"bundle (bench)\" --reporter=verbose",
     "test": "vitest run --project=unit --project=bundle",
     "test:bundle": "vitest run --project=bundle",
     "test:raw": "vitest run --project=unit",
@@ -67,11 +68,13 @@
   "devDependencies": {
     "@changesets/cli": "3.0.3",
     "@size-limit/preset-small-lib": "14.3.0",
+    "@types/luxon": "3.7.6",
     "@types/node": "26.6.6",
     "@vitest/ui": "5.1.1",
     "cspell": "10.5.2",
     "dayjs": "1.11.23",
     "knip": "6.47.0",
+    "luxon": "3.7.2",
     "moment": "2.31.0",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
