@@ -10,14 +10,17 @@ executors:
       - image: cimg/node:26.13
 
 commands:
-  pre:
-    description: "Initial setup - checkout, PNPM and restore Turbo cache"
-    parameters:
-
+  install:
+    description: "Checkout and install packages with PNPM"
     steps:
       - checkout
       - node/install-packages:
           pkg-manager: pnpm
+
+  pre:
+    description: "Initial setup - checkout, PNPM and restore Turbo cache"
+    steps:
+      - install
       - restore_cache:
           keys:
             - turbo-cache-{{ .Environment.CIRCLE_JOB }}-{{ .Branch }}-{{ .Revision }}
@@ -76,6 +79,56 @@ jobs:
           command: pnpm turbo test:bundle
       - post
 
+  pages:
+    executor: node
+    steps:
+      # NOTE: No Turbo, the reports always run.
+      - install
+      - attach_workspace:
+          at: .
+      - run:
+          name: Test Report 🧾
+          # NOTE: `|| true` so failing tests are still published, the `test` jobs gate the build.
+          # `REPORT=1` adds `@igan/vitest-report` (see `vitest.config.ts`), which writes `site/`.
+          command: REPORT=1 pnpm test || true
+      - run:
+          name: Benchmark Report ⏱️
+          # NOTE: `|| true` so failed benchmarks are still published and listed on the page.
+          command: REPORT=1 pnpm vitest bench --project="bundle (bench)" || true
+      - run:
+          name: Size Map 📦
+          # NOTE: The same tsdown config as the published build, with a source map in a separate folder.
+          command: pnpm tsdown --sourcemap -d .size && pnpm vitest-report size .size/index.js --out site --fold tokens,tokenIndexes
+      # NOTE: Uses the project's write-access deploy key (Project Settings → SSH Keys).
+      - add_ssh_keys
+      - run:
+          name: Deploy GitHub Pages 🚀
+          command: |
+            touch site/.nojekyll
+            # NOTE: Build on top of the existing branch so the push is a fast-forward, never a force.
+            # `ls-remote --exit-code` exits 2 only when the branch is missing, anything else is a real failure.
+            status=0
+            git ls-remote --exit-code --heads "${CIRCLE_REPOSITORY_URL}" gh-pages > /dev/null || status=$?
+            if [ "${status}" -eq 0 ]; then
+              git clone -q --depth 1 --branch gh-pages "${CIRCLE_REPOSITORY_URL}" gh-pages
+            elif [ "${status}" -eq 2 ]; then
+              git init -q -b gh-pages gh-pages
+            else
+              exit "${status}"
+            fi
+            find gh-pages -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+            cp -R site/. gh-pages/
+            cd gh-pages
+            git config user.name "CircleCI"
+            git config user.email "circleci@users.noreply.github.com"
+            git add -A
+            if git diff --cached --quiet; then
+              echo "Reports unchanged, nothing to deploy."
+              exit 0
+            fi
+            git commit -qm "chore: reports for ${CIRCLE_SHA1} [skip ci]"
+            git push -q "${CIRCLE_REPOSITORY_URL}" gh-pages
+
 workflows:
   ci:
     jobs:
@@ -85,3 +138,10 @@ workflows:
       - test-bundle:
           requires:
             - build
+      - pages:
+          requires:
+            - test
+            - test-bundle
+          filters:
+            branches:
+              only: main
