@@ -67,35 +67,35 @@
     "check": "turbo run test spell lint knip format:check typescript build"
   },
   "devDependencies": {
-    "@changesets/cli": "3.0.3",
+    "@changesets/cli": "3.1.0",
     "@igan/vitest-report": "0.1.0",
     "@size-limit/preset-small-lib": "14.3.0",
     "@types/luxon": "3.7.6",
-    "@types/node": "26.6.6",
-    "@vitest/browser-playwright": "5.1.1",
-    "@vitest/ui": "5.1.1",
-    "cspell": "10.5.2",
+    "@types/node": "26.6.11",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/ui": "5.1.2",
+    "cspell": "10.6.0",
     "dayjs": "1.11.23",
-    "knip": "6.47.0",
+    "knip": "6.49.0",
     "luxon": "3.7.2",
     "moment": "2.31.0",
-    "oxfmt": "0.79.0",
-    "oxlint": "1.94.0",
-    "pkg-pr-new": "0.0.94",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "pkg-pr-new": "0.0.95",
     "playwright": "1.65.1",
     "size-limit": "14.3.0",
-    "temporal-polyfill": "1.0.8",
+    "temporal-polyfill": "1.0.9",
     "tsdown": "0.23.7",
     "turbo": "2.11.13",
     "typescript": "7.0.2",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   },
   "size-limit": [
     {
       "path": "./dist/index.js"
     }
   ],
-  "packageManager": "pnpm@12.21.0+sha512.66fd8278ee28935ce951792d34367ff3af5c432a2756445823029533835b8da529bbe0be5130afd56ed0713fb8789e47bad82d93bd5ae2fe54b15562d6276ef0",
+  "packageManager": "pnpm@12.25.1+sha512.a6c677d7034d3d79af136f33db33cd6d4133d73fa565a06bd64a8f096d2537dd87a08d68e18ff377771ff51c18e2ec31be03b44670eb19e241890eae3aed016a",
   "knip": {
     "ignoreDependencies": [
       "@changesets/cli"
