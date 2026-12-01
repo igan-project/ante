@@ -41,6 +41,8 @@ import { ante } from "antejs";
   });
   ```
 
+The unit tests also run in Chromium, Firefox and WebKit (`pnpm test:browser`, with Playwright) in CI.
+
 ## Usage
 
 ```ts
