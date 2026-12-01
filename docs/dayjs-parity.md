@@ -2,7 +2,7 @@
 
 How antejs matches the API of `dayjs.min.js` (Day.js core, version 1.11.23, without plugins), and what it adds.
 
-antejs is built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API: every instance is epoch milliseconds (`$epoch`, `NaN` when invalid) in a time zone (`$zone`, `undefined` for the system's) with a locale (`$locale`, the global locale when it was created), and `$Temporal` is its `Temporal.ZonedDateTime` (`null` when invalid), built on first access. The system's time zone and UTC are read off `Date`, other time zones use a cached offset between transitions, so `Temporal` stays off the hot paths. **Native `Temporal` is a runtime requirement** (Node.js 26+, or a browser that ships it); antejs doesn't bundle a polyfill.
+antejs is built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API: every instance is epoch milliseconds (`$epoch`, `NaN` when invalid) in a time zone (`$zone`, `undefined` for the system's) with a locale (`$locale`, the global locale when it was created), and `$Temporal` is its `Temporal.ZonedDateTime` (`null` when invalid), built on first access. The system's time zone and UTC are read off `Date`, other time zones use cached offsets between transitions, so `Temporal` stays off the hot paths. **`Temporal` is a runtime requirement**, native in Node.js 26+ and current browsers, elsewhere from [`temporal-polyfill`](https://www.npmjs.com/package/temporal-polyfill); antejs doesn't bundle one (see the README's [Requirements](../README.md#requirements)).
 
 Every row below is tested against Day.js (and Moment.js where Day.js core has no equivalent) in `tests/unit`.
 
@@ -209,4 +209,4 @@ antejs exposes its internals through `ante.$` (`zone`, `parse`, `cascade`, `shor
 - `isSameOrBefore` and `isSameOrAfter`, plugins in Day.js.
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
 - A readable `console.log` in Node.js (`Ante<2024-05-15T10:20:30.040-04:00 America/New_York>`).
-- Size: 5.7 KB brotli for all of it, versus 2.8 KB for Day.js core alone and 6.4 KB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
+- Size: 5.99 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
