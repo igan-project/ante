@@ -6,22 +6,12 @@ import timezone from "dayjs/plugin/timezone.js";
 import utc from "dayjs/plugin/utc.js";
 import moment from "moment";
 import { describe, expect, it } from "vitest";
+import { random } from "./helpers.js";
 
 dayjs.extend(isoWeek);
 dayjs.extend(quarterOfYear);
 dayjs.extend(utc);
 dayjs.extend(timezone);
-
-/**
- * A seeded pseudo-random generator (mulberry32), the property checks are deterministic.
- */
-const random = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
 
 /**
  * Epoch milliseconds between 1971 and 2037, every other one in the first hours of the last days of

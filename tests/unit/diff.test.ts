@@ -2,51 +2,15 @@ import { Ante, ante } from "@/index.js";
 import dayjs from "dayjs";
 import moment from "moment";
 import { describe, expect, it } from "vitest";
+import { samples, zoned } from "./helpers.js";
 
 const units = ["ms", "s", "m", "h", "d", "w", "M", "Q", "y"] as const;
 
 // NOTE: Day.js reads lowercase "q" as an unknown unit (milliseconds), antejs reads it as a quarter.
 const dayjsUnit = (unit: string) => (unit === "q" ? "Q" : unit) as dayjs.OpUnitType;
 
-const zoned = (wall: string, zone: string) =>
-  ante(Temporal.PlainDateTime.from(wall).toZonedDateTime(zone));
-
 const exact = (a: string, b: string, unit?: ante.Unit, float?: boolean) =>
   ante(a).diff(b, unit, { exact: true, float });
-
-/**
- * A seeded pseudo-random generator (mulberry32), the property checks are deterministic.
- */
-const random = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
-
-/**
- * Epoch milliseconds between 1971 and 2037, half of them on the edges of months and DST (the last
- * days of a month and the hours 00:00-03:59).
- */
-const samples = (seed: number, count: number) => {
-  const next = random(seed);
-  const int = (max: number) => Math.floor(next() * max);
-
-  return Array.from({ length: count }, (_, index) =>
-    index % 2
-      ? new Date(
-          1971 + int(66),
-          int(12),
-          28 + int(4),
-          int(4),
-          int(60),
-          int(60),
-          int(1000)
-        ).getTime()
-      : Math.floor(31536e6 + next() * 2e12)
-  );
-};
 
 /**
  * Pairs of dates, both orders are tested. `TZ` is pinned to "America/New_York" (see

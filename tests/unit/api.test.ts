@@ -8,6 +8,7 @@ import utc from "dayjs/plugin/utc.js";
 import moment from "moment";
 import "moment/locale/fr.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { temporalCache as cache } from "./helpers.js";
 
 // NOTE: `customParseFormat` is the Day.js plugin antejs's format parsing follows.
 dayjs.extend(customParseFormat);
@@ -24,11 +25,6 @@ afterEach(() => {
  */
 const inspect = (value: unknown): string =>
   (value as Record<symbol, () => string>)[Symbol.for("nodejs.util.inspect.custom")]?.() ?? "";
-
-/**
- * The `$Temporal` cache of an instance, `undefined` until it is built.
- */
-const cache = (instance: ante.Ante) => (instance as unknown as { $zoned: unknown }).$zoned;
 
 /**
  * Compares the public API against Day.js (core, `customParseFormat`, `utc`), Moment.js and

@@ -2,19 +2,9 @@ import { Ante, ante } from "@/index.js";
 import dayjs from "dayjs";
 import utcPlugin from "dayjs/plugin/utc.js";
 import { describe, expect, it, vi } from "vitest";
+import { random, temporalCache as cache } from "./helpers.js";
 
 dayjs.extend(utcPlugin);
-
-/**
- * A seeded pseudo-random generator (mulberry32), the property checks are deterministic.
- */
-const random = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
 
 /**
  * Epoch milliseconds between 1971 and 2037.
@@ -63,11 +53,6 @@ const offsetZones = [
   "-08:00",
   "+13:45",
 ];
-
-/**
- * The `$Temporal` cache of an instance, `undefined` until it is built.
- */
-const cache = (instance: ante.Ante) => (instance as unknown as { $zoned: unknown }).$zoned;
 
 /**
  * Every unit field of an instance (`y M D d h m s ms`), and the same of a zoned date time.
