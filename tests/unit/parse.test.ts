@@ -450,6 +450,19 @@ describe("Strings", () => {
     expect(+ante("2024-05-15")).not.toBe(Date.parse("2024-05-15"));
     expect(+ante("2024-05-15", { utc: true })).toBe(Date.parse("2024-05-15"));
   });
+
+  it.each([
+    "\t".repeat(100_000),
+    `${"\t".repeat(100_000)}x`,
+    `${" ".repeat(100_000)}+01:00x`,
+    `2024-05-15${"T".repeat(100_000)}`,
+  ])("should parse long runs of separators in linear time (%#)", (value) => {
+    const start = performance.now();
+    const valid = ante(value).isValid();
+
+    expect(performance.now() - start).toBeLessThan(100);
+    expect(valid).toBe(dayjs(value).isValid());
+  });
 });
 
 describe("Custom formats", () => {

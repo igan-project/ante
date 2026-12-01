@@ -236,8 +236,11 @@ export const utils: ante.Utils = {
           : NaN;
       }
       // NOTE: Strings in UTC or with an offset skip the regex, it can't match a `+` or a `-` after
-      // the time separator (and backtracks a lot to find out).
-      if (!/z$/i.test(parsable) && !/[t\s].*[+-]\d\d:?\d\d$/i.test(parsable)) {
+      // the time separator (and backtracks a lot to find out). The offset and the separator are
+      // found apart, as one regex (`[t\s].*<offset>$`) is quadratic on long runs of whitespace.
+      const offset = /z$/i.test(parsable) ? undefined : /[+-]\d\d:?\d\d$/.exec(parsable);
+      const separator = offset ? parsable.search(/[t\s]/i) : -1;
+      if (offset !== undefined && !(offset && separator !== -1 && separator < offset.index)) {
         const match = REGEX_PARSE.exec(parsable);
 
         // NOTE: Same as Day.js, local time, "00" is a valid (overflowing) date and only the first
