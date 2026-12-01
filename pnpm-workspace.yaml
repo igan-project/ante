@@ -1,4 +1,7 @@
 allowBuilds:
   esbuild: true
 
+minimumReleaseAgeExclude:
+  - "@igan/vitest-report@0.1.0"
+
 savePrefix: ""

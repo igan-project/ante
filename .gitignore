@@ -41,3 +41,7 @@ Thumbs.db
 
 # Vitest UI / HTML reports
 .vitest/
+site/
+
+# Size map build (CI reports)
+.size/
