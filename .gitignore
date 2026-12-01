@@ -38,3 +38,6 @@ Thumbs.db
 # Misc
 *.tmp
 *.bak
+
+# Vitest UI / HTML reports
+.vitest/

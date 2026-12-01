@@ -10,11 +10,11 @@
   ],
   "dictionaries": ["words"],
   "ignorePaths": [
-    "node_modules",
-    "dist",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     "package.json",
-    ".words.txt"
+    ".words.txt",
+    ".vitest",
+    "site"
   ]
 }

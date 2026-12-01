@@ -1,8 +1,10 @@
 {
   "$schema": "./node_modules/turbo/schema.json",
+  "agentGuidance": false,
   "tasks": {
     "lint": {},
     "lint:fix": { "cache": false },
+    "knip": {},
     "format": { "cache": false },
     "format:check": {},
     "typescript": {},
