@@ -3,12 +3,15 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
-const src = (root: string) => fileURLToPath(new URL(root, import.meta.url));
+const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const unitTests = ["tests/unit/**/*.{test,spec}.?(c|m)[jt]s?(x)"];
+// NOTE: A fixed time zone with DST keeps offset and DST transition tests deterministic.
+const timeZone = "America/New_York";
 const resolve = {
   alias: [
     {
       find: /^@\/(.+)\.js$/,
-      replacement: `${src("src")}/$1`,
+      replacement: `${fromRoot("src")}/$1`,
     },
   ],
 };
@@ -41,9 +44,8 @@ export default defineConfig({
         resolve,
         test: {
           name: "unit",
-          include: ["tests/unit/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
-          // NOTE: A fixed time zone with DST keeps offset and DST transition tests deterministic.
-          env: { TZ: "America/New_York" },
+          include: unitTests,
+          env: { TZ: timeZone },
         },
       },
       {
@@ -62,16 +64,16 @@ export default defineConfig({
             ...resolve.alias,
             // NOTE: Moment.js's locale files are UMD, in a browser they don't register on the Moment.js
             // Vite serves. Its ESM build's locale files import `../moment`, the same instance.
-            { find: /^moment$/, replacement: src("node_modules/moment/dist/moment.js") },
+            { find: /^moment$/, replacement: fromRoot("node_modules/moment/dist/moment.js") },
             {
               find: /^moment\/locale\/(.+)$/,
-              replacement: `${src("node_modules/moment/dist/locale")}/$1`,
+              replacement: `${fromRoot("node_modules/moment/dist/locale")}/$1`,
             },
           ],
         },
         test: {
           name: "browser",
-          include: ["tests/unit/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
+          include: unitTests,
           // NOTE: Node.js only: `inspect.test.ts` reads `util.inspect` (`process.getBuiltinModule`).
           exclude: ["tests/unit/inspect.test.ts"],
           setupFiles: ["tests/browser/setup.ts"],
@@ -81,7 +83,7 @@ export default defineConfig({
             // NOTE: Browsers can't read `TZ`, the context pins the same time zone (and locale) as the
             // unit project.
             provider: playwright({
-              contextOptions: { timezoneId: "America/New_York", locale: "en-US" },
+              contextOptions: { timezoneId: timeZone, locale: "en-US" },
             }),
             instances: [{ browser: "chromium" }, { browser: "firefox" }, { browser: "webkit" }],
           },

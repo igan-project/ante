@@ -82,7 +82,8 @@ jobs:
   test-browser:
     executor: node
     steps:
-      - pre
+      # NOTE: No Turbo, `test:browser` runs Vitest directly.
+      - install
       - restore_cache:
           keys:
             - playwright-{{ checksum "pnpm-lock.yaml" }}
