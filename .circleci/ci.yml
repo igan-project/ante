@@ -10,14 +10,17 @@ executors:
       - image: cimg/node:26.13
 
 commands:
-  pre:
-    description: "Initial setup - checkout, PNPM and restore Turbo cache"
-    parameters:
-
+  install:
+    description: "Checkout and install packages with PNPM"
     steps:
       - checkout
       - node/install-packages:
           pkg-manager: pnpm
+
+  pre:
+    description: "Initial setup - checkout, PNPM and restore Turbo cache"
+    steps:
+      - install
       - restore_cache:
           keys:
             - turbo-cache-{{ .Environment.CIRCLE_JOB }}-{{ .Branch }}-{{ .Revision }}
@@ -79,14 +82,15 @@ jobs:
   pages:
     executor: node
     steps:
-      - pre
+      # NOTE: No Turbo, the reports always run.
+      - install
       - attach_workspace:
           at: .
       - run:
           name: Test Report 🧾
           # NOTE: `|| true` so failing tests are still published, the `test` jobs gate the build.
           # `REPORT=1` adds `@igan/vitest-report` (see `vitest.config.ts`), which writes `site/`.
-          command: REPORT=1 pnpm vitest run --project=unit --project=bundle || true
+          command: REPORT=1 pnpm test || true
       - run:
           name: Benchmark Report ⏱️
           # NOTE: `|| true` so failed benchmarks are still published and listed on the page.
