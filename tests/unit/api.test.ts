@@ -1,0 +1,634 @@
+// cspell:disable -- Month and weekday names in other languages.
+import { Ante, ante } from "@/index.js";
+import dayjs from "dayjs";
+import enGb from "dayjs/locale/en-gb.js";
+import es from "dayjs/locale/es.js";
+import customParseFormat from "dayjs/plugin/customParseFormat.js";
+import utc from "dayjs/plugin/utc.js";
+import moment from "moment";
+import "moment/locale/fr.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// NOTE: `customParseFormat` is the Day.js plugin antejs's format parsing follows.
+dayjs.extend(customParseFormat);
+dayjs.extend(utc);
+// NOTE: Loading a Moment.js locale makes it the global one.
+moment.locale("en");
+
+afterEach(() => {
+  ante.locale("en");
+});
+
+/**
+ * What Node.js's `util.inspect` (and `console.log`) prints for a value with a custom inspect.
+ */
+const inspect = (value: unknown): string =>
+  (value as Record<symbol, () => string>)[Symbol.for("nodejs.util.inspect.custom")]?.() ?? "";
+
+/**
+ * The `$Temporal` cache of an instance, `undefined` until it is built.
+ */
+const cache = (instance: ante.Ante) => (instance as unknown as { $zoned: unknown }).$zoned;
+
+/**
+ * Compares the public API against Day.js (core, `customParseFormat`, `utc`), Moment.js and
+ * Temporal. `TZ` is pinned to "America/New_York" (see `vitest.config.ts`).
+ */
+describe("Factory", () => {
+  describe("Options", () => {
+    const values = ["2024-05-15 10:20", "2024-01-31", "2024-05-15T10:20:30Z", 1715767230040];
+
+    it.each(values)("should create %j in UTC the same as Day.js", (value) => {
+      const instance = ante(value, { utc: true });
+
+      expect(+instance).toBe(+dayjs(value, { utc: true }));
+      expect(+instance).toBe(+dayjs.utc(value));
+      expect(instance.format()).toBe(dayjs.utc(value).format());
+      expect(instance.$zone).toBe("UTC");
+    });
+
+    it("should create instances in a locale the same as Day.js", () => {
+      const instance = ante("2024-05-15", { locale: "es" });
+      const expected = dayjs("2024-05-15", { locale: "es" });
+
+      expect(instance.locale()).toBe(expected.locale());
+      expect(instance.format("MMMM")).toBe(expected.locale(es).format("MMMM"));
+      // NOTE: Day.js core ignores a string as the second argument, antejs reads it as a format.
+      expect(dayjs("2024-05-15", "es" as never).locale()).toBe("en");
+    });
+
+    it("should register a locale object", () => {
+      const pirate = { ...ante.en, name: "pirate", months: ante.en.months.map((m) => `${m}, arr`) };
+
+      expect(ante("2024-05-15", { locale: pirate }).format("MMMM")).toBe("May, arr");
+      expect(ante.locales["pirate"]).toBe(pirate);
+      expect(ante.locale()).toBe("en");
+    });
+
+    it("should parse a format with options", () => {
+      expect(+ante("15/05/2024 10:20", { format: "DD/MM/YYYY HH:mm", utc: true })).toBe(
+        Date.UTC(2024, 4, 15, 10, 20)
+      );
+      expect(+ante("15/05/2024", { format: "DD/MM/YYYY", zone: "Asia/Tokyo" })).toBe(
+        Date.UTC(2024, 4, 14, 15)
+      );
+    });
+
+    it("should prefer the zone over utc and the parsable's own time zone", () => {
+      const zoned = Temporal.ZonedDateTime.from("2024-05-15T10:20+09:00[Asia/Tokyo]");
+      const instance = ante(zoned, { zone: "Europe/Berlin", utc: true });
+
+      expect(instance.$zone).toBe("Europe/Berlin");
+      expect(+instance).toBe(zoned.epochMilliseconds);
+      expect(instance.hour()).toBe(3);
+      // NOTE: The zoned date time of another time zone isn't reused as the cache.
+      expect(instance.$Temporal?.timeZoneId).toBe("Europe/Berlin");
+      expect(ante(zoned, {}).$Temporal).toBe(zoned);
+    });
+
+    it("should treat null options as none", () => {
+      expect(+ante("2024-05-15", null as never)).toBe(+dayjs("2024-05-15"));
+    });
+  });
+
+  describe("Statics", () => {
+    it("should expose the locales the same as Day.js", () => {
+      expect(ante.Ls).toBe(ante.locales);
+      // NOTE: Day.js's types don't declare its `en` static.
+      const dayjsEn = (dayjs as unknown as { en: { name: string; months: string[] } }).en;
+
+      expect(dayjsEn).toBe(dayjs.Ls["en"]);
+      expect(ante.en.name).toBe(dayjsEn.name);
+      expect(ante.en.months).toEqual(dayjsEn.months);
+      expect(ante.locales["en"]).toBe(ante.en);
+    });
+
+    it("should get and set the global locale the same as Day.js", () => {
+      expect(ante.locale()).toBe(dayjs.locale());
+      expect(ante.locale("en-GB")).toBe("en-gb");
+      expect(ante.locale()).toBe("en-gb");
+      expect(ante().locale()).toBe("en-gb");
+      expect(ante.locale("xx-unknown-tag-!")).toBe("en-gb");
+      expect(ante.locale("fr", undefined, true)).toBe("fr");
+      expect(ante.locale()).toBe("en-gb");
+    });
+
+    it("should plug a plugin without a config", () => {
+      let calls = 0;
+      // NOTE: Type-checked too, a plugin without a config takes no second argument.
+      const plugin = () => {
+        calls += 1;
+      };
+
+      ante.plug(plugin);
+      ante.plug(plugin);
+
+      expect(calls).toBe(1);
+    });
+
+    it("should install extensions and plugins once, apart from Day.js's marker", () => {
+      let calls = 0;
+      const both = () => {
+        calls += 1;
+      };
+      // NOTE: Day.js marks the plugins it installed with `$i`, antejs uses its own marker.
+      const dayjsPlugin = Object.assign(
+        () => {
+          calls += 1;
+        },
+        { $i: true }
+      );
+
+      ante.extend(both);
+      ante.extend(both);
+      ante.plug(both);
+      ante.extend(dayjsPlugin);
+
+      expect(calls).toBe(2);
+      expect(Object.keys(both)).toEqual([]);
+    });
+
+    it("should create unix timestamps in the global locale", () => {
+      ante.locale("fr");
+
+      expect(ante.unix(1715767230).locale()).toBe("fr");
+    });
+  });
+});
+
+describe("Format parsing", () => {
+  beforeEach(() => {
+    // NOTE: The fields a format omits default to parts of now.
+    vi.useFakeTimers({ now: new Date(2026, 11, 1, 15, 30, 45, 500) });
+
+    return () => vi.useRealTimers();
+  });
+
+  const cases: [string, string][] = [
+    ["10:20", "HH:mm"],
+    ["10:20:30.040", "HH:mm:ss.SSS"],
+    ["05", "MM"],
+    ["2023", "YYYY"],
+    ["15", "DD"],
+    ["2023 15", "YYYY DD"],
+    ["2023-05", "YYYY-MM"],
+    ["05-15", "MM-DD"],
+    ["3", "Q"],
+    ["2024 3", "YYYY Q"],
+    ["99", "YY"],
+    ["2024-05-15", "YYYY-MM-DD"],
+    ["2024-05-15 extra", "YYYY-MM-DD"],
+    ["15/05/2024 03:15 PM", "DD/MM/YYYY hh:mm A"],
+    ["2024-05-15T10:20:30+02:00", "YYYY-MM-DDTHH:mm:ssZ"],
+    ["2024-05-15T10:20:30-0530", "YYYY-MM-DDTHH:mm:ssZZ"],
+    ["2024-05-15T10:20:30Z", "YYYY-MM-DDTHH:mm:ssZ"],
+    ["2024-05-15T10:20:30.123+00:00", "YYYY-MM-DDTHH:mm:ss.SSSZ"],
+    ["15 May 2024", "D MMM YYYY"],
+    ["15 May 2024", "D MMMM YYYY"],
+    ["15 September 2024", "D MMMM YYYY"],
+    ["Dec 31 1999 23:59", "MMM DD YYYY HH:mm"],
+    ["May 15th, 2024", "MMMM Do, YYYY"],
+    ["1st 2024-02", "Do YYYY-MM"],
+    ["22nd", "Do"],
+    ["1715767230", "X"],
+    ["1715767230.5", "X"],
+    ["1715767230040", "x"],
+    ["Q3 2024", "[Q]Q YYYY"],
+    ["at 10:20", "[at] HH:mm"],
+    // NOTE: DST in New York, 02:30 doesn't exist on 2024-03-10.
+    ["2024-03-10 02:30", "YYYY-MM-DD HH:mm"],
+  ];
+
+  it.each(cases)("should parse %j as %j the same as Day.js and Moment.js", (value, format) => {
+    const instance = ante(value, format);
+
+    expect(+instance).toBe(+dayjs(value, format));
+    expect(+instance).toBe(+moment(value, format));
+  });
+
+  it.each(cases)("should parse %j as %j in UTC the same as Day.js", (value, format) => {
+    expect(+ante(value, { format, utc: true })).toBe(+dayjs.utc(value, format));
+  });
+
+  it("should parse the default format through the parser", () => {
+    expect(+ante("2024-05-15T10:20:30+02:00", ante.$.format)).toBe(
+      Date.UTC(2024, 4, 15, 8, 20, 30)
+    );
+    // NOTE: An offset is a moment, the time zone of the instance doesn't change it.
+    expect(+ante("2024-05-15T10:20:30+02:00", { format: ante.$.format, zone: "Asia/Tokyo" })).toBe(
+      Date.UTC(2024, 4, 15, 8, 20, 30)
+    );
+  });
+
+  it("should read month names case-insensitively, short or long (the same as Moment.js)", () => {
+    for (const value of ["15 may 2024", "15 MAY 2024", "15 Sep 2024", "15 september 2024"]) {
+      expect(+ante(value, "D MMM YYYY")).toBe(+moment(value, "D MMM YYYY"));
+      expect(+ante(value, "D MMMM YYYY")).toBe(+moment(value, "D MMMM YYYY"));
+    }
+  });
+
+  it("should read month names of the locale the same as Moment.js", () => {
+    for (const value of ["15 mai 2024", "1 févr. 2024", "31 décembre 1999", "3 août 2024"]) {
+      for (const format of ["D MMMM YYYY", "D MMM YYYY"]) {
+        const instance = ante(value, format, "fr");
+
+        expect(+instance).toBe(+moment(value, format, "fr"));
+        expect(instance.locale()).toBe("fr");
+      }
+    }
+    ante.locale("fr");
+    expect(+ante("15 mai 2024", "D MMMM YYYY")).toBe(+moment("15 mai 2024", "D MMMM YYYY", "fr"));
+  });
+
+  it("should be invalid when the string doesn't match, the same as Day.js", () => {
+    for (const [value, format] of [
+      ["15 Foo 2024", "D MMM YYYY"],
+      ["nope", "HH:mm"],
+    ] as const) {
+      expect(ante(value, format).isValid()).toBe(false);
+      expect(dayjs(value, format).isValid()).toBe(false);
+    }
+    expect(ante("constructor", "constructor").isValid()).toBe(false);
+  });
+
+  it("should match the separators of the format (Day.js and Moment.js skip them)", () => {
+    // NOTE: Intentional, the separators are literal text of the regex.
+    expect(ante("2024/05/15", "YYYY-MM-DD").isValid()).toBe(false);
+    expect(dayjs("2024/05/15", "YYYY-MM-DD").isValid()).toBe(true);
+    expect(moment("2024/05/15", "YYYY-MM-DD").isValid()).toBe(true);
+  });
+
+  it("should keep years 0-99 as written", () => {
+    // NOTE: Intentional, Day.js reads them as 1900-1999.
+    expect(ante("0050-03-01", "YYYY-MM-DD").year()).toBe(50);
+    expect(+ante("0050-03-01Z", "YYYY-MM-DDZ")).toBe(+moment.utc("0050-03-01", "YYYY-MM-DD"));
+  });
+});
+
+describe("Locale on instances", () => {
+  it("should default to the global locale at creation, the same as Day.js", () => {
+    const before = ante("2024-05-15");
+
+    ante.locale("fr");
+    dayjs.locale("fr");
+
+    try {
+      expect(before.locale()).toBe("en");
+      expect(ante("2024-05-15").locale()).toBe("fr");
+      expect(Ante.create(0, undefined).locale()).toBe("fr");
+      expect(ante("2024-05-15").format("dddd")).toBe("mercredi");
+    } finally {
+      dayjs.locale("en");
+    }
+  });
+
+  it("should carry the locale through every derived instance", () => {
+    const instance = ante("2024-05-15 10:20").locale("fr");
+    const derived = [
+      instance.clone(),
+      instance.set("month", 0),
+      instance.year(2020),
+      instance.add(1, "d"),
+      instance.subtract(1, "M"),
+      instance.startOf("week"),
+      instance.endOf("year"),
+      instance.tz("Asia/Tokyo"),
+      instance.utc(),
+      instance.local(),
+      instance.locale("xx-unknown-!"),
+      ante(instance),
+    ];
+
+    for (const result of derived) expect(result.locale()).toBe("fr");
+    expect(ante(instance, { locale: "de" }).locale()).toBe("de");
+  });
+
+  it("should not change the instance nor the global locale", () => {
+    const instance = ante("2024-05-15");
+    const french = instance.locale("fr");
+
+    expect(instance.locale()).toBe("en");
+    expect(french.locale()).toBe("fr");
+    expect(ante.locale()).toBe("en");
+    expect(+french).toBe(+instance);
+  });
+
+  it("should register a locale object on the instance", () => {
+    const custom = { ...ante.en, name: "custom-weeks", weekStart: 3 };
+
+    expect(ante("2024-05-13").locale(custom).startOf("week").date()).toBe(8);
+    expect(ante("2024-05-13").locale("other", custom).locale()).toBe("other");
+  });
+
+  it("should start weeks on the locale's week start the same as Day.js", () => {
+    for (const date of ["2024-05-12", "2024-05-13", "2024-05-18 23:00", "2024-12-31"]) {
+      expect(+ante(date).startOf("week")).toBe(+dayjs(date).startOf("week"));
+      expect(+ante(date).locale("en-gb").startOf("week")).toBe(
+        +dayjs(date).locale(enGb).startOf("week")
+      );
+      expect(+ante(date).locale("en-gb").endOf("week")).toBe(
+        +dayjs(date).locale(enGb).endOf("week")
+      );
+      expect(ante(date).locale("en-gb").isSame("2024-05-19", "week")).toBe(
+        dayjs(date).locale(enGb).isSame("2024-05-19", "week")
+      );
+    }
+  });
+
+  it("should keep ISO weeks on Monday whatever the locale", () => {
+    expect(+ante("2024-05-19").startOf("isoWeek")).toBe(+moment("2024-05-19").startOf("isoWeek"));
+    expect(ante("2024-05-19").locale("ar").week()).toBe(moment("2024-05-19").isoWeek());
+  });
+});
+
+describe("Comparisons", () => {
+  const values = ["2024-05-15 10:20", "2024-05-12", "2024-05-18 23:59:59.999", "2024-03-10 03:00"];
+  const others = [
+    "2024-05-15",
+    "2024-05-12 00:00",
+    "2024-05-11 23:59:59.999",
+    "2024-05-19",
+    "2024-06-01",
+    "2024-03-10 01:59",
+    "2023-12-31",
+    1715767230040,
+    new Date(2024, 4, 15, 10, 20),
+  ];
+  const units = [undefined, "ms", "s", "m", "h", "d", "D", "w", "week", "M", "y"] as const;
+
+  it.each(values)("should compare %s the same as Day.js", (value) => {
+    const instance = ante(value);
+    const expected = dayjs(value);
+
+    for (const other of others) {
+      for (const unit of units) {
+        expect(instance.isSame(other, unit)).toBe(expected.isSame(other, unit));
+        expect(instance.isBefore(other, unit)).toBe(expected.isBefore(other, unit));
+        expect(instance.isAfter(other, unit)).toBe(expected.isAfter(other, unit));
+      }
+    }
+  });
+
+  it.each(values)("should compare %s inclusively the same as Moment.js", (value) => {
+    for (const other of others) {
+      for (const unit of ["ms", "h", "d", "w", "isoWeek", "M", "Q", "y"] as const) {
+        expect(ante(value).isSameOrBefore(other, unit)).toBe(
+          moment(value).isSameOrBefore(other, unit)
+        );
+        expect(ante(value).isSameOrAfter(other, unit)).toBe(
+          moment(value).isSameOrAfter(other, unit)
+        );
+      }
+    }
+  });
+
+  it("should compare in the instance's time zone the same as Day.js", () => {
+    const instance = ante("2024-05-15T23:30:00Z", { utc: true });
+    const expected = dayjs.utc("2024-05-15T23:30:00Z");
+
+    for (const other of ["2024-05-15T00:00:00Z", "2024-05-16T00:00:00Z", "2024-05-15 22:00"]) {
+      for (const unit of ["d", "M", "w"] as const) {
+        expect(instance.isSame(other, unit)).toBe(expected.isSame(other, unit));
+        expect(instance.isBefore(other, unit)).toBe(expected.isBefore(other, unit));
+        expect(instance.isAfter(other, unit)).toBe(expected.isAfter(other, unit));
+      }
+    }
+  });
+
+  it("should bound isSame by startOf and endOf, across DST and local mean time", () => {
+    // NOTE: Every hour of 2024's DST days in New York, and dates before 1883 (an offset in seconds).
+    const epochs = [
+      ...Array.from({ length: 48 }, (_, hour) => +new Date(2024, 2, 9, hour, 30)),
+      ...Array.from({ length: 48 }, (_, hour) => +new Date(2024, 10, 2, hour, 30)),
+      ...Array.from({ length: 200 }, (_, index) => Math.floor(-3e12 + index * 3.1e10)),
+      +new Date(1883, 10, 18, 11),
+      +new Date(1883, 10, 18, 13),
+    ];
+
+    for (const epoch of epochs) {
+      for (const unit of ["y", "Q", "M", "w", "isoWeek", "d", "h"] as const) {
+        const instance = ante(epoch);
+        const start = +instance.startOf(unit);
+        const end = +instance.endOf(unit);
+
+        expect([instance.isSame(start, unit), instance.isSame(end, unit)]).toEqual([true, true]);
+        expect([instance.isSame(start - 1, unit), instance.isSame(end + 1, unit)]).toEqual([
+          false,
+          false,
+        ]);
+        // NOTE: Moment.js truncates hours with the local mean time offset rounded to minutes.
+        const lmtHour = unit === "h" && epoch < Date.UTC(1884, 0);
+
+        expect(instance.isSame(end, unit)).toBe(lmtHour || moment(epoch).isSame(end, unit));
+      }
+    }
+  });
+
+  it("should be false for invalid instances", () => {
+    for (const method of [
+      "isSame",
+      "isBefore",
+      "isAfter",
+      "isSameOrBefore",
+      "isSameOrAfter",
+    ] as const) {
+      expect(ante(null)[method]("2024-05-15", "d")).toBe(false);
+      expect(ante("2024-05-15")[method](null, "d")).toBe(false);
+      expect(ante(null)[method](null)).toBe(false);
+    }
+  });
+});
+
+describe("Time zones", () => {
+  const zones = ["Asia/Tokyo", "Europe/Berlin", "America/St_Johns", "Australia/Lord_Howe", "UTC"];
+
+  it.each(zones)("should create wall clocks in %s the same as Temporal", (zone) => {
+    for (const wall of ["2024-05-15 10:20", "2024-03-31 02:30", "2024-10-27 02:30", "2024-01-01"]) {
+      const expected = Temporal.PlainDateTime.from(wall.replace(" ", "T")).toZonedDateTime(zone);
+      const instance = ante.tz(wall, zone);
+
+      expect(+instance).toBe(expected.epochMilliseconds);
+      expect(instance.tz()).toBe(zone);
+      expect(instance.hour()).toBe(expected.hour);
+      expect(instance.utcOffset()).toBe(Math.round(expected.offsetNanoseconds / 9e11) * 15);
+      expect(instance.format()).toBe(
+        `${expected.toPlainDateTime().toString({ smallestUnit: "second" })}${zone === "UTC" ? "Z" : expected.offset.slice(0, 6)}`
+      );
+    }
+  });
+
+  it.each(zones)("should create wall clocks in %s with a format", (zone) => {
+    const expected = Temporal.PlainDateTime.from("2024-05-15T10:20").toZonedDateTime(zone);
+
+    expect(+ante.tz("15/05/2024 10:20", "DD/MM/YYYY HH:mm", zone)).toBe(expected.epochMilliseconds);
+  });
+
+  it.each(zones)("should keep moments in %s", (zone) => {
+    for (const value of [
+      "2024-05-15T10:20:30Z",
+      "2024-05-15T10:20:30+02:00",
+      1715767230040,
+      new Date(1715767230040),
+      Temporal.Instant.from("2024-05-15T10:20:30Z"),
+    ]) {
+      const instance = ante.tz(value, zone);
+
+      expect(+instance).toBe(+ante(value));
+      expect(instance.$Temporal?.equals(ante(value).toTemporal().withTimeZone(zone))).toBe(true);
+    }
+  });
+
+  it.each(zones)("should convert to %s the same as Temporal", (zone) => {
+    for (const iso of [
+      "2024-05-15T10:20:30.040Z",
+      "2024-03-31T01:00:00Z",
+      "2024-11-03T06:30:00Z",
+    ]) {
+      const instance = ante(iso).tz(zone);
+      const expected = Temporal.Instant.from(iso).toZonedDateTimeISO(zone);
+
+      expect(+instance).toBe(expected.epochMilliseconds);
+      expect([
+        instance.year(),
+        instance.month(),
+        instance.date(),
+        instance.hour(),
+        instance.minute(),
+      ]).toEqual([expected.year, expected.month - 1, expected.day, expected.hour, expected.minute]);
+      expect(instance.toTemporal().equals(expected)).toBe(true);
+    }
+  });
+
+  it.each(zones)("should keep the local time converting to %s", (zone) => {
+    const instance = ante("2024-05-15 10:20").tz(zone, true);
+    const expected = Temporal.PlainDateTime.from("2024-05-15T10:20").toZonedDateTime(zone);
+
+    expect(+instance).toBe(expected.epochMilliseconds);
+    expect(instance.hour()).toBe(10);
+  });
+
+  it("should get the time zone of the instance", () => {
+    expect(ante().tz()).toBe("America/New_York");
+    expect(ante().utc().tz()).toBe("UTC");
+    expect(ante.tz(0, "asia/tokyo").tz()).toBe("Asia/Tokyo");
+    expect(ante.tz(0, "+05:30").utcOffset()).toBe(330);
+  });
+
+  it("should convert to UTC and back to the system's time zone the same as Day.js", () => {
+    const value = "2024-05-15 10:20:30.040";
+    const instance = ante(value).utc();
+    const expected = dayjs(value).utc();
+
+    expect(+instance).toBe(+expected);
+    expect(instance.format()).toBe(expected.format());
+    expect(instance.hour()).toBe(expected.hour());
+    expect(+ante(value).utc(true)).toBe(+dayjs(value).utc(true));
+    expect(instance.local().$zone).toBeUndefined();
+    expect(instance.local().format()).toBe(expected.local().format());
+  });
+
+  it("should throw a RangeError for unknown time zones, the same as Temporal", () => {
+    expect(() => ante.tz("2024-05-15", "Mars/Olympus")).toThrow(RangeError);
+    expect(() => ante().tz("Mars/Olympus")).toThrow(RangeError);
+    expect(() => Temporal.Now.zonedDateTimeISO("Mars/Olympus")).toThrow(RangeError);
+  });
+
+  it("should keep invalid instances invalid", () => {
+    expect(ante(null).tz("Asia/Tokyo").isValid()).toBe(false);
+    expect(ante(null).tz("Asia/Tokyo", true).isValid()).toBe(false);
+    expect(ante.tz(null, "Asia/Tokyo").isValid()).toBe(false);
+    expect(ante(null).tz("Asia/Tokyo").utcOffset()).toBeNaN();
+  });
+
+  it("should read offsets without building the zoned date time", () => {
+    const berlin = ante.tz("2024-05-15 10:20", "Europe/Berlin");
+
+    expect(berlin.utcOffset()).toBe(120);
+    expect(berlin.format("Z ZZ")).toBe("+02:00 +0200");
+    expect(cache(berlin)).toBeUndefined();
+  });
+});
+
+describe("Temporal conversions", () => {
+  const zoned = Temporal.ZonedDateTime.from("2024-05-15T10:20:30.040+09:00[Asia/Tokyo]");
+
+  it("should convert to a zoned date time", () => {
+    expect(ante(zoned).toTemporal()).toBe(zoned);
+    expect(ante("2024-05-15 10:20").toTemporal().toString()).toBe(
+      "2024-05-15T10:20:00-04:00[America/New_York]"
+    );
+    expect(ante("2024-05-15 10:20", { utc: true }).toTemporal().timeZoneId).toBe("UTC");
+  });
+
+  it("should convert to an instant", () => {
+    expect(ante(zoned).toInstant().equals(zoned.toInstant())).toBe(true);
+    expect(ante(1715767230040).toInstant().epochMilliseconds).toBe(1715767230040);
+  });
+
+  it("should convert to a plain date in the instance's time zone", () => {
+    expect(ante(zoned).toPlainDate().equals(zoned.toPlainDate())).toBe(true);
+    // NOTE: 2024-05-15T01:00Z is still May 14th in New York.
+    expect(ante("2024-05-15T01:00:00Z").toPlainDate().toString()).toBe("2024-05-14");
+    expect(ante("0050-01-31").toPlainDate().toString()).toBe("0050-01-31");
+  });
+
+  it("should throw a RangeError when invalid", () => {
+    expect(() => ante(null).toTemporal()).toThrow(RangeError);
+    expect(() => ante(null).toInstant()).toThrow(RangeError);
+    expect(() => ante(null).toPlainDate()).toThrow(RangeError);
+  });
+
+  it("should round trip through Temporal", () => {
+    const instance = ante("2024-05-15 10:20:30.040");
+
+    expect(+ante(instance.toTemporal())).toBe(+instance);
+    expect(+ante(instance.toInstant())).toBe(+instance);
+    expect(+ante(instance.toPlainDate())).toBe(+instance.startOf("day"));
+  });
+});
+
+describe("Inspect", () => {
+  it("should print instances readably in Node.js", () => {
+    expect(inspect(ante("2024-05-15 10:20:30.040"))).toBe(
+      "Ante<2024-05-15T10:20:30.040-04:00 America/New_York>"
+    );
+    expect(inspect(ante.tz("2024-05-15 10:20", "Asia/Kolkata"))).toBe(
+      "Ante<2024-05-15T10:20:00.000+05:30 Asia/Kolkata>"
+    );
+    expect(inspect(ante(null))).toBe("Ante<Invalid Date America/New_York>");
+    expect(inspect(ante("2024-05-15", { utc: true }))).toBe(
+      "Ante<2024-05-15T00:00:00.000+00:00 UTC>"
+    );
+  });
+
+  it("should not be an own property", () => {
+    expect(Object.keys(ante())).toEqual(["$epoch", "$zone", "$locale", "$zoned", "$cache"]);
+  });
+});
+
+describe("Methods", () => {
+  it("should add, subtract, start and end through the instance the same as Day.js", () => {
+    const value = "2024-01-31 10:20:30.040";
+
+    expect(+ante(value).add(1, "M")).toBe(+dayjs(value).add(1, "M"));
+    expect(+ante(value).subtract(2, "week")).toBe(+dayjs(value).subtract(2, "week"));
+    expect(+ante(value).startOf("year")).toBe(+dayjs(value).startOf("year"));
+    expect(+ante(value).endOf("month")).toBe(+dayjs(value).endOf("month"));
+  });
+
+  it("should diff through the instance the same as Day.js", () => {
+    expect(ante("2024-05-15").diff("2024-01-31", "M", true)).toBe(
+      dayjs("2024-05-15").diff("2024-01-31", "M", true)
+    );
+    expect(ante("2024-05-15").diff(ante("2024-05-14"), "h")).toBe(24);
+    expect(ante("2024-02-29").diff("2024-01-31", "M", { exact: true })).toBe(1);
+  });
+
+  it("should format through the instance the same as Day.js", () => {
+    expect(ante("2024-05-15 10:20").format()).toBe(dayjs("2024-05-15 10:20").format());
+    expect(ante("2024-05-15 10:20").format("")).toBe(dayjs("2024-05-15 10:20").format(""));
+    expect(ante("2024-05-15 10:20").format("dddd, MMMM D")).toBe(
+      dayjs("2024-05-15 10:20").format("dddd, MMMM D")
+    );
+  });
+});

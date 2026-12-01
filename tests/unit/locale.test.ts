@@ -1,0 +1,584 @@
+// cspell:disable -- Month, weekday and meridiem names in other languages.
+import { ante } from "@/index.js";
+import { en, locale, locales, type Formats } from "@/locale.js";
+import dayjs from "dayjs";
+import ar from "dayjs/locale/ar.js";
+import cs from "dayjs/locale/cs.js";
+import de from "dayjs/locale/de.js";
+import enGb from "dayjs/locale/en-gb.js";
+import fr from "dayjs/locale/fr.js";
+import he from "dayjs/locale/he.js";
+import pl from "dayjs/locale/pl.js";
+import ru from "dayjs/locale/ru.js";
+import uk from "dayjs/locale/uk.js";
+import advancedFormat from "dayjs/plugin/advancedFormat.js";
+import customParseFormat from "dayjs/plugin/customParseFormat.js";
+import moment from "moment";
+import "moment/locale/ar.js";
+import "moment/locale/cs.js";
+import "moment/locale/de.js";
+import "moment/locale/en-gb.js";
+import "moment/locale/fr.js";
+import "moment/locale/he.js";
+import "moment/locale/ja.js";
+import "moment/locale/pl.js";
+import "moment/locale/ru.js";
+import "moment/locale/uk.js";
+import { afterEach, describe, expect, it } from "vitest";
+
+// NOTE: `Do` is a token of Day.js's `advancedFormat` plugin, parsing formats its `customParseFormat`.
+dayjs.extend(advancedFormat);
+dayjs.extend(customParseFormat);
+// NOTE: Loading a Moment.js locale makes it the global one.
+moment.locale("en");
+
+afterEach(() => {
+  locale("en");
+});
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/**
+ * The first week of each month at midnight, noon and 1 PM, plus dates with irregular ordinals.
+ */
+const dates: string[] = [];
+
+for (let month = 1; month <= 12; month += 1) {
+  for (const date of [1, 2, 3, 4, 5, 6, 7, 11, 22]) {
+    for (const hour of [0, 12, 13]) {
+      dates.push(`2024-${pad(month)}-${pad(date)} ${pad(hour)}:00`);
+    }
+  }
+}
+
+/**
+ * The `Intl` data the differences below depend on. Node.js (V8), Chromium and Firefox bundle the
+ * same CLDR data, WebKit uses the system's ICU, which differs between macOS and Linux (see
+ * `vitest.config.ts`, the browser project).
+ */
+const intlData = {
+  // NOTE: "Sept" (V8, SpiderMonkey), "Sep" (WebKit on macOS, the same as Day.js and Moment.js).
+  isSept: new Intl.DateTimeFormat("en-GB", { month: "short" }).format(new Date(2000, 8)) === "Sept",
+  // NOTE: "июн." in a date (V8, SpiderMonkey), "июня" (WebKit on macOS, the same as Day.js).
+  isShortJune:
+    new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" })
+      .formatToParts(new Date(2000, 5))
+      .find(({ type }) => type === "month")?.value === "июн.",
+  // NOTE: "вс" (V8, SpiderMonkey), "Вс" (WebKit on macOS).
+  isLowercaseWeekday:
+    new Intl.DateTimeFormat("ru", { weekday: "short" }).format(new Date(2000, 0, 2)) === "вс",
+  // NOTE: "AM" (V8, SpiderMonkey, the same as Day.js), "לפ׳" (WebKit).
+  isLatinMeridiem:
+    new Intl.DateTimeFormat("he", { hour: "numeric", hour12: true })
+      .formatToParts(new Date(2000, 0, 1))
+      .find(({ type }) => type === "dayPeriod")?.value === "AM",
+};
+
+// NOTE: Templates without escaped text (Day.js's and Moment.js's `pl` don't read past it).
+const noEscapes = (template: string) => !template.includes("[");
+
+/**
+ * Templates that only differ with some `Intl` data (see `intlData`).
+ */
+const when = (names: string[], isDifferent: boolean) => (isDifferent ? names : []);
+
+// NOTE: Templates with a day before the month use the month names in a date (Russian's genitive).
+const templates = [
+  "MMMM",
+  "D MMMM",
+  "D MMMM YYYY",
+  "Do MMMM",
+  "MMMM D",
+  "MMM",
+  "D MMM",
+  "dddd",
+  "ddd",
+  "dd",
+  "Do",
+  "A",
+  "a",
+];
+
+describe("en", () => {
+  it("should have Day.js's names", () => {
+    expect(en.months).toEqual(dayjs.Ls["en"]?.months);
+    expect(en.weekdays).toEqual(dayjs.Ls["en"]?.weekdays);
+    expect(en.weekStart ?? 0).toBe(dayjs.Ls["en"]?.weekStart ?? 0);
+  });
+
+  it("should have Day.js's ordinals (without the brackets)", () => {
+    for (let number = 0; number <= 250; number += 1) {
+      expect(`[${en.ordinal(number)}]`).toBe(dayjs.Ls["en"]?.ordinal?.(number));
+    }
+
+    expect(
+      [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111].map((number) => en.ordinal(number))
+    ).toEqual([
+      "1st",
+      "2nd",
+      "3rd",
+      "4th",
+      "11th",
+      "12th",
+      "13th",
+      "21st",
+      "22nd",
+      "23rd",
+      "101st",
+      "111th",
+    ]);
+  });
+
+  it("should be registered", () => {
+    expect(locales["en"]).toBe(en);
+  });
+});
+
+describe("locale", () => {
+  it("should get the global locale", () => {
+    expect(locale()).toBe("en");
+  });
+
+  it("should set the global locale", () => {
+    expect(locale("fr")).toBe("fr");
+    expect(locale()).toBe("fr");
+  });
+
+  it("should only resolve local locales", () => {
+    expect(locale("FR", undefined, true)).toBe("fr");
+    expect(locale()).toBe("en");
+    expect(locales["fr"]?.name).toBe("fr");
+  });
+
+  it("should lowercase names", () => {
+    expect(locale("en-GB", undefined, true)).toBe("en-gb");
+    expect(locales["en-gb"]?.name).toBe("en-gb");
+  });
+
+  it("should cache resolved locales", () => {
+    locale("de", undefined, true);
+    const resolved = locales["de"];
+
+    locale("de", undefined, true);
+    expect(locales["de"]).toBe(resolved);
+  });
+
+  it.each(["xx", "zz-ZZ", "en_US", "not a tag", "constructor", "__proto__"])(
+    "should ignore the unknown locale %j",
+    (name) => {
+      expect(locale(name)).toBe("en");
+      expect(locale(name, undefined, true)).toBeUndefined();
+      expect(locale()).toBe("en");
+      expect(Object.keys(locales)).not.toContain(name.toLowerCase());
+    }
+  );
+
+  it("should register locale objects by their name", () => {
+    const pirate = { ...en, name: "pirate", months: en.months.map((month) => `${month}, arr`) };
+
+    expect(locale(pirate)).toBe("pirate");
+    expect(locales["pirate"]).toBe(pirate);
+    expect(locale()).toBe("pirate");
+    expect(ante("2024-05-15").locale("pirate").format("MMMM")).toBe("May, arr");
+  });
+
+  it("should register locale objects by name and set the global locale", () => {
+    const custom = { ...en, name: "custom" };
+
+    expect(locale("Custom", custom)).toBe("custom");
+    expect(locales["custom"]).toBe(custom);
+    expect(locale()).toBe("custom");
+  });
+
+  it("should register locale objects by name, overriding Intl", () => {
+    const custom = { ...en, name: "fr-ca", weekStart: 3 };
+
+    expect(locale("fr-CA", custom, true)).toBe("fr-ca");
+    expect(locales["fr-ca"]).toBe(custom);
+    expect(locale()).toBe("en");
+  });
+
+  it.each([
+    ["en", 0],
+    ["en-US", 0],
+    ["en-GB", 1],
+    ["fr", 1],
+    ["de", 1],
+    ["he", 0],
+    ["ar", 6],
+    ["ar-EG", 6],
+  ])("should read the week start of %s from Intl", (name, weekStart) => {
+    expect(locales[locale(name, undefined, true) ?? ""]?.weekStart ?? 0).toBe(weekStart);
+  });
+
+  it.each([
+    ["en-US", 1],
+    ["en-GB", 4],
+    ["fr", 4],
+    ["de", 4],
+    ["he", 1],
+    ["ar", 1],
+    ["ja", 1],
+  ])("should read the year start of %s the same as Moment.js's", (name, yearStart) => {
+    const resolved = locales[locale(name, undefined, true) ?? ""];
+    const data = moment.localeData(name.toLowerCase());
+    const [dow, doy] = [data.firstDayOfWeek(), data.firstDayOfYear()];
+
+    expect(resolved?.yearStart).toBe(yearStart);
+    // NOTE: Moment.js's first week contains January `7 + dow - doy`.
+    expect(7 + dow - doy).toBe(yearStart);
+  });
+
+  it("should use narrow weekday names only when they are distinct", () => {
+    locale("ja", undefined, true);
+    locale("en-US", undefined, true);
+
+    expect(locales["ja"]?.weekdaysMin).toEqual(["日", "月", "火", "水", "木", "金", "土"]);
+    expect(locales["en-us"]?.weekdaysMin).toEqual(["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]);
+  });
+
+  it("should read the meridiem from Intl, uppercase for A and lowercase for a", () => {
+    locale("en-GB", undefined, true);
+    locale("ar", undefined, true);
+
+    expect(ante("2024-05-15 09:00").locale("en-gb").format("A a")).toBe("AM am");
+    expect(ante("2024-05-15 12:00").locale("en-gb").format("A a")).toBe("PM pm");
+    expect(ante("2024-05-15 09:00").locale("ar").format("A")).toBe("ص");
+    expect(ante("2024-05-15 23:00").locale("ar").format("a")).toBe("م");
+  });
+
+  it("should only have ordinal suffixes in English", () => {
+    locale("en-AU", undefined, true);
+    locale("fr", undefined, true);
+
+    expect(locales["en-au"]?.ordinal(22)).toBe("22nd");
+    expect(locales["fr"]?.ordinal(1)).toBe("1");
+  });
+
+  it("should read the names out of Intl", () => {
+    locale("fr", undefined, true);
+
+    expect(locales["fr"]).toMatchObject({
+      name: "fr",
+      months: [
+        "janvier",
+        "février",
+        "mars",
+        "avril",
+        "mai",
+        "juin",
+        "juillet",
+        "août",
+        "septembre",
+        "octobre",
+        "novembre",
+        "décembre",
+      ],
+      monthsShort: [
+        "janv.",
+        "févr.",
+        "mars",
+        "avr.",
+        "mai",
+        "juin",
+        "juil.",
+        "août",
+        "sept.",
+        "oct.",
+        "nov.",
+        "déc.",
+      ],
+      weekdays: ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"],
+      weekdaysShort: ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."],
+      weekdaysMin: ["di", "lu", "ma", "me", "je", "ve", "sa"],
+      weekStart: 1,
+    });
+  });
+
+  it("should format with Intl locales", () => {
+    locale("en-US", undefined, true);
+
+    expect(ante("2024-05-15 13:00").locale("en-us").format("dddd, MMMM Do YYYY h A")).toBe(
+      "Wednesday, May 15th 2024 1 PM"
+    );
+  });
+});
+
+/**
+ * The month names used in a date (Russian's genitive "15 мая" next to the standalone "май"),
+ * Day.js's `months.f` and `months.s`.
+ */
+describe("month names in a date", () => {
+  const dayjsLocales = { ru, pl, cs, uk };
+
+  it.each([
+    ["ru", "января", "январь", "янв.", "янв."],
+    ["pl", "stycznia", "styczeń", undefined, "sty"],
+    ["cs", "ledna", "leden", undefined, "led"],
+    ["uk", "січня", "січень", undefined, "січ."],
+  ])("should read the names of %s out of Intl", (name, inDate, standalone, shortInDate, short) => {
+    const resolved = <Formats>locales[locale(name, undefined, true) ?? ""];
+
+    expect(resolved.$months?.[0]).toBe(inDate);
+    expect(resolved.months[0]).toBe(standalone);
+    expect(resolved.$monthsShort?.[0]).toBe(shortInDate);
+    expect(resolved.monthsShort?.[0]).toBe(short);
+  });
+
+  it.each(["en-us", "fr", "de", "ja", "he"])(
+    "should only keep the names in a date of %s when they differ (and aren't numbers)",
+    (name) => {
+      const resolved = <Formats>locales[locale(name, undefined, true) ?? ""];
+
+      expect(resolved.$months).toBeUndefined();
+      // NOTE: German's short months in a date have a period (`15. Jan.`), Japanese's are numbers.
+      expect(resolved.$monthsShort).toEqual(
+        name === "de"
+          ? [
+              "Jan.",
+              "Feb.",
+              "März",
+              "Apr.",
+              "Mai",
+              "Juni",
+              "Juli",
+              "Aug.",
+              "Sept.",
+              "Okt.",
+              "Nov.",
+              "Dez.",
+            ]
+          : undefined
+      );
+    }
+  );
+
+  it("should not spread the names in a date into custom locales", () => {
+    locale("ru", undefined, true);
+
+    const custom = { ...locales["ru"]!, name: "custom-ru" };
+
+    expect(Object.keys(custom)).not.toContain("$months");
+    expect(ante("2024-05-15").locale(custom).format("D MMMM")).toBe("15 май");
+  });
+
+  const inDate = ["D MMMM YYYY", "DD MMMM", "D [г.] MMMM", "MMMM", "MMMM D", "MMMM YYYY"];
+  const withWeekday = [...inDate, "dddd, D MMMM YYYY, HH:mm"];
+
+  it.each([
+    ["ru", withWeekday, withWeekday],
+    // NOTE: Day.js's and Moment.js's `pl` only use the genitive after `D` and a space (see below).
+    ["pl", withWeekday.filter(noEscapes), inDate.filter(noEscapes)],
+    // NOTE: Day.js's `uk` weekdays differ (`п’ятниця`, see the table below).
+    ["uk", withWeekday, inDate],
+  ] as const)(
+    "should use them after a day, the same as Day.js's and Moment.js's %s",
+    (name, momentTemplates, dayjsTemplates) => {
+      for (let month = 1; month <= 12; month += 1) {
+        const date = `2024-${pad(month)}-15`;
+
+        for (const template of momentTemplates) {
+          expect(ante(date).locale(name).format(template)).toBe(
+            moment(date).locale(name).format(template)
+          );
+        }
+        for (const template of dayjsTemplates) {
+          expect(ante(date).locale(name).format(template)).toBe(
+            dayjs(date).locale(dayjsLocales[name]).format(template)
+          );
+        }
+      }
+    }
+  );
+
+  it("should use them after a day and escaped text, unlike Day.js's and Moment.js's pl", () => {
+    expect(ante("2024-05-15").locale("pl").format("D [r.] MMMM")).toBe("15 r. maja");
+    expect(moment("2024-05-15").locale("pl").format("D [r.] MMMM")).toBe("15 r. maj");
+    expect(dayjs("2024-05-15").locale(pl).format("D [r.] MMMM")).toBe("15 r. maj");
+  });
+
+  it("should use them for every month of the template, the same as Day.js", () => {
+    // NOTE: Day.js tests its regex against the whole template.
+    expect(ante("2024-05-15").locale("ru").format("MMMM, D MMMM")).toBe(
+      dayjs("2024-05-15").locale(ru).format("MMMM, D MMMM")
+    );
+    expect(ante("2024-05-15").locale("ru").format("MMMM, D MMMM")).toBe("мая, 15 мая");
+  });
+
+  it("should use them for short months after a day, the same as Day.js's ru", () => {
+    expect(ante("2024-05-15").locale("ru").format("D MMM")).toBe("15 мая");
+    expect(ante("2024-05-15").locale("ru").format("MMM")).toBe("май");
+    expect(dayjs("2024-05-15").locale(ru).format("D MMM")).toBe("15 мая");
+    expect(dayjs("2024-05-15").locale(ru).format("MMM")).toBe("май");
+    // NOTE: Intl abbreviates June in a date (except WebKit on macOS, see `intlData`), Day.js doesn't.
+    expect(ante("2024-06-15").locale("ru").format("D MMM")).toBe(
+      intlData.isShortJune ? "15 июн." : "15 июня"
+    );
+    expect(dayjs("2024-06-15").locale(ru).format("D MMM")).toBe("15 июня");
+  });
+
+  it("should use them after an ordinal (Moment.js), Day.js's `advancedFormat` doesn't", () => {
+    expect(ante("2024-05-15").locale("ru").format("Do MMMM")).toBe("15 мая");
+    expect(moment("2024-05-15").locale("ru").format("Do MMMM")).toBe("15-го мая");
+    expect(dayjs("2024-05-15").locale(ru).format("Do MMMM")).toBe("15 май");
+  });
+
+  it("should use them in Czech, the same as Moment.js (Day.js's cs has no genitive)", () => {
+    expect(ante("2024-05-15").locale("cs").format("D MMMM YYYY")).toBe("15 května 2024");
+    expect(moment("2024-05-15").locale("cs").format("D MMMM YYYY")).toBe("15 května 2024");
+    expect(dayjs("2024-05-15").locale(cs).format("D MMMM YYYY")).toBe("15 květen 2024");
+  });
+
+  it("should keep English as is", () => {
+    expect(ante("2024-05-15").format("D MMMM YYYY, MMM")).toBe("15 May 2024, May");
+  });
+
+  it.each(["ru", "pl", "uk"] as const)(
+    "should parse both forms, the same as Day.js's and Moment.js's %s",
+    (name) => {
+      for (let month = 0; month < 12; month += 1) {
+        const date = moment([2024, month, 15]).locale(name);
+
+        for (const [value, format] of [
+          [date.format("D MMMM YYYY"), "D MMMM YYYY"],
+          [`15 ${date.format("MMMM")} 2024`, "D MMMM YYYY"],
+        ]) {
+          const expected = `2024-${pad(month + 1)}-15`;
+
+          expect(ante(value!, format!, name).format("YYYY-MM-DD")).toBe(expected);
+          expect(moment(value, format, name).format("YYYY-MM-DD")).toBe(expected);
+          // NOTE: Day.js's `customParseFormat` reads December in a date (the 24th name of
+          // `months.s.concat(months.f)`) as month 24, December of the next year.
+          expect(dayjs(value, format, dayjsLocales[name].name).format("YYYY-MM-DD")).toBe(
+            month === 11 && value !== `15 ${date.format("MMMM")} 2024` ? "2025-12-15" : expected
+          );
+        }
+      }
+    }
+  );
+
+  it("should parse both forms of short months, the same as Day.js's and Moment.js's ru", () => {
+    for (const value of ["15 мая 2024", "15 май 2024"]) {
+      expect(ante(value, "D MMM YYYY", "ru").format("YYYY-MM-DD")).toBe("2024-05-15");
+      expect(dayjs(value, "D MMM YYYY", "ru").format("YYYY-MM-DD")).toBe("2024-05-15");
+      expect(moment(value, "D MMM YYYY", "ru").format("YYYY-MM-DD")).toBe("2024-05-15");
+    }
+  });
+
+  it("should parse Czech's genitive, the same as Moment.js (Day.js's cs has none)", () => {
+    expect(ante("15 května 2024", "D MMMM YYYY", "cs").format("YYYY-MM-DD")).toBe("2024-05-15");
+    expect(moment("15 května 2024", "D MMMM YYYY", "cs").format("YYYY-MM-DD")).toBe("2024-05-15");
+    expect(dayjs("15 května 2024", "D MMMM YYYY", "cs").isValid()).toBe(false);
+  });
+});
+
+/**
+ * Intl versus Day.js's own locale files, the templates whose output differs for any of these dates.
+ * Differences are expected (and documented here) rather than forced to match.
+ */
+describe("Intl versus Day.js's locale files", () => {
+  it.each([
+    // NOTE: Intl's short months have a geresh (`ינו׳`), its weekdays are prefixed with "day" (`יום
+    // ראשון`) and Day.js's `weekdaysMin` has a typo (`ו` rather than `ו׳`).
+    [
+      "he",
+      he,
+      ["MMM", "D MMM", "dddd", "ddd", "dd", ...when(["A", "a"], !intlData.isLatinMeridiem)],
+    ],
+    // NOTE: Day.js's ordinal is "1er".
+    ["fr", fr, ["Do MMMM", "Do"]],
+    // NOTE: Day.js's short names end with a period (`Jan.`, `So.`), its ordinal is "1.". Intl's short
+    // months in a date have the period too (`15. Jan.`).
+    ["de", de, ["Do MMMM", "MMM", "ddd", "Do"]],
+    // NOTE: Intl's Monday is `الاثنين` (Day.js `الإثنين`), its short weekdays are the long ones, and
+    // Day.js's meridiem reads 12:00 as `ص` (AM).
+    ["ar", ar, ["dddd", "ddd", "A", "a"]],
+    // NOTE: Both use the genitive after a date (`15 мая`). Day.js's `advancedFormat` replaces `Do`
+    // before its locale reads the template, so `Do MMMM` is nominative (`1 январь`). Intl abbreviates
+    // June and July in a date (`1 июн.`, Day.js `1 июня`), its short weekdays are 2 letters (`вс`,
+    // Day.js `вск`), and Day.js's meridiem is a time of day.
+    [
+      "ru",
+      ru,
+      ["Do MMMM", "D MMM", "ddd", ...when(["dd"], !intlData.isLowercaseWeekday), "A", "a"],
+    ],
+    // NOTE: Intl abbreviates September as "Sept".
+    ["en-gb", enGb, when(["MMM", "D MMM"], intlData.isSept)],
+    // NOTE: Both use the genitive after a date (`1 stycznia`), Day.js only after `D` and a space
+    // (`Do MMMM` is `1. styczeń`). Its ordinal is "1.", its short weekdays have no period (`pon`,
+    // Intl `pon.`) and its minimal ones are capitalized (`Pn`, Intl `po`).
+    ["pl", pl, ["Do MMMM", "ddd", "dd", "Do"]],
+    // NOTE: Day.js's `cs` has no genitive (`1 leden`, Intl `1 ledna`), its ordinal is "1." and its
+    // meridiem is English (`AM`, Intl `DOP.`).
+    ["cs", cs, ["D MMMM", "D MMMM YYYY", "Do MMMM", "Do", "A", "a"]],
+    // NOTE: Both use the genitive after a date (`1 січня`), `Do MMMM` is nominative in Day.js (see
+    // `ru`). Intl's short months end with a period (`січ.`), its apostrophe is `ʼ` (`пʼятниця`, Day.js
+    // `п’ятниця`), its short weekdays are 2 letters (`пн`, Day.js `пнд`) and its meridiem is `ДП`
+    // (Day.js `AM`).
+    ["uk", uk, ["Do MMMM", "MMM", "D MMM", "dddd", "ddd", "A", "a"]],
+  ])("should document the differences of %s", (_, dayjsLocale, expected) => {
+    const name = locale(dayjsLocale.name, undefined, true) ?? "";
+    const intl = locales[name];
+
+    const differences = templates.filter((template) =>
+      dates.some(
+        (date) =>
+          ante(date).locale(name).format(template) !==
+          dayjs(date).locale(dayjsLocale).format(template)
+      )
+    );
+
+    expect(differences).toEqual(expected);
+    expect(intl?.weekStart ?? 0).toBe(dayjsLocale.weekStart ?? 0);
+  });
+});
+
+/**
+ * Intl versus Moment.js's locale files, the templates whose output differs for any of the dates.
+ */
+describe("Intl versus Moment.js's locale files", () => {
+  it.each([
+    // NOTE: Intl's weekdays are prefixed with "day" (`יום שני`, Moment.js `שני`), its narrow names have
+    // a geresh (`ב׳`, Moment.js `ב`) and Moment.js's meridiem is a time of day (`לפנות בוקר`).
+    ["he", ["dddd", "ddd", "dd", "A", "a"]],
+    // NOTE: Moment.js's ordinal is "1er".
+    ["fr", ["Do MMMM", "Do"]],
+    // NOTE: Moment.js's short names end with a period (`Jan.`, `Mo.`), its ordinal is "1.". In a date
+    // Intl abbreviates September as "Sept." (Moment.js `Sep.`).
+    ["de", ["Do MMMM", "MMM", "D MMM", "ddd", "Do"]],
+    // NOTE: Moment.js writes Arabic-Indic digits (`١`), its Monday is `الإثنين` (Intl `الاثنين`) and its
+    // short weekdays are shorter (`إثنين`).
+    ["ar", ["D MMMM", "D MMMM YYYY", "Do MMMM", "MMMM D", "D MMM", "dddd", "ddd", "Do"]],
+    // NOTE: Both use the genitive after a date (`1 января`). Intl abbreviates June and July in a date
+    // (`1 июн.`, Moment.js `1 июня`), Moment.js's ordinal is "1-го" and its meridiem is a time of day
+    // (`ночи`).
+    [
+      "ru",
+      ["Do MMMM", "D MMM", ...when(["ddd", "dd"], !intlData.isLowercaseWeekday), "Do", "A", "a"],
+    ],
+    // NOTE: Intl abbreviates September as "Sept".
+    ["en-gb", when(["MMM", "D MMM"], intlData.isSept)],
+    // NOTE: Both use the genitive after a date (`1 stycznia`), Moment.js only after `D` and a space
+    // (see Day.js's `pl`), its ordinal is "1.", its short weekdays have no period and its minimal ones
+    // are capitalized.
+    ["pl", ["Do MMMM", "ddd", "dd", "Do"]],
+    // NOTE: Both use the genitive after a date (`1 ledna`), Moment.js's ordinal is "1." and its
+    // meridiem is English (`AM`, Intl `DOP.`).
+    ["cs", ["Do MMMM", "Do", "A", "a"]],
+    // NOTE: Both use the genitive after a date (`1 січня`). Intl's short months end with a period
+    // (`січ.`), Moment.js's ordinal is "1-го" and its meridiem is a time of day (`ночі`).
+    ["uk", ["Do MMMM", "MMM", "D MMM", "Do", "A", "a"]],
+  ])("should document the differences of %s", (name, expected) => {
+    const intl = locales[locale(name, undefined, true) ?? ""];
+
+    const differences = templates.filter((template) =>
+      dates.some(
+        (date) =>
+          ante(date).locale(name).format(template) !== moment(date).locale(name).format(template)
+      )
+    );
+
+    expect(differences).toEqual(expected);
+    expect(intl?.weekStart).toBe(moment.localeData(name).firstDayOfWeek());
+  });
+});

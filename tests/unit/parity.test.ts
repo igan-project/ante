@@ -1,0 +1,442 @@
+import { Ante, ante } from "@/index.js";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc.js";
+import moment from "moment";
+import { describe, expect, it, vi } from "vitest";
+
+dayjs.extend(utc);
+
+// NOTE: Day.js's `UnitType` doesn't include every spelling its runtime accepts.
+const loose = (unit: string) => unit as dayjs.UnitType;
+
+/**
+ * Compares antejs against Day.js core directly, `TZ` is pinned to "America/New_York" (see
+ * `vitest.config.ts`) so offsets and DST transitions are deterministic.
+ */
+describe("Day.js parity", () => {
+  it("should run in the pinned time zone", () => {
+    expect(Temporal.Now.timeZoneId()).toBe("America/New_York");
+  });
+
+  describe("Parsing", () => {
+    const parsables: (string | number | Date | null)[] = [
+      "2024-05-15",
+      "2024-05",
+      "2024",
+      "20240515",
+      "2024/05/15",
+      "2024-5-15 10:20",
+      "2024-05-15 10:20:30",
+      "2024-05-15T10:20:30.5",
+      "2024-05-15T10:20:30.123456",
+      "2024-05-15t10:20:30",
+      "2024-05-15T10:20:30Z",
+      "2024-05-15T10:20:30.040z",
+      "2024-05-15T10:20:30+02:00",
+      "2024-13-01",
+      "2024-05-00",
+      "May 15 2024",
+      "garbage",
+      "",
+      // NOTE: DST, 02:30 doesn't exist (moves forward) and 01:30 happens twice (the earlier offset).
+      "2024-03-10 02:30",
+      "2024-11-03 01:30",
+      0,
+      -1,
+      1715767230040,
+      1.9,
+      Number.NaN,
+      8.64e15 + 1,
+      new Date(2024, 4, 15, 10, 20, 30, 40),
+      new Date(Number.NaN),
+      null,
+    ];
+
+    it.each(parsables)("should parse %j", (parsable) => {
+      const instance = ante(parsable);
+      const expected = dayjs(parsable);
+
+      expect(instance.valueOf()).toBe(expected.valueOf());
+      expect(instance.isValid()).toBe(expected.isValid());
+    });
+
+    it("should parse now", () => {
+      expect(Math.abs(+ante() - +dayjs())).toBeLessThan(50);
+    });
+
+    it("should parse instances", () => {
+      const instance = ante("2024-05-15");
+
+      expect(+ante(instance)).toBe(+dayjs(dayjs("2024-05-15")));
+    });
+
+    it("should parse unix timestamps", () => {
+      expect(+ante.unix(1715767230.5)).toBe(+dayjs.unix(1715767230.5));
+    });
+  });
+
+  describe("Get & set", () => {
+    const instance = ante("2024-01-31 10:20:30.040");
+    const expected = dayjs("2024-01-31 10:20:30.040");
+
+    it.each(["millisecond", "second", "minute", "hour", "day", "date", "month", "year"] as const)(
+      "should get the %s",
+      (unit) => {
+        expect(instance[unit]()).toBe(expected[unit]());
+        expect(instance.get(unit)).toBe(expected.get(unit));
+      }
+    );
+
+    it.each([
+      ["millisecond", 1000],
+      ["millisecond", -1],
+      ["second", 60],
+      ["second", -1],
+      ["minute", 61],
+      ["hour", 25],
+      ["hour", -1],
+      ["date", 32],
+      ["date", 0],
+      ["date", 15],
+      ["day", 0],
+      ["day", 6],
+      ["day", 7],
+      ["day", -1],
+      ["month", 1],
+      ["month", 3],
+      ["month", 13],
+      ["month", -1],
+      ["year", 2023],
+      ["year", 2025],
+    ] as const)("should set the %s to %i", (unit, value) => {
+      expect(+instance.set(unit, value)).toBe(+expected.set(unit, value));
+      expect(+instance[unit](value)).toBe(+expected[unit](value));
+    });
+
+    it("should clamp the date when setting the month or year", () => {
+      // NOTE: Jan 31 -> Feb 29 (leap year) -> Feb 28.
+      expect(instance.month(1).date()).toBe(29);
+      expect(+ante("2024-02-29").year(2023)).toBe(+dayjs("2024-02-29").year(2023));
+    });
+
+    it("should set across DST transitions", () => {
+      const before = ante("2024-03-10 01:30");
+      const expectedBefore = dayjs("2024-03-10 01:30");
+
+      // NOTE: 02:30 doesn't exist on 2024-03-10 in New York.
+      expect(+before.hour(2)).toBe(+expectedBefore.hour(2));
+      expect(before.hour(2).hour()).toBe(3);
+      expect(+ante("2024-11-03 00:30").hour(1)).toBe(+dayjs("2024-11-03 00:30").hour(1));
+      expect(+ante("2024-03-09 02:30").date(10)).toBe(+dayjs("2024-03-09 02:30").date(10));
+    });
+
+    it("should keep invalid instances invalid", () => {
+      expect(ante(null).set("year", 2024).isValid()).toBe(dayjs(null).set("year", 2024).isValid());
+      expect(ante(null).year()).toBeNaN();
+      expect(ante(null).year()).toBe(dayjs(null).year());
+    });
+  });
+
+  describe("Case-insensitive units", () => {
+    const instance = ante("2024-01-31 10:20:30.040");
+    const expected = dayjs("2024-01-31 10:20:30.040");
+
+    it.each([
+      "Year",
+      "YEARS",
+      "Month",
+      "MONTHS",
+      "Date",
+      "DATES",
+      "Day",
+      "Days",
+      "Hour",
+      "MINUTES",
+    ])("should get and set %s", (unit) => {
+      expect(instance.get(unit as ante.Unit)).toBe(expected.get(loose(unit)));
+      expect(+instance.set(unit as ante.Unit, 2)).toBe(+expected.set(loose(unit), 2));
+    });
+
+    it("should keep the short D and M case-sensitive", () => {
+      expect(instance.get("D")).toBe(expected.get("D"));
+      expect(instance.get("M")).toBe(expected.get("M"));
+      expect(instance.get("d")).toBe(expected.get("d"));
+      expect(instance.get("m")).toBe(expected.get("m"));
+      expect(+instance.set("D", 5)).toBe(+expected.set("D", 5));
+      expect(+instance.set("M", 5)).toBe(+expected.set("M", 5));
+    });
+  });
+
+  describe("Display", () => {
+    const values = [
+      "2024-05-15T10:20:30.040Z",
+      "2024-01-15 10:20",
+      "2024-03-10 03:30",
+      "2024-11-03 01:30",
+      "1969-12-31 23:59:59.500",
+    ];
+
+    it.each(values)("should display %s", (value) => {
+      const instance = ante(value);
+      const expected = dayjs(value);
+
+      expect(instance.valueOf()).toBe(expected.valueOf());
+      expect(instance.unix()).toBe(expected.unix());
+      expect(instance.toJSON()).toBe(expected.toJSON());
+      expect(instance.toISOString()).toBe(expected.toISOString());
+      expect(instance.toUTCString()).toBe(expected.toString());
+      expect(instance.daysInMonth()).toBe(expected.daysInMonth());
+      expect(instance.utcOffset()).toBe(expected.utcOffset());
+      expect(+instance.toDate()).toBe(+expected.toDate());
+      expect(JSON.stringify({ instance })).toBe(JSON.stringify({ instance: expected }));
+    });
+
+    it("should display invalid instances", () => {
+      const instance = ante(null);
+      const expected = dayjs(null);
+
+      expect(instance.valueOf()).toBe(expected.valueOf());
+      expect(instance.unix()).toBe(expected.unix());
+      expect(instance.toJSON()).toBe(expected.toJSON());
+      expect(instance.toUTCString()).toBe(expected.toString());
+      expect(instance.daysInMonth()).toBe(expected.daysInMonth());
+      expect(instance.utcOffset()).toBe(expected.utcOffset());
+      expect(() => instance.toISOString()).toThrow(RangeError);
+      expect(() => expected.toISOString()).toThrow(RangeError);
+    });
+
+    it("should get the days in every month", () => {
+      for (let month = 0; month < 12; month += 1) {
+        expect(ante("2024-01-01").month(month).daysInMonth()).toBe(
+          dayjs("2024-01-01").month(month).daysInMonth()
+        );
+      }
+    });
+  });
+
+  describe("Factory", () => {
+    it("should install an extension once", () => {
+      let antejsCalls = 0;
+      let dayjsCalls = 0;
+      const extension = () => {
+        antejsCalls += 1;
+      };
+      const plugin = () => {
+        dayjsCalls += 1;
+      };
+
+      ante.extend(extension);
+      ante.extend(extension);
+      dayjs.extend(plugin);
+      dayjs.extend(plugin);
+
+      expect(antejsCalls).toBe(dayjsCalls);
+    });
+  });
+});
+
+/**
+ * The optimized paths (lazy unit fields, `set`, strings in UTC or with an offset, now) against
+ * Day.js, and moment for what Day.js core lacks (ISO weeks, quarters, `isSameOrBefore/After`).
+ */
+describe("Optimized paths parity", () => {
+  const units = [
+    "millisecond",
+    "second",
+    "minute",
+    "hour",
+    "day",
+    "date",
+    "month",
+    "year",
+  ] as const;
+  const epochs = [
+    0,
+    -1,
+    1715767230040,
+    Date.UTC(2024, 1, 29, 23, 59, 59, 999),
+    // NOTE: Both sides of the 2024 New York DST transitions.
+    Date.UTC(2024, 2, 10, 6, 59, 59, 999),
+    Date.UTC(2024, 2, 10, 7),
+    Date.UTC(2024, 10, 3, 5, 59, 59, 999),
+    Date.UTC(2024, 10, 3, 6),
+    -62198755200000,
+    8.64e15,
+    -8.64e15,
+    Number.NaN,
+  ];
+
+  describe("Lazy unit fields", () => {
+    it.each(epochs)("should get every unit of %d", (epoch) => {
+      const expected = dayjs(epoch);
+
+      // NOTE: Reads in different orders and through clones fill the same values.
+      for (const instance of [ante(epoch), ante(epoch).clone(), ante(ante(epoch))]) {
+        for (const unit of units.toReversed()) expect(instance[unit]()).toBe(expected[unit]());
+      }
+    });
+
+    it.each(epochs)("should get every unit of %d in UTC", (epoch) => {
+      const instance = new Ante({ parsable: epoch, utc: true });
+      const expected = dayjs.utc(epoch);
+
+      for (const unit of units) expect(instance.get(unit)).toBe(expected.get(unit));
+    });
+
+    it("should read the fields of every created instance", () => {
+      const instance = ante("2024-01-31 10:20:30.040");
+      const expected = dayjs("2024-01-31 10:20:30.040");
+
+      expect(instance.month(1).date()).toBe(expected.month(1).date());
+      expect(instance.date(0).month()).toBe(expected.date(0).month());
+      expect(instance.hour(-1).day()).toBe(expected.hour(-1).day());
+      expect(instance.clone().millisecond(1001).second()).toBe(
+        expected.clone().millisecond(1001).second()
+      );
+    });
+  });
+
+  describe("Set", () => {
+    const values = [-25, -13, -12, -1.5, -1, -0.5, 0, 0.5, 1, 1.7, 11, 12, 13.9, 24, 100];
+    const local = ante("2024-01-31 10:20:30.040");
+    const expectedLocal = dayjs("2024-01-31 10:20:30.040");
+    const utcInstance = new Ante({ parsable: "2024-01-31T10:20:30.040Z", utc: true });
+    const expectedUTC = dayjs.utc("2024-01-31T10:20:30.040Z");
+
+    it.each(values)("should truncate and overflow the month %d", (value) => {
+      expect(+local.month(value)).toBe(+expectedLocal.month(value));
+      expect(+utcInstance.month(value)).toBe(+expectedUTC.month(value));
+      expect(local.month(value).date()).toBe(expectedLocal.month(value).date());
+    });
+
+    it.each([2023, 2023.9, 2025, 2028, -1, -0.5, 0, 0.5, 50, 99, 100, 1900])(
+      "should truncate and clamp the year %d",
+      (value) => {
+        // NOTE: Day.js reads the days of years 0-99 as 1900-1999 (year 0 is a leap year, 1900 isn't).
+        const dates = value > -1 && value < 100 ? ["2024-01-31 10:20"] : ["2024-02-29 10:20"];
+
+        for (const date of [...dates, "2024-05-15 10:20"]) {
+          expect(+ante(date).year(value)).toBe(+dayjs(date).year(value));
+          expect(+new Ante({ parsable: date, utc: true }).year(value)).toBe(
+            +dayjs.utc(date).year(value)
+          );
+        }
+      }
+    );
+
+    it("should keep February 29th of the year 0 (a leap year)", () => {
+      const expected = new Date(0);
+      expected.setFullYear(0, 1, 29);
+      expected.setHours(10, 20, 0, 0);
+
+      expect(+ante("2024-02-29 10:20").year(0)).toBe(+expected);
+      expect(+ante("2024-02-29 10:20").year(-0.5)).toBe(+expected);
+      expect(ante("2024-02-29 10:20").year(1).date()).toBe(28);
+    });
+
+    it.each(["date", "hour", "minute", "second", "millisecond", "day"] as const)(
+      "should overflow the %s",
+      (unit) => {
+        for (const value of values) {
+          expect(+local.set(unit, value)).toBe(+expectedLocal.set(unit, value));
+          expect(+utcInstance.set(unit, value)).toBe(+expectedUTC.set(unit, value));
+        }
+      }
+    );
+
+    it("should invalidate out of range and non-finite values", () => {
+      for (const value of [Number.NaN, Infinity, -Infinity, 1e20]) {
+        for (const unit of ["year", "month", "date", "hour"] as const) {
+          expect(local.set(unit, value).isValid()).toBe(expectedLocal.set(unit, value).isValid());
+          expect(utcInstance.set(unit, value).isValid()).toBe(
+            expectedUTC.set(unit, value).isValid()
+          );
+        }
+      }
+    });
+
+    it("should set across DST transitions in the system time zone", () => {
+      for (const [date, unit, value] of [
+        ["2024-03-09 02:30", "date", 10],
+        ["2024-02-10 02:30", "month", 2],
+        ["2023-03-10 02:30", "year", 2024],
+        ["2024-11-02 01:30", "date", 3],
+        ["2024-03-10 01:59:59.999", "millisecond", 1000],
+        ["2024-11-03 00:59", "minute", 60],
+      ] as const) {
+        expect(+ante(date).set(unit, value)).toBe(+dayjs(date).set(unit, value));
+      }
+    });
+  });
+
+  describe("Strings in UTC or with an offset", () => {
+    it.each([
+      "2024-05-15T10:20:30Z",
+      "2024-05-15T10:20:30.123z",
+      "2024-05-15T10:20:30+02:00",
+      "2024-05-15T10:20:30-02:00",
+      "2024-05-15T10:20:30.5+0530",
+      "2024-05-15 10:20:30-0530",
+      "2024-05-15t10:20-12:00",
+      "2024-05-15T10:20:30+14:00",
+      "20240515T102030+0200",
+      // NOTE: A `-` in the date (not after a time separator) is still read by the regex as local time.
+      "2024-1230",
+      "2024-05-12:30",
+      "2024-05-15-02:00",
+      "2024-05-15T10:20:30+2:00",
+      "2024-05-15T10:20:30 +02:00",
+      "Wed May 15 2024 10:20:30 GMT+0200",
+    ])("should parse %j", (value) => {
+      expect(ante(value).valueOf()).toBe(dayjs(value).valueOf());
+      expect(ante(value).hour()).toBe(dayjs(value).hour());
+    });
+  });
+
+  describe("Now", () => {
+    it("should be Date.now", () => {
+      vi.useFakeTimers({ now: new Date(2024, 4, 15, 10, 20, 30, 40) });
+
+      try {
+        expect(+ante()).toBe(+dayjs());
+        expect(ante().hour()).toBe(dayjs().hour());
+        expect(+new Ante({ utc: true })).toBe(+dayjs.utc());
+        expect(new Ante({ utc: true }).hour()).toBe(dayjs.utc().hour());
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("ISO weeks, quarters and comparisons (moment)", () => {
+    const dates = [
+      "2021-01-03",
+      "2021-01-04",
+      "2020-12-31",
+      "2024-05-15 10:20",
+      "2024-12-30",
+      "2026-12-31",
+      "2027-01-01",
+    ];
+
+    it.each(dates)("should get the week and quarter of %s", (date) => {
+      expect(ante(date).week()).toBe(moment(date).isoWeek());
+      expect(ante(date).quarter()).toBe(moment(date).quarter());
+    });
+
+    it.each(dates)("should compare %s by unit", (date) => {
+      const later = "2024-05-16 00:00";
+
+      for (const unit of ["year", "quarter", "month", "week", "isoWeek", "day", "hour"] as const) {
+        for (const other of [later, "2024-05-12", "2024-05-18 23:59", "2024-05-19", date]) {
+          expect(ante(date).isSameOrBefore(other, unit)).toBe(
+            moment(date).isSameOrBefore(other, unit)
+          );
+          expect(ante(date).isSameOrAfter(other, unit)).toBe(
+            moment(date).isSameOrAfter(other, unit)
+          );
+        }
+      }
+    });
+  });
+});

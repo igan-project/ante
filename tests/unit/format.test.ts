@@ -1,0 +1,261 @@
+import { Ante, ante } from "@/index.js";
+import { en } from "@/locale.js";
+import dayjs from "dayjs";
+import moment from "moment";
+import "moment/locale/ar.js";
+import "moment/locale/de.js";
+import "moment/locale/en-gb.js";
+import "moment/locale/fr.js";
+import "moment/locale/he.js";
+import "moment/locale/ja.js";
+import { describe, expect, it } from "vitest";
+
+// NOTE: Loading a Moment.js locale makes it the global one.
+moment.locale("en");
+
+/**
+ * Compares `format` against Day.js core, `TZ` is pinned to "America/New_York" (see
+ * `vitest.config.ts`) so offsets and DST transitions are deterministic.
+ */
+describe("format", () => {
+  const dates = [
+    "2024-05-15 10:20:30.040",
+    "2024-01-01 00:05:09.005",
+    "2024-12-31 23:59:59.999",
+    "2024-02-29 12:00",
+    "1999-07-04 13:07:08.100",
+    "1970-01-01",
+    // NOTE: DST, 02:30 doesn't exist (moves forward) and 01:30 happens twice (the earlier offset).
+    "2024-03-10 02:30",
+    "2024-03-10 01:59:59",
+    "2024-11-03 01:30",
+    "2024-11-03 03:00",
+    1715767230040,
+    -1,
+    0,
+  ];
+
+  const coreTokens = [
+    "YY",
+    "YYYY",
+    "M",
+    "MM",
+    "MMM",
+    "MMMM",
+    "D",
+    "DD",
+    "d",
+    "dd",
+    "ddd",
+    "dddd",
+    "H",
+    "HH",
+    "h",
+    "hh",
+    "a",
+    "A",
+    "m",
+    "mm",
+    "s",
+    "ss",
+    "SSS",
+    "Z",
+    "ZZ",
+  ];
+
+  describe.each(dates)("%j", (date) => {
+    it.each(coreTokens)("should format %s the same as Day.js", (token) => {
+      expect(ante(date).format(token)).toBe(dayjs(date).format(token));
+    });
+
+    it("should format the default template the same as Day.js", () => {
+      expect(ante(date).format()).toBe(dayjs(date).format());
+      expect(ante(date).format("")).toBe(dayjs(date).format(""));
+    });
+  });
+
+  const templates = [
+    "YYYY-MM-DD HH:mm:ss.SSS",
+    "YYYY-MM-DDTHH:mm:ssZ",
+    "YYYY-MM-DD[T]HH:mm:ss.SSS[Z]",
+    "dddd, MMMM D, YYYY h:mm A",
+    "ddd MMM DD YY hh:mm:ss a ZZ",
+    "[Today is] dddd",
+    "[YYYY] YYYY [MM]",
+    "[]",
+    "[[nested]]",
+    "[unclosed",
+    "MMMMM DDDD YYYYYY ddddd",
+    "Hmm Hm hmm",
+    "HH:mm:ss.SSSS",
+    "x X k kk",
+    "Literal text: hello, there (core tokens only)",
+    "constructor",
+    "__proto__",
+    "日期 YYYY年M月D日",
+  ];
+
+  it.each(templates)("should format %j the same as Day.js", (template) => {
+    for (const date of dates) {
+      expect(ante(date).format(template)).toBe(dayjs(date).format(template));
+    }
+  });
+
+  it("should return the same output from a cached template", () => {
+    const instance = ante("2024-05-15 10:20:30.040");
+
+    expect(instance.format("YYYY-MM-DD")).toBe(instance.format("YYYY-MM-DD"));
+    expect(ante("2023-01-02").format("YYYY-MM-DD")).toBe("2023-01-02");
+  });
+
+  it("should format invalid instances as Invalid Date", () => {
+    for (const parsable of [null, "garbage", Number.NaN]) {
+      expect(ante(parsable).format()).toBe(dayjs(parsable).format());
+      expect(ante(parsable).format("YYYY")).toBe("Invalid Date");
+    }
+  });
+
+  it("should use the locale's invalidDate", () => {
+    expect(
+      ante(null)
+        .locale({ ...en, name: "nope", invalidDate: "Nope" })
+        .format("YYYY")
+    ).toBe("Nope");
+  });
+
+  it("should pad years the same as Day.js", () => {
+    // NOTE: Day.js reads "0050" as 1950 when parsing, build both from the same epoch.
+    for (const year of [5, 50, 999, 2024, 12345]) {
+      const epoch = new Date(0).setFullYear(year, 0, 1);
+
+      expect(ante(epoch).format("YYYY YY")).toBe(dayjs(epoch).format("YYYY YY"));
+    }
+  });
+
+  describe("Time zones", () => {
+    const zones = [
+      "UTC",
+      "Asia/Kolkata",
+      "Asia/Kathmandu",
+      "America/St_Johns",
+      "Europe/London",
+      "Pacific/Chatham",
+      "Australia/Lord_Howe",
+      "America/Los_Angeles",
+    ];
+
+    describe.each(zones)("%s", (zone) => {
+      const instants = [
+        "2024-05-15T10:20:30.040Z",
+        "2024-01-15T23:59:59Z",
+        "2024-03-31T00:59:59Z",
+        "2024-03-31T01:00:00Z",
+      ];
+
+      it.each(instants)("should format %s in the time zone", (instant) => {
+        const zoned = Temporal.Instant.from(instant).toZonedDateTimeISO(zone);
+        // NOTE: UTC is "Z", the same as Day.js's `utc` plugin and Moment.js.
+        const expected = `${zoned.toPlainDateTime().toString({ smallestUnit: "second" })}${zone === "UTC" ? "Z" : zoned.offset}`;
+
+        expect(ante(zoned).format()).toBe(expected);
+        expect(ante(zoned).format("ZZ")).toBe(zoned.offset.replace(":", ""));
+        expect(ante(zoned).format("dddd MMMM D H")).toBe(
+          `${zoned.toLocaleString("en", { weekday: "long" })} ${zoned.toLocaleString("en", { month: "long" })} ${zoned.day} ${zoned.hour}`
+        );
+      });
+    });
+
+    it("should format UTC instances", () => {
+      const instance = new Ante({ parsable: "2024-05-15 10:20:30", utc: true });
+
+      // NOTE: The same as Day.js's `utc` plugin and Moment.js.
+      expect(instance.format()).toBe("2024-05-15T10:20:30Z");
+      expect(instance.format("Z")).toBe("+00:00");
+    });
+  });
+
+  describe("Extra tokens (compared against Moment.js)", () => {
+    const extras = [
+      "2024-01-01",
+      "2024-02-29 13:00",
+      "2024-05-15",
+      "2024-08-22",
+      "2024-12-30",
+      "2021-01-03",
+      "2020-12-31",
+      "2027-01-01",
+    ];
+
+    it.each(extras)("should format Do, Q, W and WW of %s the same as Moment.js", (date) => {
+      expect(ante(date).format("Do Q W WW")).toBe(moment(date).format("Do Q W WW"));
+    });
+
+    it("should format Do for every date the same as Moment.js", () => {
+      for (let date = 1; date <= 31; date += 1) {
+        const instance = new Date(2024, 0, date);
+
+        expect(ante(instance).format("Do")).toBe(moment(instance).format("Do"));
+      }
+    });
+
+    it("should format Do the same as Day.js's en (without the brackets)", () => {
+      expect(ante("2024-05-22").format("Do")).toBe(
+        String(dayjs.Ls["en"]?.ordinal?.(22)).slice(1, -1)
+      );
+    });
+
+    it("should remove the brackets of Day.js style ordinals", () => {
+      expect(
+        ante("2024-05-01")
+          .locale({ ...en, name: "brackets", ordinal: (number) => `[${number}er]` })
+          .format("Do")
+      ).toBe("1er");
+    });
+
+    // NOTE: `w` is the locale week (Moment.js's `w`), `W` the ISO week (the same as `week()`).
+    it("should format the locale week and the ISO week of 2021-01-03 the same as Moment.js", () => {
+      expect(ante("2021-01-03").format("w ww W WW")).toBe("2 02 53 53");
+      expect(moment("2021-01-03").format("w ww W WW")).toBe("2 02 53 53");
+    });
+
+    /**
+     * Every day from December 20th to January 10th of 2015 to 2030, and the middle of each month.
+     */
+    const weekDates: string[] = [];
+
+    for (let year = 2015; year <= 2030; year += 1) {
+      for (let day = -12; day <= 10; day += 1) {
+        weekDates.push(
+          Temporal.PlainDate.from({ year, month: 1, day: 1 }).add({ days: day }).toString()
+        );
+      }
+      for (let month = 1; month <= 12; month += 1) {
+        weekDates.push(`${year}-${String(month).padStart(2, "0")}-15`);
+      }
+    }
+
+    it("should format w, ww, W and WW the same as Moment.js around every new year", () => {
+      for (const date of weekDates) {
+        expect(ante(date).format("w ww W WW")).toBe(moment(date).format("w ww W WW"));
+        expect(ante(date).week()).toBe(moment(date).isoWeek());
+      }
+    });
+
+    it.each(["en-gb", "fr", "de", "ar", "he", "ja"])(
+      "should format the locale week of %s the same as Moment.js",
+      (name) => {
+        for (const date of weekDates) {
+          expect(ante(date).locale(name).format("w")).toBe(
+            String(moment(date).locale(name).week())
+          );
+        }
+      }
+    );
+
+    it("should format the week of the years 0-99 the same as Moment.js", () => {
+      for (const date of ["0050-01-01", "0004-12-31", "0001-01-01", "0099-12-28"]) {
+        expect(ante(date).format("w W")).toBe(moment(date).format("w W"));
+      }
+    });
+  });
+});
