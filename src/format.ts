@@ -123,7 +123,7 @@ const inDate: Record<string, Token> = {
  * odd indexes.
  */
 const tokenRegex = (names: string[]): RegExp =>
-  new RegExp(`(\\[[^\\]]+]|${names.toSorted((a, b) => b.length - a.length).join("|")})`);
+  new RegExp(`(\\[[^\\]]{1,256}]|${names.toSorted((a, b) => b.length - a.length).join("|")})`);
 
 let REGEX_FORMAT = tokenRegex(Object.keys(tokens));
 

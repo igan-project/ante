@@ -398,6 +398,7 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 22. `duration.format()` prints `0` for a part the duration doesn't have (Day.js prints "undefined", `duration({ minutes: 90 }).format("HH:mm")` is `"undefined:90"`).
 23. `instance.add(duration)` and `subtract` add the duration's weeks (Day.js adds nothing for `duration({ weeks: 1 })`) and every part once (Day.js adds the total's milliseconds modulo 1000 on top of the seconds, `{ seconds: 0.5 }` adds a second).
 24. `duration("-P1D")` is negative (Day.js ignores the sign), and `duration.humanize()` (with `relativeTime`'s thresholds) uses the fixed lengths of a month and a year, and gives "Invalid Date" for an invalid duration.
+25. Text in brackets (`"[at] HH:mm"`) is literal up to 256 characters, in `format`, format parsing and `duration.format`. Day.js has no limit, but its regex scans to the end of the template from every unclosed `[` (quadratic, a 50,000-character template takes seconds); the limit keeps it linear.
 
 ## What yugajs has that Day.js core doesn't
 

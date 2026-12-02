@@ -129,7 +129,7 @@ export const templateFor = (locale: yuga.Locale, token: string): string => {
   }
 
   return (templates[token] = templateFor(locale, long).replace(
-    /(\[[^\]]+])|(MMMM|MM|DD|dddd)/g,
+    /(\[[^\]]{1,256}])|(MMMM|MM|DD|dddd)/g,
     (_, text?: string, short?: string) => text ?? short!.slice(1)
   ));
 };
@@ -139,7 +139,7 @@ export const templateFor = (locale: yuga.Locale, token: string): string => {
  */
 const expanded = new WeakMap<yuga.Locale, Record<string, string>>();
 
-const REGEX_TOKEN = /(\[[^\]]+])|(LTS?|l{1,4}|L{1,4})/g;
+const REGEX_TOKEN = /(\[[^\]]{1,256}])|(LTS?|l{1,4}|L{1,4})/g;
 
 /**
  * Day.js's `localizedFormat`: the `LT`, `LTS`, `L`, `LL`, `LLL` and `LLLL` tokens, and their short

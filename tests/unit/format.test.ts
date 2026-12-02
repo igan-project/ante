@@ -18,6 +18,18 @@ moment.locale("en");
  * `vitest.config.ts`) so offsets and DST transitions are deterministic.
  */
 describe("format", () => {
+  it("should format unclosed brackets in linear time, and literals up to 256 characters", () => {
+    const start = performance.now();
+
+    // NOTE: An unclosed bracket used to scan to the end from every `[` (quadratic, seconds here).
+    expect(yuga(0).format("[".repeat(1e5))).toBe("[".repeat(1e5));
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(yuga(0).format(`[${"a".repeat(256)}]`)).toBe("a".repeat(256));
+    expect(yuga(0).format(`[YYYY ${"a".repeat(200)}] YYYY`)).toBe(
+      `YYYY ${"a".repeat(200)} ${dayjs(0).format("YYYY")}`
+    );
+  });
+
   const dates = [
     "2024-05-15 10:20:30.040",
     "2024-01-01 00:05:09.005",
