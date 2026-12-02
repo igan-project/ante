@@ -55,21 +55,20 @@ export const wallToDateTime = (wall: readonly number[]): Temporal.PlainDateTime 
  * the string `"2024"`.
  */
 export const arraySupport: yugaType.Extension<void> = () => {
-  const previous = yuga.$.parse;
+  yuga.$.handlers.set(Array, {
+    parse(config, timeZone) {
+      const parsable = <readonly number[]>config.parsable;
 
-  yuga.$.parse = function (this: yugaType.Utils, config, timeZone) {
-    const { parsable } = config;
+      // NOTE: An empty array is now, the same as `undefined`.
+      if (!parsable.length) return yuga.$.parse({ ...config, parsable: undefined }, timeZone);
 
-    if (!Array.isArray(parsable)) return previous.call(this, config, timeZone);
-    // NOTE: An empty array is now, the same as `undefined`.
-    if (!parsable.length) return previous.call(this, { ...config, parsable: undefined }, timeZone);
+      // NOTE: Missing values are the start, a value that is there but `undefined` is invalid.
+      const wall = [0, 0, 1, 0, 0, 0, 0].map((start, index) =>
+        index < parsable.length ? <number>parsable[index] : start
+      );
+      const date = wallToDateTime(wall);
 
-    // NOTE: Missing values are the start, a value that is there but `undefined` is invalid.
-    const wall = [0, 0, 1, 0, 0, 0, 0].map((start, index) =>
-      index < parsable.length ? <number>parsable[index] : start
-    );
-    const date = wallToDateTime(wall);
-
-    return date ? previous.call(this, { ...config, parsable: date }, timeZone) : NaN;
-  };
+      return date ? yuga.$.parse({ ...config, parsable: date }, timeZone) : NaN;
+    },
+  });
 };

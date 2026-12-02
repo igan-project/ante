@@ -172,6 +172,22 @@ const boundsOfUnit = (
 const epochOf = (that: yuga.Parsable): number =>
   isYuga(that) ? that.$e : yuga.$.parse({ parsable: that }, yuga.$.zone({ parsable: that }));
 
+/**
+ * Moves an instance by an object (or `null`): by its `add` handler when an extension added one (see
+ * `yuga.$.handlers`), otherwise read as a number the same as before.
+ *
+ * NOTE: perf, out of `add` and `subtract` so the handlers (which call `add` again) aren't inlined
+ * into them, V8 would run out of its inlining budget.
+ */
+const shiftBy = (
+  instance: yuga.Yuga,
+  value: object | null,
+  unit: yuga.Unit | undefined,
+  sign: 1 | -1
+): yuga.Yuga =>
+  yuga.$.handlers.get(<object>value?.constructor)?.add?.(instance, <never>value, sign) ??
+  instance.add(Number(value) * sign, unit);
+
 // NOTE: Extensions add methods to `yuga.Yuga` (see `yuga.extend`), which the class itself doesn't
 // have, so the class merges with the interface instead of implementing it.
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
@@ -354,12 +370,17 @@ export class Yuga {
     return derive(this, fromWall(wall, this.$z, this));
   }
 
+  // NOTE: perf, numbers pay one `typeof`, objects go through `shiftBy`.
   add(value: number, unit?: yuga.Unit): yuga.Yuga {
-    return derive(this, valueOfAdd(this, value, unit));
+    return typeof value === "object"
+      ? shiftBy(this, value, unit, 1)
+      : derive(this, valueOfAdd(this, value, unit));
   }
 
   subtract(value: number, unit?: yuga.Unit): yuga.Yuga {
-    return derive(this, valueOfAdd(this, -value, unit));
+    return typeof value === "object"
+      ? shiftBy(this, value, unit, -1)
+      : derive(this, valueOfAdd(this, -value, unit));
   }
 
   startOf(unit: yuga.Unit | "isoWeek"): yuga.Yuga {
@@ -405,11 +426,15 @@ export class Yuga {
 
   format(template?: string): string {
     // NOTE: The same as Day.js's `utc` plugin and Moment.js, UTC is "Z" rather than "+00:00".
-    return format(
+    const result = format(
       this,
       template || (this.$z === "UTC" ? "YYYY-MM-DDTHH:mm:ss[Z]" : yuga.$.format),
       localeOf(this)
     );
+
+    // NOTE: Tokens that format again (`LT`, `L`…) use the formatter they're given, not this method,
+    // so only the outermost result goes through `postformat`.
+    return yuga.$.postformat?.(result, this) ?? result;
   }
 
   locale(): string;

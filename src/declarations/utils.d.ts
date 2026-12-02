@@ -105,15 +105,23 @@ declare module "yugajs" {
        * Templates already used are compiled again, they may have read the token as literal text.
        * Parsing doesn't read the token (see `tokensMap`).
        *
-       * A token that stands for a template in each locale (`LT` is `h:mm A` in `en`) formats it:
+       * A token that stands for a template in each locale (`LT` is `h:mm A` in `en`) formats it
+       * with the `format` it's given (`instance.format` would apply `postformat` to the inner
+       * result):
        *
        * ```ts
-       * yuga.$.formatToken("LT", (instance, locale) => instance.format(templateOf(locale)));
+       * yuga.$.formatToken("LT", (instance, locale, format) =>
+       *   format(instance, templateOf(locale), locale)
+       * );
        * ```
        */
       formatToken(
         token: string,
-        formatter: (instance: Yuga, locale: Locale) => string | number
+        formatter: (
+          instance: Yuga,
+          locale: Locale,
+          format: (instance: Yuga, template: string, locale: Locale) => string
+        ) => string | number
       ): void;
 
       /**
@@ -142,9 +150,61 @@ declare module "yugajs" {
        *   current year, the 1st and midnight, mismatches are invalid). Strings without one use
        *   Day.js core's loose `YYYY-MM-DD HH:mm:ss.SSS` regex as wall-clock values (unless they end
        *   in `Z` or an offset). Years 0000-0099 stay as is.
+       * - Strings go through `preparse` (and their format through `parseFormat`) first, when set.
+       * - The parsables of extensions (arrays, plain objects…) go to their `handlers`.
        * - Everything else (dates, other strings) is read the same as the `Date` constructor.
        */
       parse(config: Config, timeZone: string | undefined): number;
+
+      /**
+       * How core reads the values of extensions, by constructor. Each constructor has one handler,
+       * setting it again replaces it, so the order extensions are installed in doesn't change any
+       * result.
+       *
+       * - `parse` reads parsables `parse` doesn't read itself (`Array` for any array, otherwise the
+       *   parsable's `constructor`: `Object` for plain objects only), right before reading the rest
+       *   as the `Date` constructor would. It returns the epoch milliseconds, `NaN` when invalid,
+       *   and can call `yuga.$.parse` with a parsable core knows. `undefined`, `null`, numbers,
+       *   strings, dates, instances, `Temporal` values and `bigint`s never get here.
+       * - `add` moves an instance by an object value of `add` (`sign` 1) and `subtract` (`sign` -1),
+       *   by the value's `constructor` (`Object` for plain objects, a class). Numbers never get
+       *   here, and objects without one are read as numbers.
+       *
+       * ```ts
+       * yuga.$.handlers.set(Array, {
+       *   parse: (config, timeZone) => yuga.$.parse({ ...config, parsable: … }, timeZone),
+       * });
+       * yuga.$.handlers.set(Duration, {
+       *   add: (instance, duration: Duration, sign) => instance.add(duration.asMilliseconds() * sign),
+       * });
+       * ```
+       */
+      readonly handlers: Map<
+        object,
+        {
+          parse?: (config: Config, timeZone: string | undefined) => number;
+          add?: (instance: Yuga, value: never, sign: 1 | -1) => Yuga;
+        }
+      >;
+
+      /**
+       * Rewrites the format of a string parsable before `parse` reads it (`yugajs/extension/
+       * localized-format` expands `L`, `LT`…), unset by default.
+       */
+      parseFormat?: (format: string, config: Config) => string;
+
+      /**
+       * Rewrites a string parsable before `parse` reads it (Day.js's `preparse`), unset by default.
+       * The config keeps the string as given.
+       */
+      preparse?: (input: string, config: Config) => string;
+
+      /**
+       * Rewrites the result of `format` (Day.js's `postformat`), unset by default. Tokens that
+       * format again (`LT`, `L`…) use the formatter they're given (see `formatToken`), so only the
+       * outermost result goes through it.
+       */
+      postformat?: (output: string, instance: Yuga) => string;
 
       /**
        * Computes every cached unit field (`y M D d h m s ms`, then the UTC offset in minutes) from

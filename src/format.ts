@@ -2,7 +2,11 @@ import type { yuga } from "./index.js";
 import { weekOfYear } from "./internal.js";
 import type { Formats } from "./locale.js";
 
-type Token = (instance: yuga.Yuga, locale: yuga.Locale) => string | number;
+type Token = (
+  instance: yuga.Yuga,
+  locale: yuga.Locale,
+  formatter: (instance: yuga.Yuga, template: string, locale: yuga.Locale) => string
+) => string | number;
 
 /**
  * NOTE: perf, the numbers 0-99 zero padded to 2 digits, converting numbers to strings is the
@@ -190,7 +194,8 @@ export const format = (instance: yuga.Yuga, template: string, locale: yuga.Local
   const parts = (templates[template] ??= compile(template));
   let result = "";
 
-  for (const part of parts) result += typeof part === "string" ? part : part(instance, locale);
+  for (const part of parts)
+    result += typeof part === "string" ? part : part(instance, locale, format);
 
   return result;
 };

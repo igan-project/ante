@@ -352,9 +352,21 @@ Day.js plugins reach into the instance and its prototype. To run Day.js-style pl
 | `init()`   | ❌     | Re-reads the fields from `$d`. yugajs's equivalent is `yuga.$.cascade`, which reads `$e` and `$z`. |
 | `parse()`  | ❌     | Overridden by parsing plugins such as `customParseFormat` and `utc`.                               |
 
-yugajs exposes its internals through `yuga.$` (`zone`, `parse`, `cascade`, `short`, `wall`, `tokensMap`, `format`, `formatToken`) and `Yuga.create(epoch, zone?, locale?, temporal?)` instead, so Day.js plugins would need porting rather than running as-is.
+yugajs exposes its internals through `yuga.$` (`zone`, `parse`, `handlers`, `preparse`, `parseFormat`, `postformat`, `cascade`, `short`, `wall`, `tokensMap`, `format`, `formatToken`) and `Yuga.create(epoch, zone?, locale?, temporal?)` instead, so Day.js plugins would need porting rather than running as-is.
 
-Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale) => …)`: Day.js plugins do it by wrapping `format`. A token that stands for a template in each locale (`LT`) formats it with `instance.format(template)`, and parsing plugins wrap `yuga.$.parse`.
+Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale) => …)`: Day.js plugins do it by wrapping `format`. A token that stands for a template in each locale (`LT`) formats it with the formatter it gets as its third argument, `format(instance, template, locale)` (`instance.format` would apply `postformat` to the inner result too).
+
+Day.js plugins also wrap `parse`, `add` and `format` to take new inputs, each delegating to the one installed before it. yugajs extensions register on hooks that core calls instead, so the order they are installed in never changes a result and the inputs core reads itself skip them:
+
+| Hook                                               | Called by          | Called for                                                                                                                                                                                                      |
+| -------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yuga.$.handlers.set(constructor, { parse })`      | `yuga.$.parse`     | Parsables core doesn't read, by constructor (`Array` for any array, `Object` for plain objects), right before reading the rest as `new Date(…)` would. `array-support` and `object-support` use it.             |
+| `yuga.$.handlers.set(constructor, { add })`        | `add` / `subtract` | Objects, by constructor (`Object` for plain objects, a duration's class). `sign` is `-1` for `subtract`. Objects without one are read as numbers, as before. `object-support` and the `duration` plugin use it. |
+| `yuga.$.preparse = (input, config) => string`      | `yuga.$.parse`     | String parsables, before they are read. `pre-parse-post-format` uses it.                                                                                                                                        |
+| `yuga.$.parseFormat = (format, config) => string`  | `yuga.$.parse`     | The format of a string parsable, before it's compiled. `localized-format` uses it to expand `L`, `LT`…                                                                                                          |
+| `yuga.$.postformat = (output, instance) => string` | `format`           | The result of `format`. `pre-parse-post-format` uses it. Tokens that format again (`LT`, `L`…) use the formatter `formatToken` hands them, so only the outermost result goes through it.                        |
+
+A constructor has one handler, setting one replaces it. Strings, numbers, dates, instances, `Temporal` values and `bigint`s never reach `handlers`, and numbers never reach `add`.
 
 ## Advanced format extension
 
@@ -430,4 +442,4 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 - `.isToday()`, `.isTomorrow()` and `.isYesterday()` in one extension, `yugajs/extension/is-today` (three plugins in Day.js, in the system's time zone, see the intentional differences).
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
 - A readable `console.log` in Node.js (`Yuga<2024-05-15T10:20:30.040-04:00 America/New_York>`).
-- Size: 7.4 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
+- Size: 7.5 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
