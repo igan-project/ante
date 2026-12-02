@@ -15,22 +15,21 @@ declare module "yugajs" {
   }
 }
 
+// NOTE: The days before each month of a common year.
+const monthStart = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+
 /**
  * Adds `dayOfYear()` and its setter. `yugajs/extension/day-of-year`.
  */
 export const dayOfYear: core.Extension<undefined> = (_, Yuga) => {
   Yuga.prototype.dayOfYear = function (this: Instance, value?: number): number | Instance {
     const { y, M, D } = this;
-    // NOTE: perf, from the cached date fields with UTC date math (no DST, every day is 864e5 ms)
-    // instead of building the `startOf` instances. `setUTCFullYear` because `Date.UTC` maps the
-    // years 0-99 to 19xx.
-    const date = new Date(0);
-    const first = new Date(0);
-
-    date.setUTCFullYear(y, M, D);
-    first.setUTCFullYear(y, 0, 1);
-
-    const day = Math.round((date.getTime() - first.getTime()) / 864e5) + 1;
+    // NOTE: perf, from the cached date fields, no instances or `Date`s: the days before the month
+    // plus a leap day after February. `NaN` fields (invalid) give `NaN`.
+    const day =
+      (monthStart[M] as number) +
+      D +
+      (M > 1 && ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 1 : 0);
 
     return value == null ? day : this.add(value - day, "day");
   } as Instance["dayOfYear"];

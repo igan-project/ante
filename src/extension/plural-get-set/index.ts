@@ -1,5 +1,4 @@
 import type { yuga as core } from "yugajs";
-import { weeks } from "yugajs/extension/weeks";
 
 declare module "yugajs" {
   export namespace yuga {
@@ -63,30 +62,30 @@ declare module "yugajs" {
   }
 }
 
-// NOTE: `weeks` is core's `week()`, the ISO week (Day.js's is the locale week of `weekOfYear`).
-const aliases = {
-  milliseconds: "millisecond",
-  seconds: "second",
-  minutes: "minute",
-  hours: "hour",
-  days: "day",
-  weeks: "week",
-  isoWeeks: "isoWeek",
-  months: "month",
-  quarters: "quarter",
-  years: "year",
-  dates: "date",
-} as const;
+// NOTE: The plural is the singular plus "s" (Day.js's `replace(/s$/, "")`). `week` is core's ISO week,
+// so `weeks` and `isoWeeks` both alias it with no dependency on `yugajs/extension/weeks` (Day.js's
+// `weeks()` is the locale week of `weekOfYear`).
+const singulars = [
+  "millisecond",
+  "second",
+  "minute",
+  "hour",
+  "day",
+  "week",
+  "month",
+  "quarter",
+  "year",
+  "date",
+];
 
 /**
  * Adds the plural getters and setters, aliases of the singular ones (Day.js's `pluralGetSet`
  * plugin). `yugajs/extension/plural-get-set`.
  */
 export const pluralGetSet: core.Extension<undefined> = (_, Yuga) => {
-  // NOTE: `isoWeeks` aliases `isoWeek`, installed here.
-  weeks(undefined, Yuga);
-
   const proto = Yuga.prototype as unknown as Record<string, unknown>;
 
-  for (const [plural, singular] of Object.entries(aliases)) proto[plural] = proto[singular];
+  for (const singular of singulars) proto[`${singular}s`] = proto[singular];
+
+  proto["isoWeeks"] = proto["week"];
 };
