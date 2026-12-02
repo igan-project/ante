@@ -144,6 +144,15 @@ The differences:
 
 `format` also has the `advancedFormat` tokens `Do`, `Q`, `w` / `ww` (the locale's week: its `weekStart` and `yearStart`, Moment.js's `w`) and `W` / `WW` (the ISO week), compared against Moment.js. `diff`'s third argument can be `{ float, exact }`: `exact` uses Temporal's calendar arithmetic (`ZonedDateTime#until`), where Jan 31 to Feb 29 is exactly 1 month.
 
+## Localized formats
+
+`yugajs/extension/localized-format` is Day.js's `localizedFormat`: the `LT`, `LTS`, `L`, `LL`, `LLL` and `LLLL` tokens and their short forms `l`, `ll`, `lll`, `llll`, in formatting and parsing (the extension wraps `yuga.$.parse` and expands them first, the same as `customParseFormat`).
+
+- `en` has Day.js's templates exactly, compared against Day.js for every token.
+- Other locales' templates come from `Intl.DateTimeFormat` (`dateStyle` and `timeStyle`: `short` for `L` and `LT`, `medium` for `LTS`, `long` for `LL`, `long` and `short` for `LLL`, `full` and `short` for `LLLL`), in the locale's order. Years are always 4 digits (`dateStyle: "short"` has 2 in many locales, `de` is `15.05.24`), the same as Day.js's `L`. Templates are built once per locale.
+- A locale object's `formats` (`{ LT, LTS, L, LL, LLL, LLLL }`) win over `Intl`. A short form is its long one with `MMM`, `ddd`, `M` and `D`, unless it has its own template.
+- Parsing reads and ignores weekday names (`LLLL`, `llll`), where Day.js's `customParseFormat` can't parse them (the date is invalid).
+
 ## Query
 
 | Day.js                    | yugajs | Status | Notes                                                                                                                                        |
