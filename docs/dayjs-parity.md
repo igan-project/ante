@@ -80,21 +80,21 @@ Differences in edge cases:
 
 ## Get & set
 
-| Day.js                                   | yugajs              | Status | Notes                                                                                                             |
-| ---------------------------------------- | ------------------- | ------ | ----------------------------------------------------------------------------------------------------------------- |
-| `.millisecond()` / `.millisecond(value)` | same                | ✅     |                                                                                                                   |
-| `.second()` / `.second(value)`           | same                | ✅     |                                                                                                                   |
-| `.minute()` / `.minute(value)`           | same                | ✅     |                                                                                                                   |
-| `.hour()` / `.hour(value)`               | same                | ✅     |                                                                                                                   |
-| `.date()` / `.date(value)`               | same                | ✅     |                                                                                                                   |
-| `.day()` / `.day(value)`                 | same                | ✅     | Both keep Sunday as `0` and move within the current Sunday-to-Saturday week.                                      |
-| `.month()` / `.month(value)`             | same                | ✅     |                                                                                                                   |
-| `.year()` / `.year(value)`               | same                | ✅     |                                                                                                                   |
-| `.clone()`                               | same                | ✅     |                                                                                                                   |
-| `.get(unit)`                             | `.get(unit)`        | ✅     | Units are case-insensitive (`get("Year")`, `get("MONTHS")`), except the short `D` and `M`, the same as Day.js.    |
-| `.set(unit, value)`                      | `.set(unit, value)` | ✅     | Same overflow (`date(32)`, `hour(25)`) and month / year clamping (Jan 31 `month(1)` is Feb 29 in 2024) as Day.js. |
+| Day.js                                   | yugajs              | Status | Notes                                                                                                                                                                                          |
+| ---------------------------------------- | ------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.millisecond()` / `.millisecond(value)` | same                | ✅     |                                                                                                                                                                                                |
+| `.second()` / `.second(value)`           | same                | ✅     |                                                                                                                                                                                                |
+| `.minute()` / `.minute(value)`           | same                | ✅     |                                                                                                                                                                                                |
+| `.hour()` / `.hour(value)`               | same                | ✅     |                                                                                                                                                                                                |
+| `.date()` / `.date(value)`               | same                | ✅     |                                                                                                                                                                                                |
+| `.day()` / `.day(value)`                 | same                | ✅     | Both keep Sunday as `0` and move within the current Sunday-to-Saturday week.                                                                                                                   |
+| `.month()` / `.month(value)`             | same                | ✅     |                                                                                                                                                                                                |
+| `.year()` / `.year(value)`               | same                | ✅     |                                                                                                                                                                                                |
+| `.clone()`                               | same                | ✅     |                                                                                                                                                                                                |
+| `.get(unit)`                             | `.get(unit)`        | ✅     | Units are case-insensitive (`get("Year")`, `get("MONTHS")`), except the short `D` and `M`, the same as Day.js.                                                                                 |
+| `.set(unit, value)`                      | `.set(unit, value)` | ⚠️     | Same overflow (`date(32)`, `hour(25)`) and month / year clamping (Jan 31 `month(1)` is Feb 29 in 2024) as Day.js. **Intentional:** a repeated DST time keeps the instance's offset, see below. |
 
-Setting a time that a DST transition skips moves forward, repeated times use the earlier offset, the same as `Date` and Day.js.
+Setting a time that a DST transition skips moves forward, the same as `Date` and Day.js. ⚠️ **Intentional:** a repeated time keeps the instance's offset when it is still valid, like Temporal's `with` (`offset: "prefer"`) and Luxon: `minute(0)` of the second 01:30 of a DST fall back is the second 01:00 (Day.js and Moment.js give the first one, through `Date`). Otherwise it is the earlier offset. `add` resolves repeated times the same as Temporal's `add` (the earlier offset), and adding no days or months is the same instant.
 
 yugajs also has `.week()` (the ISO week) and `.quarter()`, which Day.js only offers through the `isoWeek` and `quarterOfYear` plugins. Day.js's `weekOfYear` plugin's `week()` is the locale week; in yugajs that is the `w` format token. `quarter(n)` keeps the month within the quarter and clamps the date like `month(n)` (May 31 `quarter(1)` is Feb 29 in 2024), and a fractional `week(n)` rounds its days the same as `isoWeek(n)` (`week(1.5)` is 3.5 days, rounded to 4; Moment.js rounds negative halves away from zero).
 
@@ -379,7 +379,7 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 3. `diff` with an invalid date is `NaN` for every unit (Day.js gives `0` for months, quarters and years).
 4. Lowercase `q` is a quarter (Day.js core treats it as milliseconds).
 5. The literal text of a parsing format must match (Day.js and Moment.js skip separators).
-6. In the repeated hour of a DST fall back, `startOf` / `endOf` of `h`, `m` and `s` keep the instance's offset (Moment.js); Day.js moves to the first occurrence.
+6. In the repeated hour of a DST fall back, `startOf` / `endOf` of `h`, `m` and `s` keep the instance's offset (Moment.js); Day.js moves to the first occurrence. They are Temporal's `round` with `"floor"`: across a 30-minute offset change (Lord Howe) the hour starts at the top of the wall-clock hour (01:30+10:30 starts at 01:00+11:00).
 7. `add("M")` into a DST gap on the 1st of the target month keeps the time (Moment.js); Day.js moves it forward (a bug).
 8. Locale names come from `Intl` rather than locale files (see the table above).
 9. `utcOffset()` of an invalid instance is `NaN` in every time zone (Day.js's `utc` plugin gives `0` in UTC).
@@ -399,6 +399,7 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 23. `instance.add(duration)` and `subtract` add the duration's weeks (Day.js adds nothing for `duration({ weeks: 1 })`) and every part once (Day.js adds the total's milliseconds modulo 1000 on top of the seconds, `{ seconds: 0.5 }` adds a second).
 24. `duration("-P1D")` is negative (Day.js ignores the sign), and `duration.humanize()` (with `relativeTime`'s thresholds) uses the fixed lengths of a month and a year, and gives "Invalid Date" for an invalid duration.
 25. Text in brackets (`"[at] HH:mm"`) is literal up to 256 characters, in `format`, format parsing and `duration.format`. Day.js has no limit, but its regex scans to the end of the template from every unclosed `[` (quadratic, a 50,000-character template takes seconds); the limit keeps it linear.
+26. `set` and the unit setters (`hour(n)`, `date(n)`, `month(n)`, …) keep the instance's offset in the repeated hour of a DST fall back when it is still valid for the new wall clock, like Temporal's `with` and Luxon: `minute(0)` of the second 01:30 is the second 01:00. Day.js and Moment.js give the first 01:00 (the earlier offset, through `Date`). `add` keeps the earlier offset, the same as Temporal's `add`, and `add(0, "day")` is the same instant (Day.js moves the second 01:30 to the first).
 
 ## What yugajs has that Day.js core doesn't
 
