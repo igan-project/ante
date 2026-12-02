@@ -62,6 +62,13 @@ export type Formats = yuga.Locale & {
  * date where they differ (its genitive "мая", see `Formats`). There's no `Intl` API for ordinal
  * suffixes so only English has them.
  */
+/**
+ * A part of a date as an `Intl` format writes it (the month name, the day period, the time zone
+ * name).
+ */
+export const partOf = (format: Intl.DateTimeFormat, date: Date | number, type: string): string =>
+  format.formatToParts(date).find((part) => part.type === type)!.value;
+
 const fromIntl = (name: string): yuga.Locale | undefined => {
   try {
     if (!Intl.DateTimeFormat.supportedLocalesOf(name).length) return undefined;
@@ -82,12 +89,8 @@ const fromIntl = (name: string): yuga.Locale | undefined => {
       day: index > 4 ? "numeric" : undefined,
     });
 
-    return Array.from(
-      { length: isMonth ? 12 : 7 },
-      (_, at) =>
-        format
-          .formatToParts(isMonth ? new Date(2000, at) : new Date(2000, 0, at + 2))
-          .find((part) => part.type === type)!.value
+    return Array.from({ length: isMonth ? 12 : 7 }, (_, at) =>
+      partOf(format, isMonth ? new Date(2000, at) : new Date(2000, 0, at + 2), type)
     );
   };
   let periods: string[] | undefined;
@@ -101,11 +104,9 @@ const fromIntl = (name: string): yuga.Locale | undefined => {
     yearStart: MIN_DAYS_4.includes(<string>tag.maximize().region) ? 4 : 1,
     meridiem: (hour, _, isLowercase) => {
       const period = (periods ??= ((format) =>
-        [0, 12].map(
-          (at) =>
-            format.formatToParts(new Date(2000, 0, 1, at)).find(({ type }) => type === "dayPeriod")!
-              .value
-        ))(new Intl.DateTimeFormat(name, { hour: "numeric", hour12: true })))[hour < 12 ? 0 : 1]!;
+        [0, 12].map((at) => partOf(format, new Date(2000, 0, 1, at), "dayPeriod")))(
+        new Intl.DateTimeFormat(name, { hour: "numeric", hour12: true })
+      ))[hour < 12 ? 0 : 1]!;
 
       return isLowercase ? period.toLowerCase() : period.toUpperCase();
     },

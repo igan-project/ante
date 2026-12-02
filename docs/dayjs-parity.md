@@ -410,4 +410,4 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 - `.isToday()`, `.isTomorrow()` and `.isYesterday()` in one extension, `yugajs/extension/is-today` (three plugins in Day.js, in the system's time zone, see the intentional differences).
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
 - A readable `console.log` in Node.js (`Yuga<2024-05-15T10:20:30.040-04:00 America/New_York>`).
-- Size: 6.93 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
+- Size: 6.85 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.

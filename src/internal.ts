@@ -149,6 +149,20 @@ const cycle = 12_622_780_800_000;
 type OffsetWindow = [start: number, end: number, offset: number];
 
 /**
+ * The unit fields `fieldsAt` gives, as a tuple.
+ */
+export type Fields = [
+  y: number,
+  M: number,
+  D: number,
+  d: number,
+  h: number,
+  m: number,
+  s: number,
+  ms: number,
+];
+
+/**
  * The offsets each time zone had and the epochs they apply to (between two transitions), by the
  * bucket of 2^31 ms (about 25 days) of the epochs they were looked up for. A bucket with a
  * transition has a window on each side.
@@ -220,9 +234,16 @@ export const fromWall = (wall: Wall, timeZone: string | undefined): number => {
     return local.setHours(hour, minute, second, millisecond);
   }
 
-  const epoch = short
-    ? Date.UTC(Math.trunc(year) + 400, month, date, hour, minute, second, millisecond) - cycle
-    : Date.UTC(year, month, date, hour, minute, second, millisecond);
+  const epoch =
+    Date.UTC(
+      short ? Math.trunc(year) + 400 : year,
+      month,
+      date,
+      hour,
+      minute,
+      second,
+      millisecond
+    ) - (short ? cycle : 0);
 
   if (timeZone === "UTC" || epoch !== epoch) return epoch;
 
@@ -233,17 +254,10 @@ export const fromWall = (wall: Wall, timeZone: string | undefined): number => {
 
   try {
     // NOTE: The UTC fields of the epoch are the wall clock (`Date` is faster than a UTC Temporal).
-    const utc = new Date(epoch);
+    const [y, M, D, , h, m, s, ms] = <Fields>fieldsAt(epoch, "UTC");
 
-    return new Temporal.PlainDateTime(
-      utc.getUTCFullYear(),
-      utc.getUTCMonth() + 1,
-      utc.getUTCDate(),
-      utc.getUTCHours(),
-      utc.getUTCMinutes(),
-      utc.getUTCSeconds(),
-      utc.getUTCMilliseconds()
-    ).toZonedDateTime(timeZone).epochMilliseconds;
+    return new Temporal.PlainDateTime(y, M + 1, D, h, m, s, ms).toZonedDateTime(timeZone)
+      .epochMilliseconds;
   } catch {
     // NOTE: The edges of the range can be out of it once the offset is applied.
     return NaN;

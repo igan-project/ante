@@ -3,6 +3,7 @@ import { format, offsetString, pad } from "./format.js";
 import {
   cachedFields,
   daysInMonth,
+  fieldsAt,
   fromEpoch,
   fromWall,
   integer,
@@ -14,9 +15,10 @@ import {
   wallOf,
   weekOfYear,
   zoneIdOf,
+  type Fields,
   type Writable,
 } from "./internal.js";
-import { current, en, locale, locales } from "./locale.js";
+import { current, en, locale, locales, partOf } from "./locale.js";
 import { boundsOf, valueOfAdd } from "./manipulate.js";
 import { localeNameOf, setDefaultZone, strictFormat, utils } from "./utils.js";
 
@@ -39,23 +41,14 @@ const yuga = <yuga.Factory>(
 
       // NOTE: The first valid result wins, none is invalid (an empty list too). Only the result is
       // built, formats that don't match are just parsed.
-      const config: yuga.Config = {
-        parsable,
-        locale: typeof preset === "boolean" ? undefined : preset,
-      };
-      const zone = yuga.$.zone(config);
-      const localeName = localeNameOf(config);
+      let result: yuga.Yuga | undefined;
 
+      // NOTE: The first format that parses (strictly, when asked), or the last invalid instance.
       for (const item of options) {
-        const epoch = yuga.$.parse({ ...config, format: item }, zone);
-        const result = Yuga.create(epoch, zone, localeName);
-
-        if (epoch === epoch && (!(preset === true || strict) || strictOf(result, parsable, item))) {
-          return result;
-        }
+        if ((result = build(parsable, item, preset, strict)).$v) return result;
       }
 
-      return Yuga.create(NaN, zone, localeName);
+      return result ?? derive(build(parsable, undefined, preset, strict), NaN);
     }
 
     return build(parsable, options, preset, strict);
@@ -112,12 +105,14 @@ const zoneNames: Record<string, [short?: Intl.DateTimeFormat, long?: Intl.DateTi
 const zoneNameOf = (instance: yuga.Yuga, long: boolean): string => {
   const zone = instance.$z;
 
-  return ((zoneNames[zone ?? ""] ??= [])[+long] ??= new Intl.DateTimeFormat("en-US", {
-    timeZone: zone ?? Temporal.Now.timeZoneId(),
-    timeZoneName: long ? "long" : "short",
-  }))
-    .formatToParts(instance.$e)
-    .find(({ type }) => type === "timeZoneName")!.value;
+  return partOf(
+    ((zoneNames[zone ?? ""] ??= [])[+long] ??= new Intl.DateTimeFormat("en-US", {
+      timeZone: zone ?? Temporal.Now.timeZoneId(),
+      timeZoneName: long ? "long" : "short",
+    })),
+    instance.$e,
+    "timeZoneName"
+  );
 };
 
 /**
@@ -519,13 +514,12 @@ export class Yuga {
     // is plain arithmetic. Years past 4 digits (`+010000`) and invalid instances (a `RangeError`,
     // the same as Day.js) are left to `Date`.
     if (day !== isoDay) {
-      const date = new Date(epoch);
-      const year = date.getUTCFullYear();
+      const [year, month, date] = <Fields>fieldsAt(epoch, "UTC");
 
-      if (!(year >= 0 && year < 1e4)) return date.toISOString();
+      if (!(year >= 0 && year < 1e4)) return this.toDate().toISOString();
 
       isoDay = day;
-      isoDate = `${pad(year, 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+      isoDate = `${pad(year, 4)}-${pad(month + 1)}-${pad(date)}`;
     }
 
     return `${isoDate}T${pad(Math.floor(time / 36e5))}:${pad(Math.floor(time / 6e4) % 60)}:${pad(Math.floor(time / 1e3) % 60)}.${pad(time % 1e3, 3)}Z`;
