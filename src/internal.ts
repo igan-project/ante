@@ -95,7 +95,15 @@ export const lengths: Partial<Record<yuga.Unit.Short, number>> = {
 const zoneIds = new Map<string, string>();
 
 /**
- * The canonical id of a time zone (an IANA name or an offset such as `"+05:30"`).
+ * The ids Temporal keeps as written that are UTC (`"Etc/GMT+0"`, `"GMT0"`, `"+00:00"`), and the
+ * ones that might be (a cheap test for `zoneIdOf`, which maps them).
+ */
+const utcNames = /^(Etc\/)?(UTC|UCT|Zulu|Universal|Greenwich|GMT[+-]?0?)$|^\+00:00$/;
+export const mayBeUTC: RegExp = /^(Etc|GMT|U|Z|\+00)/;
+
+/**
+ * The canonical id of a time zone (an IANA name or an offset such as `"+05:30"`), `"UTC"` for the
+ * names of UTC (`"Etc/UTC"`, `"Etc/GMT"`, `"+00:00"`).
  *
  * @throws { RangeError } When the time zone is unknown, the same as `Temporal` and `Intl`.
  */
@@ -103,7 +111,9 @@ export const zoneIdOf = (timeZone: string): string => {
   let id = zoneIds.get(timeZone);
 
   if (isUndefined(id)) {
-    zoneIds.set(timeZone, (id = new Temporal.ZonedDateTime(0n, timeZone).timeZoneId));
+    id = new Temporal.ZonedDateTime(0n, timeZone).timeZoneId;
+    // NOTE: The names of UTC are all "UTC", so `isUTC` and the `Z` default format apply to them.
+    zoneIds.set(timeZone, (id = utcNames.test(id) ? "UTC" : id));
   }
 
   return id;

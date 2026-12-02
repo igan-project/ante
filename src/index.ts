@@ -8,6 +8,7 @@ import {
   integer,
   isYuga,
   isUndefined,
+  offsetMinutes,
   shortUnit,
   unitEntries,
   wallOf,
@@ -17,7 +18,7 @@ import {
 } from "./internal.js";
 import { current, en, locale, locales } from "./locale.js";
 import { boundsOf, valueOfAdd } from "./manipulate.js";
-import { localeNameOf, strictFormat, utils } from "./utils.js";
+import { localeNameOf, setDefaultZone, strictFormat, utils } from "./utils.js";
 
 /**
  * Day.js's strict check, whether the input formats back to itself.
@@ -57,18 +58,33 @@ const yuga = <yuga.Factory>(
       return Yuga.create(NaN, zone, undefined, localeName);
     }
 
-    // NOTE: `yuga(value, format, strict)` has no locale.
-    const instance = new Yuga({
-      parsable,
-      format: options,
-      locale: typeof preset === "boolean" ? undefined : preset,
-    });
-
-    return options && (preset === true || strict) && !strictOf(instance, parsable, options)
-      ? Yuga.create(NaN, instance.$zone, undefined, instance.$locale)
-      : instance;
+    return build(parsable, options, preset, strict);
   })
 );
+
+/**
+ * An instance of a format (`yuga(value, format, locale?, strict?)`), in UTC for `yuga.utc`.
+ *
+ * NOTE: `yuga(value, format, strict)` has no locale.
+ */
+const build = (
+  parsable: yuga.Parsable | undefined,
+  template: string | undefined,
+  preset: string | yuga.Locale | boolean | undefined,
+  strict: boolean | undefined,
+  utc?: boolean
+): yuga.Yuga => {
+  const instance = new Yuga({
+    parsable,
+    format: template,
+    locale: typeof preset === "boolean" ? undefined : preset,
+    utc,
+  });
+
+  return template && (preset === true || strict) && !strictOf(instance, parsable, template)
+    ? Yuga.create(NaN, instance.$zone, undefined, instance.$locale)
+    : instance;
+};
 
 yuga.$ = utils;
 
@@ -80,9 +96,50 @@ yuga.isYuga = isYuga;
 const localeOf = ({ $locale }: yuga.Yuga): yuga.Locale => locales[$locale] ?? en;
 
 /**
- * The formatters of the time zone names `toString` uses, by time zone.
+ * The formatters of the time zone names (`toString`, `offsetName`) by time zone (`""` is the
+ * system's) and length (short, long).
  */
-const zoneNames: Record<string, Intl.DateTimeFormat> = Object.create(null);
+const zoneNames: Record<string, [short?: Intl.DateTimeFormat, long?: Intl.DateTimeFormat]> =
+  Object.create(null);
+
+/**
+ * The name of an instance's time zone at its moment in `en-US` (`"EDT"`, or `"Eastern Daylight
+ * Time"` when long). Throws a `RangeError` when invalid.
+ *
+ * NOTE: perf, a formatter per time zone and length (building one is slow). Names are never cached
+ * since ICU can change one on any date, even without a transition.
+ */
+const zoneNameOf = (instance: yuga.Yuga, long: boolean): string => {
+  const zone = instance.$zone;
+
+  return ((zoneNames[zone ?? ""] ??= [])[+long] ??= new Intl.DateTimeFormat("en-US", {
+    timeZone: zone ?? Temporal.Now.timeZoneId(),
+    timeZoneName: long ? "long" : "short",
+  }))
+    .formatToParts(instance.$epoch)
+    .find(({ type }) => type === "timeZoneName")!.value;
+};
+
+/**
+ * The offset of an instance in seconds east of UTC, cached along with its fields.
+ *
+ * NOTE: The cascade of other time zones computes it anyway, the system's is added on first use
+ * (`getTimezoneOffset` slows the cascade).
+ */
+const secondsOf = (instance: yuga.Yuga): number =>
+  (fieldsOf(instance)[8] ??= integer(-new Date(instance.$epoch).getTimezoneOffset() * 60));
+
+/**
+ * The same moment, or wall clock, in a time zone (`undefined` is the system's) and the locale of an
+ * instance.
+ */
+const move = (instance: yuga.Yuga, zone: string | undefined, keepLocalTime?: boolean): yuga.Yuga =>
+  Yuga.create(
+    keepLocalTime && instance.$valid ? fromWall(wallOf(instance), zone) : instance.$epoch,
+    zone,
+    undefined,
+    instance.$locale
+  );
 
 /**
  * The days since the Unix Epoch of the last `toISOString`, and its `YYYY-MM-DD`.
@@ -119,7 +176,7 @@ const boundsOfUnit = (
  * The epoch of a parsable, without creating an instance.
  */
 const epochOf = (that: yuga.Parsable): number =>
-  isYuga(that) ? that.$epoch : yuga.$.parse({ parsable: that }, undefined);
+  isYuga(that) ? that.$epoch : yuga.$.parse({ parsable: that }, yuga.$.zone({ parsable: that }));
 
 // NOTE: Extensions add methods to `yuga.Yuga` (see `yuga.extend`), which the class itself doesn't
 // have, so the class merges with the interface instead of implementing it.
@@ -379,39 +436,53 @@ export class Yuga {
   tz(zone?: string, keepLocalTime?: boolean): string | yuga.Yuga {
     if (isUndefined(zone)) return this.$zone ?? Temporal.Now.timeZoneId();
 
-    const id = zoneIdOf(zone);
-
-    return Yuga.create(
-      keepLocalTime && this.$valid ? fromWall(wallOf(this), id) : this.$epoch,
-      id,
-      undefined,
-      this.$locale
-    );
+    return move(this, zoneIdOf(zone), keepLocalTime);
   }
 
   utc(keepLocalTime?: boolean): yuga.Yuga {
     return this.tz("UTC", keepLocalTime);
   }
 
-  local(): yuga.Yuga {
-    return Yuga.create(this.$epoch, undefined, undefined, this.$locale);
+  local(keepLocalTime?: boolean): yuga.Yuga {
+    return move(this, undefined, keepLocalTime);
+  }
+
+  isUTC(): boolean {
+    return this.$zone === "UTC";
+  }
+
+  offsetName(type?: "short" | "long"): string {
+    return zoneNameOf(this, type === "long");
   }
 
   daysInMonth(): number {
     return daysInMonth(this.y, this.M);
   }
 
-  utcOffset(): number {
-    const fields = fieldsOf(this);
+  utcOffset(): number;
+  utcOffset(offset: number | string, keepLocalTime?: boolean): yuga.Yuga;
+  utcOffset(offset?: number | string, keepLocalTime?: boolean): number | yuga.Yuga {
+    if (!isUndefined(offset)) {
+      // NOTE: The same as Day.js, the first `±HH`, `±HHmm` or `±HH:mm` of a string (anything else
+      // keeps the instance), and a number is hours when it's 16 or less in absolute value.
+      if (typeof offset === "string") {
+        const text = /[+-]\d\d(?::?\d\d)?/.exec(offset)?.[0];
 
-    // NOTE: perf, cached along with the fields (seconds east of UTC). The cascade of other time zones
-    // computes it anyway, the system's is added on first use (`getTimezoneOffset` slows the cascade).
-    // Rounded to 15 minutes the same as Day.js, `+ 0` turns the `-0` of UTC into `0`.
-    return (
-      -Math.round(-(fields[8] ??= integer(-new Date(this.$epoch).getTimezoneOffset() * 60)) / 900) *
-        15 +
-      0
-    );
+        if (!text) return this;
+
+        offset = offsetMinutes(text);
+      }
+
+      // NOTE: A fixed offset is a time zone of its own ("-04:00"), so DST doesn't apply to it, and
+      // "+00:00" is UTC.
+      return this.tz(
+        offsetString(Math.round(Math.abs(offset) <= 16 ? offset * 60 : offset), ":"),
+        keepLocalTime
+      );
+    }
+
+    // NOTE: Rounded to 15 minutes the same as Day.js, `+ 0` turns the `-0` of UTC into `0`.
+    return -Math.round(-secondsOf(this) / 900) * 15 + 0;
   }
 
   unix(): number {
@@ -476,15 +547,8 @@ export class Yuga {
     const [weekday, date, month, year, time] = new Date(this.$epoch + offset * 6e4)
       .toUTCString()
       .split(" ");
-    // NOTE: perf, a formatter per time zone (building one is slow), the offset is the cached one.
-    const zoneName = (zoneNames[zone] ??= new Intl.DateTimeFormat("en-US", {
-      timeZone: zone,
-      timeZoneName: "long",
-    }))
-      .formatToParts(this.$epoch)
-      .find(({ type }) => type === "timeZoneName")!.value;
-
-    return `${weekday!.slice(0, 3)} ${month} ${date} ${year} ${time} GMT${offsetString(offset, "")} (${zoneName})`;
+    // NOTE: The offset is the cached one.
+    return `${weekday!.slice(0, 3)} ${month} ${date} ${year} ${time} GMT${offsetString(offset, "")} (${zoneNameOf(this, true)})`;
   }
 
   toUTCString(): string {
@@ -549,8 +613,18 @@ yuga.plug = <T>(plugin: yuga.Plugin<T>, config?: T) =>
 
 yuga.unix = (timestamp: number) => new Yuga({ parsable: timestamp * 1e3 });
 
-yuga.tz = (parsable: yuga.Parsable, formatOrZone: string, zone?: string) =>
-  new Yuga({ parsable, format: zone && formatOrZone, zone: zone ?? formatOrZone });
+yuga.tz = Object.assign(
+  (parsable: yuga.Parsable, formatOrZone?: string, zone?: string) =>
+    new Yuga({ parsable, format: zone && formatOrZone, zone: zone ?? formatOrZone }),
+  { guess: () => Temporal.Now.timeZoneId(), setDefault: setDefaultZone }
+) as yuga.Factory["tz"];
+
+yuga.utc = (
+  parsable?: yuga.Parsable,
+  template?: string,
+  preset?: string | yuga.Locale | boolean,
+  strict?: boolean
+) => build(parsable, template, preset, strict, true);
 
 yuga.locale = <yuga.Factory["locale"]>locale;
 
@@ -784,8 +858,26 @@ declare namespace yuga {
 
     /**
      * The same moment in the system's time zone.
+     *
+     * @param keepLocalTime - Keep the wall clock rather than the moment. NOTE: A yugajs addition,
+     *   mirroring `utc(true)` and `tz(zone, true)`.
      */
-    local(): Yuga;
+    local(keepLocalTime?: boolean): Yuga;
+
+    /**
+     * Check if the instance is in UTC (the `"UTC"` time zone, and its names `"Etc/UTC"`,
+     * `"Etc/GMT"` and `"+00:00"`).
+     */
+    isUTC(): boolean;
+
+    /**
+     * The name of the instance's time zone at its moment, always in `en-US` like Day.js: `"EDT"`
+     * (`"short"`, the default) or `"Eastern Daylight Time"` (`"long"`).
+     *
+     * NOTE: Throws a `RangeError` when invalid, the same as Day.js. UTC instances are `"UTC"`
+     * (Day.js gives the system's name).
+     */
+    offsetName(type?: "short" | "long"): string;
 
     /**
      * Get the number of days in the current month.
@@ -801,6 +893,17 @@ declare namespace yuga {
      * NOTE: `NaN` when invalid.
      */
     utcOffset(): number;
+    /**
+     * The same moment in a fixed offset from UTC, DST doesn't apply to it.
+     *
+     * @example
+     *   yuga("2024-05-15T10:00:00Z").utcOffset(-240).format(); // "2024-05-15T06:00:00-04:00"
+     *
+     * @param offset - Minutes (`-240`), hours when 16 or less in absolute value (`-4`), or a string
+     *   (`"-04:00"`, `"+0530"`, an unparsable one returns the same instance). `0` is `utc()`.
+     * @param keepLocalTime - Keep the wall clock rather than the moment.
+     */
+    utcOffset(offset: number | string, keepLocalTime?: boolean): Yuga;
 
     /**
      * Get the number of seconds since the Unix Epoch, floored.
@@ -985,8 +1088,31 @@ declare namespace yuga {
      *
      * @throws { RangeError } When the time zone is unknown.
      */
-    tz(parsable: Parsable, zone: string): Yuga;
-    tz(parsable: Parsable, format: string, zone: string): Yuga;
+    tz: {
+      (parsable: Parsable, zone?: string): Yuga;
+      (parsable: Parsable, format: string, zone: string): Yuga;
+      /**
+       * The system's time zone id (`"America/New_York"`).
+       */
+      guess(): string;
+      /**
+       * The time zone of new instances that don't set one (`undefined` resets to the system's).
+       *
+       * @throws { RangeError } When the time zone is unknown.
+       */
+      setDefault(zone?: string): void;
+    };
+
+    /**
+     * Create an instance in UTC, the same as `yuga(parsable, format, locale, strict)` with `utc:
+     * true` (Day.js's `dayjs.utc`).
+     */
+    utc(
+      parsable?: Parsable,
+      format?: string,
+      locale?: string | Locale | boolean,
+      strict?: boolean
+    ): Yuga;
 
     /**
      * Get the global locale's name (`"en"`).
