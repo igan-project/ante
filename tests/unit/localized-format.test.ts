@@ -1,0 +1,168 @@
+import { localizedFormat } from "@/extension/localized-format/index.js";
+import { yuga } from "@/index.js";
+import dayjs from "dayjs";
+import customParseFormat from "dayjs/plugin/customParseFormat.js";
+import dayjsLocalizedFormat from "dayjs/plugin/localizedFormat.js";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+
+dayjs.extend(customParseFormat);
+dayjs.extend(dayjsLocalizedFormat);
+
+const long = ["LT", "LTS", "L", "LL", "LLL", "LLLL"];
+const tokens = [...long, "l", "ll", "lll", "llll"];
+// NOTE: Both day periods, single and double digit days, months and hours.
+const dates = [
+  "2024-05-15T10:20:30",
+  "2024-01-05T09:07:03",
+  "2024-12-25T00:30:45",
+  "2024-11-30T23:59:59",
+];
+
+beforeAll(() => {
+  yuga.extend(localizedFormat);
+});
+
+afterEach(() => {
+  yuga.locale("en");
+});
+
+describe("localized formats in en", () => {
+  it.each(tokens)("should format %s the same as Day.js", (token) => {
+    for (const date of dates) {
+      const format = `[x] ${token} ${token}`;
+
+      expect(yuga(date).format(token)).toBe(dayjs(date).format(token));
+      expect(yuga(date).format(format)).toBe(dayjs(date).format(format));
+    }
+  });
+
+  it("should format them next to other tokens and bracketed text", () => {
+    const format = "[L] LT, YYYY [LLL] ll";
+
+    expect(yuga(dates[0]).format(format)).toBe(dayjs(dates[0]).format(format));
+  });
+
+  it.each(tokens)("should parse %s the same as Day.js", (token) => {
+    for (const date of dates) {
+      const text = dayjs(date).format(token);
+
+      // NOTE: Day.js can't parse the weekday of `LLLL` (invalid date), compare without it.
+      const expected = /^l{4}$/i.test(token)
+        ? dayjs(text.replace(/^[^,]+, /, ""), token.slice(1)).valueOf()
+        : dayjs(text, token).valueOf();
+
+      expect(yuga(text, token).valueOf()).toBe(expected);
+    }
+  });
+
+  it("should check the weekday against the locale", () => {
+    expect(yuga("Bogus, May 15, 2024 10:20 AM", "LLLL").isValid()).toBe(false);
+    expect(yuga("Monday, May 15, 2024 10:20 AM", "LLLL").format("YYYY-MM-DD HH:mm")).toBe(
+      "2024-05-15 10:20"
+    );
+  });
+
+  it("should parse them next to other tokens", () => {
+    const format = "[at] LT [on] L";
+    const text = dayjs(dates[0]).format(format);
+
+    expect(yuga(text, format).valueOf()).toBe(dayjs(text, format).valueOf());
+  });
+
+  it("should keep parsing formats without them", () => {
+    expect(yuga("15/05/2024", "DD/MM/YYYY").valueOf()).toBe(
+      dayjs("15/05/2024", "DD/MM/YYYY").valueOf()
+    );
+    expect(yuga("2024-05-15 10:20").valueOf()).toBe(dayjs("2024-05-15 10:20").valueOf());
+  });
+
+  it("should format the invalid date as Invalid Date", () => {
+    expect(yuga(null).format("LLL")).toBe("Invalid Date");
+  });
+});
+
+const styles: Record<string, [string?, string?]> = {
+  LT: [undefined, "short"],
+  LTS: [undefined, "medium"],
+  L: ["short"],
+  LL: ["long"],
+  LLL: ["long", "short"],
+  LLLL: ["full", "short"],
+};
+
+/**
+ * What `Intl` formats, with 4-digit years.
+ */
+const intl = (name: string, token: string, date: string): string => {
+  const [dateStyle, timeStyle] = styles[token]!;
+
+  return new Intl.DateTimeFormat(name, <Intl.DateTimeFormatOptions>{ dateStyle, timeStyle })
+    .formatToParts(new Date(date))
+    .map(({ type, value }) => (type === "year" ? String(new Date(date).getFullYear()) : value))
+    .join("");
+};
+
+// NOTE: Latin digits, formatting writes them for every locale.
+const locales = ["fr", "de", "en-GB", "es", "ja", "ru", "pl", "uk", "he", "ar-u-nu-latn", "en-US"];
+
+describe("localized formats in other locales", () => {
+  it.each(locales)("should format %s the same as Intl", (name) => {
+    for (const token of long) {
+      for (const date of dates) {
+        expect(yuga(date).locale(name).format(token)).toBe(intl(name, token, date));
+      }
+    }
+  });
+
+  it("should format the short forms with shorter names and numbers", () => {
+    const instance = yuga("2024-01-05T09:07:03").locale("fr");
+
+    expect(instance.format("L")).toBe("05/01/2024");
+    expect(instance.format("l")).toBe("5/1/2024");
+    expect(instance.format("LL")).toBe("5 janvier 2024");
+    expect(instance.format("ll")).toBe("5 janv. 2024");
+  });
+
+  it.each(locales)("should parse what %s formats", (name) => {
+    for (const token of long) {
+      const text = yuga(dates[0]).locale(name).format(token);
+
+      expect(yuga(text, token, name).format(token)).toBe(text);
+    }
+  });
+
+  it("should use the locale of the instance and the global one", () => {
+    yuga.locale("de");
+
+    expect(yuga(dates[0]).format("L")).toBe("15.05.2024");
+    expect(yuga(dates[0]).locale("en").format("L")).toBe("05/15/2024");
+    expect(yuga("15.05.2024", "L").format("YYYY-MM-DD")).toBe("2024-05-15");
+    expect(yuga("05/15/2024", "L", "en").format("YYYY-MM-DD")).toBe("2024-05-15");
+  });
+
+  it("should prefer the formats of a custom locale", () => {
+    const custom = {
+      ...yuga.en,
+      name: "custom",
+      formats: { LT: "HH[h]mm", L: "YYYY.MM.DD", LL: "D MMMM YYYY", ll: "D/M/YY" },
+    };
+    const instance = yuga(dates[0]).locale(custom);
+
+    expect(instance.format("LT")).toBe("10h20");
+    expect(instance.format("L")).toBe("2024.05.15");
+    expect(instance.format("l")).toBe("2024.5.15");
+    expect(instance.format("LL")).toBe("15 May 2024");
+    expect(instance.format("ll")).toBe("15/5/24");
+    expect(yuga("2024.05.15", "L", custom).format("YYYY-MM-DD")).toBe("2024-05-15");
+    expect(yuga("10h20", "LT", custom).format("HH:mm")).toBe("10:20");
+  });
+
+  it("should use en's templates for a locale name Intl rejects", () => {
+    const custom = { ...yuga.en, name: "x_y" };
+    const instance = yuga(dates[0]).locale(custom);
+
+    expect(instance.format("LLL")).toBe(dayjs(dates[0]).format("LLL"));
+    expect(instance.format("lll")).toBe(dayjs(dates[0]).format("lll"));
+    expect(yuga("05/15/2024", "L", custom).format("YYYY-MM-DD")).toBe("2024-05-15");
+  });
+});
