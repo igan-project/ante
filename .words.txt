@@ -18,3 +18,4 @@ meridiems
 yugajs
 inclusivities
 inclusivity
+heures
