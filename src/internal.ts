@@ -354,3 +354,9 @@ export const wallOf = ({ y, M, D, h, m, s, ms }: yuga.Yuga): Wall => [y, M, D, h
  * The unit fields `yuga.$.cascade` computes, in the order of its cache.
  */
 export const cachedFields = ["y", "M", "D", "d", "h", "m", "s", "ms"] as const;
+
+/**
+ * The minutes east of UTC of an offset (`"+05:30"`, `"-0800"`, `"+05"` or `"Z"`).
+ */
+export const offsetMinutes = (text: string): number =>
+  (text[0] === "-" ? -1 : 1) * (+text.slice(1, 3) * 60 + +text.slice(3).slice(-2));

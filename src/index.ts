@@ -17,19 +17,57 @@ import {
 } from "./internal.js";
 import { current, en, locale, locales } from "./locale.js";
 import { boundsOf, valueOfAdd } from "./manipulate.js";
-import { localeNameOf, utils } from "./utils.js";
+import { localeNameOf, strictFormat, utils } from "./utils.js";
+
+/**
+ * Day.js's strict check, whether the input formats back to itself.
+ */
+const strictOf = (instance: yuga.Yuga, parsable: yuga.Parsable, pattern: string): boolean =>
+  instance.$valid && String(parsable) === instance.format(strictFormat(parsable, pattern));
 
 const yuga = <yuga.Factory>(
   ((
     parsable?: yuga.Parsable,
-    options?: string | yuga.Options,
-    preset?: string | yuga.Locale
-  ): yuga.Yuga =>
-    new Yuga(
-      typeof options === "object"
-        ? { ...options, parsable }
-        : { parsable, format: options, locale: preset }
-    ))
+    options?: string | readonly string[] | yuga.Options,
+    preset?: string | yuga.Locale | boolean,
+    strict?: boolean
+  ): yuga.Yuga => {
+    // NOTE: perf, the checks that only formats and options need come after the ones without.
+    if (typeof options === "object") {
+      if (!Array.isArray(options)) return new Yuga({ ...options, parsable });
+
+      // NOTE: The first valid result wins, none is invalid (an empty list too). Only the result is
+      // built, formats that don't match are just parsed.
+      const config: yuga.Config = {
+        parsable,
+        locale: typeof preset === "boolean" ? undefined : preset,
+      };
+      const zone = yuga.$.zone(config);
+      const localeName = localeNameOf(config);
+
+      for (const item of options) {
+        const epoch = yuga.$.parse({ ...config, format: item }, zone);
+        const result = Yuga.create(epoch, zone, undefined, localeName);
+
+        if (epoch === epoch && (!(preset === true || strict) || strictOf(result, parsable, item))) {
+          return result;
+        }
+      }
+
+      return Yuga.create(NaN, zone, undefined, localeName);
+    }
+
+    // NOTE: `yuga(value, format, strict)` has no locale.
+    const instance = new Yuga({
+      parsable,
+      format: options,
+      locale: typeof preset === "boolean" ? undefined : preset,
+    });
+
+    return options && (preset === true || strict) && !strictOf(instance, parsable, options)
+      ? Yuga.create(NaN, instance.$zone, undefined, instance.$locale)
+      : instance;
+  })
 );
 
 yuga.$ = utils;
@@ -886,19 +924,36 @@ declare namespace yuga {
     (parsable?: Parsable): Yuga;
     /**
      * Create an instance from a string in a format (Day.js's `customParseFormat`), and optionally
-     * in a locale (for `MMM` / `MMMM` names, and the instance's locale).
+     * in a locale (for the names of months and weekdays, and the instance's locale).
      *
-     * Tokens: `YYYY YY M MM MMM MMMM D DD Do H HH h hh m mm s ss SSS A a Q Z ZZ X x`, text in
-     * brackets is literal. Missing fields default the same as Day.js (the current year, the 1st of
-     * the month, midnight), strings that don't match are invalid.
+     * Tokens: `Y YYYY YY M MM MMM MMMM D DD Do d dd ddd dddd w ww H HH h hh m mm s ss S SS SSS A a
+     * Q Z ZZ X x`, text in brackets is literal. Missing fields default the same as Day.js (the
+     * current year, the 1st of the month, midnight), strings that don't match are invalid, and so
+     * are unknown weekday and month names.
+     *
+     * A list of formats tries each in order and keeps the first valid result. Strict parsing
+     * (`true` as the last argument) makes strings that don't format back to themselves invalid:
+     * overflowing values (`"2024-02-30"`) and weekdays that don't match the date.
      *
      * @example
      *   yuga("15/05/2024", "DD/MM/YYYY");
      *
      * @example
      *   yuga("15 mai 2024", "D MMMM YYYY", "fr");
+     *
+     * @example
+     *   yuga("2024-02-30", "YYYY-MM-DD", true).isValid(); // false
+     *
+     * @example
+     *   yuga("2024-05-15", ["DD/MM/YYYY", "YYYY-MM-DD"]);
      */
-    (parsable: Parsable, format: string, locale?: string | Locale): Yuga;
+    (
+      parsable: Parsable,
+      format: string | readonly string[],
+      locale?: string | Locale,
+      strict?: boolean
+    ): Yuga;
+    (parsable: Parsable, format: string | readonly string[], strict: boolean): Yuga;
     /**
      * Create an instance with options, Day.js's `dayjs(date, { utc, locale })`.
      *
