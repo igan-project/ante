@@ -26,10 +26,8 @@ let defaultZone: string | undefined;
  * Sets the time zone of new instances that don't set one (see `yuga.tz.setDefault`).
  */
 export const setDefaultZone = (zone: string | undefined): void => {
-  const id = isUndefined(zone) ? zone : zoneIdOf(zone);
-
-  // NOTE: perf, the system's own time zone stays `undefined` (the fast path of `Date`).
-  defaultZone = id === Temporal.Now.timeZoneId() ? undefined : id;
+  // NOTE: A zone is kept even when it is the system's, it stays put when `TZ` changes at runtime.
+  defaultZone = isUndefined(zone) ? zone : zoneIdOf(zone);
 };
 
 /**

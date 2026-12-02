@@ -82,8 +82,9 @@ export default defineConfig({
         test: {
           name: "browser",
           include: unitTests,
-          // NOTE: Node.js only: `inspect.test.ts` reads `util.inspect` (`process.getBuiltinModule`).
-          exclude: ["tests/unit/inspect.test.ts"],
+          // NOTE: Node.js only: `inspect.test.ts` reads `util.inspect` (`process.getBuiltinModule`),
+          // `system-zone.test.ts` changes `TZ` at runtime.
+          exclude: ["tests/unit/inspect.test.ts", "tests/unit/system-zone.test.ts"],
           setupFiles: ["tests/browser/setup.ts"],
           browser: {
             enabled: true,

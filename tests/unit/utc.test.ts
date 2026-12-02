@@ -257,8 +257,13 @@ describe("UTC and time zones", () => {
       expect(instance.isAfter("2024-05-15 09:59")).toBe(true);
     });
 
-    it("should keep the system's time zone when set to it", () => {
+    it("should keep the time zone when set to the system's", () => {
       yuga.tz.setDefault("America/New_York");
+
+      expect(yuga(0).$z).toBe("America/New_York");
+      expect(yuga("2024-05-15 10:00").format()).toBe("2024-05-15T10:00:00-04:00");
+
+      yuga.tz.setDefault(undefined);
 
       expect(yuga(0).$z).toBeUndefined();
     });

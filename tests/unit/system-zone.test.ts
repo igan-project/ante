@@ -1,0 +1,64 @@
+import { yuga } from "@/index.js";
+import { afterEach, describe, expect, it } from "vitest";
+
+// NOTE: Node.js only, excluded from the browser project (see `vitest.config.ts`): browsers can't
+// change their time zone at runtime.
+
+/**
+ * Node.js's environment, typed here since the project doesn't load Node.js's types. Setting `TZ`
+ * changes the system's time zone of `Date`, `Intl` and `Temporal.Now` at runtime.
+ */
+const { env } = (globalThis as unknown as { process: { env: Record<string, string | undefined> } })
+  .process;
+const zone = env["TZ"];
+
+describe("System time zone", () => {
+  afterEach(() => {
+    if (zone === undefined) delete env["TZ"];
+    else env["TZ"] = zone;
+
+    yuga.tz.setDefault();
+  });
+
+  it("should keep a default time zone set to the system's when TZ changes", () => {
+    env["TZ"] = "America/New_York";
+    yuga.tz.setDefault("America/New_York");
+    env["TZ"] = "Asia/Tokyo";
+
+    const instance = yuga("2024-05-15 10:00");
+
+    expect(instance.tz()).toBe("America/New_York");
+    expect(instance.format()).toBe("2024-05-15T10:00:00-04:00");
+    expect(yuga(Date.UTC(2024, 4, 15, 14)).hour()).toBe(10);
+
+    // NOTE: No default follows the system's time zone.
+    yuga.tz.setDefault();
+
+    expect(yuga("2024-05-15 10:00").format()).toBe("2024-05-15T10:00:00+09:00");
+  });
+
+  it("should follow runtime changes to TZ", () => {
+    const epoch = Date.UTC(2024, 4, 15, 10);
+
+    env["TZ"] = "America/New_York";
+
+    const before = yuga(epoch);
+
+    expect(before.offsetName()).toBe("EDT");
+    expect(before.offsetName("long")).toBe("Eastern Daylight Time");
+    expect(before.toString()).toBe("Wed May 15 2024 06:00:00 GMT-0400 (Eastern Daylight Time)");
+    expect(before.toTemporal().timeZoneId).toBe("America/New_York");
+
+    env["TZ"] = "Asia/Tokyo";
+
+    const after = yuga(epoch);
+
+    expect(after.offsetName()).toBe("GMT+9");
+    expect(after.offsetName("long")).toBe("Japan Standard Time");
+    expect(after.toString()).toBe("Wed May 15 2024 19:00:00 GMT+0900 (Japan Standard Time)");
+    expect(after.toTemporal().timeZoneId).toBe("Asia/Tokyo");
+    expect(after.tz()).toBe("Asia/Tokyo");
+    // NOTE: The names and the string of an existing instance aren't cached either.
+    expect(before.offsetName("long")).toBe("Japan Standard Time");
+  });
+});

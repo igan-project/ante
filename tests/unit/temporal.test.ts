@@ -267,6 +267,55 @@ describe("Temporal", () => {
     it("should format toUTCString", () => {
       expect(yuga(zoned).toUTCString()).toBe("Wed, 15 May 2024 01:20:30 GMT");
     });
+
+    // NOTE: Shifted by the offset, these leave the range of `Date` (±8.64e15).
+    it.each([
+      [-8.64e15, "UTC", "Tue Apr 20 -271821 00:00:00 GMT+0000", "-271821-04-20T00:00:00Z"],
+      [
+        -8.64e15,
+        "Asia/Tokyo",
+        "Tue Apr 20 -271821 09:18:59 GMT+0918",
+        "-271821-04-20T09:18:59+09:15",
+      ],
+      [
+        -8.64e15,
+        "America/New_York",
+        "Mon Apr 19 -271821 19:03:58 GMT-0456",
+        "-271821-04-19T19:03:58-05:00",
+      ],
+      [8.64e15, "UTC", "Sat Sep 13 275760 00:00:00 GMT+0000", "275760-09-13T00:00:00Z"],
+      [8.64e15, "Asia/Tokyo", "Sat Sep 13 275760 09:00:00 GMT+0900", "275760-09-13T09:00:00+09:00"],
+      [
+        8.64e15,
+        "America/New_York",
+        "Fri Sep 12 275760 20:00:00 GMT-0400",
+        "275760-09-12T20:00:00-04:00",
+      ],
+    ])("should format the end of the range %d in %s", (epoch, zone, string, formatted) => {
+      const instance = yuga.tz(epoch, zone);
+
+      expect(instance.toString()).toBe(`${string} (${instance.offsetName("long")})`);
+      expect(instance.format()).toBe(formatted);
+      expect(instance.toISOString()).toBe(new Date(epoch).toISOString());
+      expect(instance.toUTCString()).toBe(new Date(epoch).toUTCString());
+    });
+
+    it("should format toString the same as Date in the system's time zone", () => {
+      // NOTE: Years 0-999 and before year 1 are padded and signed, `Intl` and `Date` can name the
+      // time zone differently before standard time (local mean time).
+      for (const epoch of [
+        Date.UTC(-1, 0, 1, 12),
+        // NOTE: `Date.UTC` reads years 0-99 as 1900-1999.
+        new Date(Date.UTC(2000, 6, 4)).setUTCFullYear(50),
+        Date.UTC(999, 11, 31, 23),
+        Date.UTC(2024, 2, 10, 7),
+        Date.UTC(12_345, 4, 15),
+      ]) {
+        expect(yuga.tz(epoch, "America/New_York").toString().split(" (")[0]).toBe(
+          new Date(epoch).toString().split(" (")[0]
+        );
+      }
+    });
   });
 
   describe("Units", () => {
@@ -936,9 +985,15 @@ describe("Fast paths", () => {
         const zoned = Temporal.Instant.fromEpochMilliseconds(epoch).toZonedDateTimeISO(
           instance.tz()
         );
-        const [weekday, date, month, year, time] = new Date(epoch + zoned.offsetNanoseconds / 1e6)
-          .toUTCString()
-          .split(" ");
+        // NOTE: From Temporal's fields, a `Date` shifted by the offset can leave its range.
+        const weekday = "MonTueWedThuFriSatSun".slice(zoned.dayOfWeek * 3 - 3, zoned.dayOfWeek * 3);
+        const month = "JanFebMarAprMayJunJulAugSepOctNovDec".slice(
+          zoned.month * 3 - 3,
+          zoned.month * 3
+        );
+        const date = String(zoned.day).padStart(2, "0");
+        const year = (zoned.year < 0 ? "-" : "") + String(Math.abs(zoned.year)).padStart(4, "0");
+        const time = zoned.toPlainTime().toString({ smallestUnit: "second" });
         const name = new Intl.DateTimeFormat("en-US", {
           timeZone: zoned.timeZoneId,
           timeZoneName: "long",
@@ -947,7 +1002,7 @@ describe("Fast paths", () => {
           .find(({ type }) => type === "timeZoneName")?.value;
 
         expect(instance.toString()).toBe(
-          `${weekday?.slice(0, 3)} ${month} ${date} ${year} ${time} GMT${zoned.offset.slice(0, 6).replace(":", "")} (${name})`
+          `${weekday} ${month} ${date} ${year} ${time} GMT${zoned.offset.slice(0, 6).replace(":", "")} (${name})`
         );
       }
     }

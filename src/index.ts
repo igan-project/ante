@@ -89,8 +89,8 @@ yuga.isYuga = isYuga;
 const localeOf = ({ $l }: yuga.Yuga): yuga.Locale => locales[$l] ?? en;
 
 /**
- * The formatters of the time zone names (`toString`, `offsetName`) by time zone (`""` is the
- * system's) and length (short, long).
+ * The formatters of the time zone names (`toString`, `offsetName`) by time zone and length (short,
+ * long).
  */
 const zoneNames: Record<string, [short?: Intl.DateTimeFormat, long?: Intl.DateTimeFormat]> =
   Object.create(null);
@@ -103,9 +103,11 @@ const zoneNames: Record<string, [short?: Intl.DateTimeFormat, long?: Intl.DateTi
  * since ICU can change one on any date, even without a transition.
  */
 const zoneNameOf = (instance: yuga.Yuga, long: boolean): string => {
-  const zone = instance.$z;
-  const text = ((zoneNames[zone ?? ""] ??= [])[+long] ??= new Intl.DateTimeFormat("en-US", {
-    timeZone: zone ?? Temporal.Now.timeZoneId(),
+  // NOTE: The system's time zone is looked up on every call, it follows runtime changes to `TZ` the
+  // same as `Date`.
+  const zone = instance.$z ?? Temporal.Now.timeZoneId();
+  const text = ((zoneNames[zone] ??= [])[+long] ??= new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
     timeZoneName: long ? "long" : "short",
   })).format(instance.$e);
 
@@ -530,13 +532,11 @@ export class Yuga {
     // NOTE: `Date` already formats the system's time zone (and "Invalid Date").
     if (isUndefined(zone) || !this.$v) return this.toDate().toString();
 
-    const offset = fieldsOf(this)[8]! / 60;
-    // NOTE: Shifted by the offset, the UTC string is the wall clock: "Wed, 15 May 2024 06:00:00 GMT".
-    const [weekday, date, month, year, time] = new Date(this.$e + offset * 6e4)
-      .toUTCString()
-      .split(" ");
-    // NOTE: The offset is the cached one.
-    return `${weekday!.slice(0, 3)} ${month} ${date} ${year} ${time} GMT${offsetString(offset, "")} (${zoneNameOf(this, true)})`;
+    const [y, M, D, d, h, m, s, , seconds] = fieldsOf(this);
+
+    // NOTE: Built from the cached fields and offset, a `Date` shifted by the offset can leave its
+    // range near the ends (±8.64e15). Years are signed and padded the same as `Date#toString`.
+    return `${en.weekdays[d!]!.slice(0, 3)} ${en.months[M!]!.slice(0, 3)} ${pad(D!)} ${y! < 0 ? "-" : ""}${pad(Math.abs(y!), 4)} ${pad(h!)}:${pad(m!)}:${pad(s!)} GMT${offsetString(seconds! / 60, "")} (${zoneNameOf(this, true)})`;
   }
 
   toUTCString(): string {
@@ -1092,7 +1092,8 @@ declare namespace yuga {
        */
       guess(): string;
       /**
-       * The time zone of new instances that don't set one (`undefined` resets to the system's).
+       * The time zone of new instances that don't set one (`undefined` resets to the system's). A
+       * zone is kept even when it is the system's, it doesn't follow runtime changes to `TZ`.
        *
        * @throws { RangeError } When the time zone is unknown.
        */
