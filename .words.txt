@@ -26,5 +26,7 @@ yugajs
 Adak
 середу
 середа
+demain
+samedi
 postformat
 preparse

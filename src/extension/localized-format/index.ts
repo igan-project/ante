@@ -107,7 +107,7 @@ const resolved = new WeakMap<yuga.Locale, Formats>();
  * The template of a token in a locale: its own `formats`, `en`'s, or `Intl`'s. A short form is its
  * long one with shorter names and numbers, the same as Day.js. Built once per locale and token.
  */
-const templateFor = (locale: yuga.Locale, token: string): string => {
+export const templateFor = (locale: yuga.Locale, token: string): string => {
   let templates = resolved.get(locale);
 
   if (!templates) resolved.set(locale, (templates = {}));
