@@ -91,14 +91,20 @@ const styles: Record<string, [string?, string?]> = {
 };
 
 /**
- * What `Intl` formats, with 4-digit years.
+ * What `Intl` formats, with 4-digit years and the standalone weekday name.
+ *
+ * NOTE: Some engines' `Intl` inflect the weekday inside a full date (WebKit's Ukrainian "середу",
+ * Node.js and Chromium "середа"), the templates use the locale's standalone weekday names.
  */
 const intl = (name: string, token: string, date: string): string => {
   const [dateStyle, timeStyle] = styles[token]!;
+  const weekday = new Intl.DateTimeFormat(name, { weekday: "long" }).format(new Date(date));
 
   return new Intl.DateTimeFormat(name, <Intl.DateTimeFormatOptions>{ dateStyle, timeStyle })
     .formatToParts(new Date(date))
-    .map(({ type, value }) => (type === "year" ? String(new Date(date).getFullYear()) : value))
+    .map(({ type, value }) =>
+      type === "year" ? String(new Date(date).getFullYear()) : type === "weekday" ? weekday : value
+    )
     .join("");
 };
 
