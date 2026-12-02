@@ -26,3 +26,5 @@ yugajs
 Adak
 середу
 середа
+bivariant
+YMDHMS

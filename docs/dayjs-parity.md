@@ -241,6 +241,24 @@ The same comparison against Moment.js's locale files is in the same test file.
 - Any invalid input makes the result invalid (the last invalid one, as in Day.js and Moment.js), and no input returns `null` (Day.js).
 - Any parsable is accepted and read with `yuga(…)` (`yuga.max("2024-01-01", new Date())`), Day.js throws on non-instances. `undefined` is now and `null` is invalid, Day.js's `minMax` drops falsy inputs instead.
 
+### `yugajs/plugin/duration`
+
+`yuga.plug(duration)` adds Day.js's `duration` plugin: `yuga.duration(value, unit?)`, `yuga.isDuration(value)` and `instance.add(duration)` / `instance.subtract(duration)`. It is tested against Day.js (with `relativeTime` for `humanize`) for every constructor form, getter, `as*` total, `add` / `subtract`, `format`, `toISOString`, `humanize` and `instance.add(duration)`, with random inputs (`tests/unit/duration.test.ts`).
+
+| Day.js                                                            | yugajs          | Status | Notes                                                                                                                                           |
+| ----------------------------------------------------------------- | --------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dayjs.duration(number, unit?)`, object, ISO 8601 string          | same            | ✅     | A number is balanced into parts, an object or string keeps its parts as given. A year is 365 days and a month 365 / 12 days.                    |
+| `dayjs.duration(duration)`                                        | same            | ⚠️     | **Intentional:** a copy (Day.js gives `NaN`). Also takes a `Temporal.Duration`.                                                                 |
+| `.years()` … `.milliseconds()`, `.get(unit)`                      | same            | ✅     | `weeks()` is the total over 7 days (truncated), `milliseconds()` the total modulo 1000.                                                         |
+| `.asYears()` … `.asMilliseconds()`, `.as(unit)`, `.valueOf()`     | same            | ✅     |                                                                                                                                                 |
+| `.add(value, unit?)`, `.subtract(…)`, `.clone()`, `.locale(name)` | same            | ✅     | `.locale()` without an argument returns the name.                                                                                               |
+| `.format(template?)`, `.toISOString()`, `.toJSON()`               | same            | ⚠️     | **Intentional:** a missing part is `0` in `format` (Day.js prints "undefined"); a leading `-` of an ISO string negates it (Day.js ignores it).  |
+| `.humanize(withSuffix?)`                                          | same            | ⚠️     | Months and years use the fixed lengths (Day.js measures them from today); an invalid duration is "Invalid Date" (Day.js: "a month").            |
+| `instance.add(duration)`, `.subtract(duration)`                   | same            | ⚠️     | **Intentional:** weeks are added (Day.js drops them), and every part is added once (see difference 18).                                         |
+| not in Day.js                                                     | `.toTemporal()` | ➕     | A `Temporal.Duration` of the parts. Whole years, months, weeks and days only (`RangeError` otherwise); time part fractions go to smaller parts. |
+
+`humanize` reuses `relativeWords` of `yugajs/extension/relative-time`.
+
 ## Relative time extension
 
 `yuga.extend(relativeTime, config?)` from `yugajs/extension/relative-time`, Day.js's `relativeTime` plugin.
@@ -317,3 +335,8 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
 - A readable `console.log` in Node.js (`Yuga<2024-05-15T10:20:30.040-04:00 America/New_York>`).
 - Size: 6.93 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
+
+16. `yuga.duration(duration)` is a copy of it (Day.js gives `NaN`), and `yuga.duration(temporal)` takes a `Temporal.Duration`.
+17. `duration.format()` prints `0` for a part the duration doesn't have (Day.js prints "undefined", `duration({ minutes: 90 }).format("HH:mm")` is `"undefined:90"`).
+18. `instance.add(duration)` and `subtract` add the duration's weeks (Day.js adds nothing for `duration({ weeks: 1 })`) and every part once (Day.js adds the total's milliseconds modulo 1000 on top of the seconds, `{ seconds: 0.5 }` adds a second).
+19. `duration("-P1D")` is negative (Day.js ignores the sign), and `duration.humanize()` uses the fixed lengths of a month and a year, and gives "Invalid Date" for an invalid duration.
