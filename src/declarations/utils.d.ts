@@ -103,6 +103,13 @@ declare module "yugajs" {
       ): void;
 
       /**
+       * The year of a two-digit year (`YY`) as written, `"69"` is 1969 and `"68"` is 2068 by
+       * default (the same as Day.js and Moment.js). Replace it to change the pivot, Day.js's
+       * `parseTwoDigitYear` option.
+       */
+      parseTwoDigitYear(input: string): number;
+
+      /**
        * The time zone an instance of the config is in, `undefined` is the system's.
        *
        * `config.zone` comes first (validated, a `RangeError` when unknown), then Yuga instances and

@@ -61,16 +61,21 @@ The second argument is a format or an options object (`{ format, utc, zone, loca
 
 ```ts
 yuga(parsable?);
-yuga(parsable, format, locale?);
+yuga(parsable, format | formats, locale?, strict?);
+yuga(parsable, format | formats, strict);
 yuga(parsable, { format?, utc?, zone?, locale? });
 ```
 
-Day.js core ignores a format string unless the `customParseFormat` plugin is loaded. yugajs parses formats in core, with the same defaults: tokens `YYYY YY M MM MMM MMMM D DD Do H HH h hh m mm s ss SSS A a Q Z ZZ X x` and `[literal text]`; a format without a year uses the current year (and without a month, the current month and date), otherwise the 1st of the month; the time defaults to midnight; an offset (`Z`) makes the string a moment; strings that don't match are invalid, and text after the format is ignored. It also parses `Temporal.ZonedDateTime` (keeping its time zone), `Temporal.Instant`, `Temporal.PlainDateTime` and `Temporal.PlainDate` (in the instance's time zone).
+Day.js core ignores a format string unless the `customParseFormat` plugin is loaded. yugajs parses formats in core, with the same defaults: tokens `Y YYYY YY M MM MMM MMMM D DD Do d dd ddd dddd w ww H HH h hh m mm s ss S SS SSS A a Q Z ZZ X x` and `[literal text]`; a format without a year uses the current year (and without a month, the current month and date), otherwise the 1st of the month; the time defaults to midnight; an offset (`Z`) makes the string a moment; strings that don't match are invalid, and text after the format is ignored. It also parses `Temporal.ZonedDateTime` (keeping its time zone), `Temporal.Instant`, `Temporal.PlainDateTime` and `Temporal.PlainDate` (in the instance's time zone).
 
 Differences in edge cases:
 
 - ⚠️ **Intentional:** years `0000`–`0099` in parsed strings stay as written (`yuga("0050-01-01").year()` is `50`). Day.js, through `new Date(y, …)`, reads `"0050"` as 1950.
 - ⚠️ **Intentional:** the literal text of a format must match (`yuga("2024/05/15", "YYYY-MM-DD")` is invalid); `customParseFormat` and Moment.js skip separators. Month names (`MMM`, `MMMM`) match case-insensitively, short or long, the same as Moment.js (Day.js needs the exact case).
+- ⚠️ **Intentional:** weekday names (`dd`, `ddd`, `dddd`) are read against the locale's names, case-insensitively, and an unknown one is invalid (Moment.js). Day.js has no weekday tokens and accepts any word. A name that doesn't match the date is valid unless parsing is strict (Day.js's leniency, Moment.js is invalid). A format with only weekdays is invalid.
+- Strict parsing (`yuga(value, format, strict)` or `yuga(value, format, locale, strict)`) is Day.js's check: the input must format back to itself, so overflowing values (`"2024-02-30"`) and mismatched weekdays are invalid. An array of formats tries each in order and keeps the first valid result.
+- `yuga.$.parseTwoDigitYear(input)` (default: `"69"` is 1969, `"68"` is 2068) is Day.js's `parseTwoDigitYear` option, set it on `yuga.$` rather than as a plugin option.
+- `w` and `ww` move to that week of the year in the locale's weeks (Day.js needs its `weekOfYear` plugin, otherwise they're invalid).
 - Numbers outside of `Date`'s range (±8.64e15 ms) are invalid, the same as Day.js.
 
 ## Get & set
@@ -251,6 +256,7 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 9. `utcOffset()` of an invalid instance is `NaN` in every time zone (Day.js's `utc` plugin gives `0` in UTC).
 10. Meridiems (`A` / `a`) parse case-insensitively against the locale's own words, and any other word is invalid (Day.js's `en` is case-sensitive and ignores unknown words).
 11. `isToday()`, `isTomorrow()` and `isYesterday()` (the `yugajs/extension/is-today` extension) compare with today in the instance's time zone, like `isSame(…, "day")`. Day.js compares with `dayjs()` in the system's time zone, which differs for an instance in another time zone near midnight.
+12. Weekday names (`dd` / `ddd` / `dddd`) are checked against the locale, unknown names are invalid (Day.js accepts any word).
 
 ## What yugajs has that Day.js core doesn't
 

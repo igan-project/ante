@@ -51,34 +51,29 @@ const compileFormat = (format: string, tokensMap: Record<string, string>): Parse
 };
 
 /**
- * The lowercase names of each list of names (or the first `length` letters of each), built once per
- * `key` (the list itself by default).
+ * The lowercase names of each list of names, and of the first `length` letters of each, built once.
  */
-const lowercased = new WeakMap<object, string[]>();
+const lowercased = new WeakMap<object, Record<number, string[]>>();
 
 /**
- * The index of a lowercase name in a list of names, case-insensitively. `-1` when unknown.
+ * The index of a lowercase name in a list of names (or in their first `length` letters),
+ * case-insensitively. `-1` when unknown.
  */
-const indexOfName = (
-  lower: string,
-  names: readonly string[] | undefined,
-  key: object | undefined = names,
-  length?: number
-): number => {
+const indexOfName = (lower: string, names: readonly string[] | undefined, length = 0): number => {
   if (!names) return -1;
 
-  let lowerNames = lowercased.get(key!);
+  let cache = lowercased.get(names);
 
-  if (!lowerNames) {
-    lowercased.set(key!, (lowerNames = names.map((value) => value.slice(0, length).toLowerCase())));
-  }
+  if (!cache) lowercased.set(names, (cache = {}));
 
-  return lowerNames.indexOf(lower);
+  return (cache[length] ??= names.map((value) =>
+    value.slice(0, length || undefined).toLowerCase()
+  )).indexOf(lower);
 };
 
 /**
  * A word in a parsed string (a month name), and words separated by spaces (a meridiem: `Intl`'s
- * aren't 2 Latin letters, "ДП", "午後", "a. m.").
+ * aren't 2 Latin letters, "ДП", "午後", "a. m.", Hebrew's "יום א׳" weekdays).
  */
 const word = "([^\\d\\s\\-_:/,()]+)";
 const words = "([^\\d\\s\\-_:/,()]+(?:\\s[^\\d\\s\\-_:/,()]+)*)";
@@ -122,7 +117,7 @@ const monthIndexOf = (name: string, token: string, localeData: Formats) => {
   const lower = name.toLowerCase();
   // NOTE: Locales without short names read the first 3 letters of the names, the same as `MMM`.
   const short = () =>
-    monthsShort ? indexOfName(lower, monthsShort) : indexOfName(lower, months, localeData, 3);
+    monthsShort ? indexOfName(lower, monthsShort) : indexOfName(lower, months, 3);
   let index = token === "MMM" ? short() : indexOfName(lower, months);
 
   // NOTE: perf, the names in a date are only read (and built) for names that aren't standalone.
@@ -131,6 +126,31 @@ const monthIndexOf = (name: string, token: string, localeData: Formats) => {
   if (index < 0) index = indexOfName(lower, localeData.$monthsShort);
 
   return index;
+};
+
+/**
+ * The index of a weekday name (`Sunday` is 0), case-insensitively, among the names of the token
+ * first (`dd` minimal, `ddd` short, `dddd` long) and the other names second. `-1` when unknown.
+ */
+const weekdayIndexOf = (name: string, token: string, localeData: yuga.Locale) => {
+  const lower = name.toLowerCase();
+  const { weekdays, weekdaysShort, weekdaysMin } = localeData;
+  // NOTE: Locales without short or minimal names read the first 3 (or 2) letters of the long names.
+  const by = (length: number) => {
+    const names = length > 2 ? weekdaysShort : weekdaysMin;
+
+    return !length || names
+      ? indexOfName(lower, length ? names : weekdays)
+      : indexOfName(lower, weekdays, length);
+  };
+
+  for (const length of [token === "dd" ? 2 : token === "ddd" ? 3 : 0, 0, 3, 2]) {
+    const index = by(length);
+
+    if (index > -1) return index;
+  }
+
+  return -1;
 };
 
 /**
@@ -149,6 +169,8 @@ const fromMatch = (
   const wall: (number | undefined)[] = [];
   let pm: boolean | undefined;
   let offset: number | undefined;
+  let week: number | undefined;
+  let weekday = false;
 
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]!;
@@ -162,16 +184,28 @@ const fromMatch = (
       if (isUndefined(pm)) return NaN;
     } else if (token === "Z" || token === "ZZ") {
       // NOTE: "+05:30", "-0800" and "Z" (minutes east of UTC).
+      // NOTE: "+05" (hours only) too.
       offset =
-        raw === "Z" ? 0 : (raw[0] === "-" ? -1 : 1) * (+raw.slice(1, 3) * 60 + +raw.slice(-2));
+        raw === "Z"
+          ? 0
+          : (raw[0] === "-" ? -1 : 1) *
+            (+raw.slice(1, 3) * 60 + (raw.length > 3 ? +raw.slice(-2) : 0));
     } else if (token === "MMM" || token === "MMMM") {
       const month = monthIndexOf(raw, token, localeOf());
 
       if (month < 0) return NaN;
       wall[1] = month;
+    } else if (token[0] === "d") {
+      weekday = true;
+      // NOTE: The weekday doesn't set the date, strict parsing checks it against the date.
+      if (token[1] && weekdayIndexOf(raw, token, localeOf()) < 0) return NaN;
+    } else if (token === "w" || token === "ww") {
+      week = value;
+    } else if (token[0] === "S") {
+      // NOTE: "5" is 500ms, "05" is 50ms and "005" is 5ms.
+      wall[6] = value * 10 ** (3 - raw.length);
     } else if (token === "YY") {
-      // NOTE: The same pivot as Day.js and Moment.js, "69" is 1969 and "68" is 2068.
-      wall[0] = value + (value > 68 ? 1900 : 2000);
+      wall[0] = utils.parseTwoDigitYear(raw);
     } else if (token === "Q") {
       wall[1] = (value - 1) * 3;
     } else {
@@ -194,6 +228,25 @@ const fromMatch = (
     wall[6] ?? 0,
   ];
 
+  // NOTE: A weekday name alone doesn't say which date.
+  if (weekday && tokens.every((token) => token[0] === "d")) return NaN;
+  // NOTE: Moves to the week of the year within the year of the date, in the weeks of the locale.
+  if (!isUndefined(week)) {
+    const day = new Date(Date.UTC(values[0], values[1], values[2]));
+    const { weekStart = 0, yearStart = 1 } = localeOf();
+    const found = weekOfYear(
+      <yuga.Yuga>(<unknown>{
+        y: day.getUTCFullYear(),
+        M: day.getUTCMonth(),
+        D: day.getUTCDate(),
+        d: day.getUTCDay(),
+      }),
+      weekStart,
+      yearStart
+    );
+
+    values[2] += (week - found) * 7;
+  }
   // NOTE: 12 AM is midnight and 12 PM is noon, hours past 12 are already 24-hour (Day.js, Moment.js).
   if (!isUndefined(pm) && values[3] < 13) values[3] = (values[3] % 12) + (pm ? 12 : 0);
 
@@ -205,6 +258,7 @@ const fromMatch = (
  */
 const tokenIndexes: Record<string, number> = {
   YYYY: 0,
+  Y: 0,
   MM: 1,
   M: 1,
   Do: 2,
@@ -218,7 +272,6 @@ const tokenIndexes: Record<string, number> = {
   m: 4,
   ss: 5,
   s: 5,
-  SSS: 6,
 };
 
 /**
@@ -236,6 +289,7 @@ export const utils: yuga.Utils = {
   tokensMap: {
     YYYY: "(\\d{4})",
     YY: "(\\d{2})",
+    Y: "([+-]?\\d+)",
     MMMM: word,
     MMM: word,
     MM: "(\\d{2})",
@@ -244,7 +298,12 @@ export const utils: yuga.Utils = {
     DD: "(\\d{2})",
     D: "(\\d{1,2})",
     Q: "([1-4])",
+    dddd: words,
+    ddd: words,
+    dd: words,
     d: "([0-6])",
+    ww: "(\\d{2})",
+    w: "(\\d{1,2})",
     HH: "(\\d{2})",
     H: "(\\d{1,2})",
     hh: "(\\d{2})",
@@ -254,15 +313,19 @@ export const utils: yuga.Utils = {
     ss: "(\\d{2})",
     s: "(\\d{1,2})",
     SSS: "(\\d{3})",
+    SS: "(\\d{2})",
+    S: "(\\d)",
     A: words,
     a: words,
-    ZZ: "([+-]\\d\\d:?\\d\\d|Z)",
-    Z: "([+-]\\d\\d:?\\d\\d|Z)",
+    ZZ: "([+-]\\d\\d(?::?\\d\\d)?|Z)",
+    Z: "([+-]\\d\\d(?::?\\d\\d)?|Z)",
     X: "(-?\\d+(?:\\.\\d+)?)",
     x: "(-?\\d+)",
   } as const,
   format: "YYYY-MM-DDTHH:mm:ssZ",
   formatToken,
+  // NOTE: The same pivot as Day.js and Moment.js, "69" is 1969 and "68" is 2068.
+  parseTwoDigitYear: (input) => +input + (+input > 68 ? 1900 : 2000),
   cascade(yugaClass) {
     (<Writable>yugaClass).$cache = fieldsAt(yugaClass.$epoch, yugaClass.$zone);
 
