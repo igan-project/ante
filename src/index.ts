@@ -613,7 +613,8 @@ yuga.extend = <T>(extension: yuga.Extension<T>, config?: T) =>
 yuga.plug = <T>(plugin: yuga.Plugin<T>, config?: T) =>
   install(plugin, () => plugin(config as T, yuga));
 
-yuga.unix = (timestamp: number) => new Yuga({ parsable: timestamp * 1e3 });
+// NOTE: `Number()` first, a BigInt (Day.js's `bigIntSupport`) can't be multiplied by a number.
+yuga.unix = (timestamp: number | bigint) => new Yuga({ parsable: Number(timestamp) * 1e3 });
 
 yuga.tz = Object.assign(
   (parsable: yuga.Parsable, formatOrZone?: string, zone?: string) =>
@@ -1078,7 +1079,7 @@ declare namespace yuga {
     /**
      * Create a Yuga object from a Unix timestamp, 10 digits, seconds since the Unix Epoch.
      */
-    unix(value: number): Yuga;
+    unix(value: number | bigint): Yuga;
 
     /**
      * Create an instance in a time zone (Day.js's `dayjs.tz`): wall-clock values (strings without
@@ -1186,6 +1187,10 @@ declare namespace yuga {
      */
     dateString: string;
     timestamp: number;
+    /**
+     * Epoch milliseconds as a BigInt (Day.js's `bigIntSupport`).
+     */
+    bigInt: bigint;
     dateClass: Date;
     itself: Yuga;
     zonedDateTime: Temporal.ZonedDateTime;
