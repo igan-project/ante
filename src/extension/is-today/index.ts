@@ -1,4 +1,4 @@
-import { yuga } from "yugajs";
+import { Yuga, type yuga as yugaType } from "yugajs";
 
 declare module "yugajs" {
   export namespace yuga {
@@ -27,23 +27,37 @@ declare module "yugajs" {
 /**
  * Whether an instance is on the day `offset` days from today in its own time zone.
  */
-const isDayFromToday = (that: yuga.Yuga, offset: number): boolean =>
-  // NOTE: "Now" is in the instance's time zone and locale, and the days are added there, so a DST
-  // day (23 or 25 hours) still moves by one calendar day.
-  that.isSame(yuga().tz(that.tz()).locale(that.locale()).add(offset, "day"), "day");
+const isDayFromToday = (that: yugaType.Yuga, offset: number): boolean => {
+  // NOTE: perf, "now" is built straight in the instance's zone (`undefined` is the system's, no
+  // `Temporal.Now` lookup). The offset is calendar days of the date (UTC `Date` math has no DST), so
+  // a 23 or 25 hour day still moves by one day, and the date fields are compared, not bounds.
+  const now = Yuga.create(Date.now(), that.$zone);
+
+  if (!offset) return that.y === now.y && that.M === now.M && that.D === now.D;
+
+  const date = new Date(0);
+
+  date.setUTCFullYear(now.y, now.M, now.D + offset);
+
+  return (
+    that.y === date.getUTCFullYear() &&
+    that.M === date.getUTCMonth() &&
+    that.D === date.getUTCDate()
+  );
+};
 
 /**
  * Adds `isToday()`, `isTomorrow()` and `isYesterday()`.
  */
-export const isToday: yuga.Extension<void> = (_, yugaClass) => {
+export const isToday: yugaType.Extension<void> = (_, yugaClass) => {
   Object.assign(yugaClass.prototype, {
-    isToday(this: yuga.Yuga) {
+    isToday(this: yugaType.Yuga) {
       return isDayFromToday(this, 0);
     },
-    isTomorrow(this: yuga.Yuga) {
+    isTomorrow(this: yugaType.Yuga) {
       return isDayFromToday(this, 1);
     },
-    isYesterday(this: yuga.Yuga) {
+    isYesterday(this: yugaType.Yuga) {
       return isDayFromToday(this, -1);
     },
   });
