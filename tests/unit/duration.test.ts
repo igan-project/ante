@@ -6,8 +6,9 @@ import { duration } from "@/plugin/duration/index.js";
 import dayjs from "dayjs";
 import dayjsDuration from "dayjs/plugin/duration.js";
 import dayjsRelativeTime from "dayjs/plugin/relativeTime.js";
-import { random as seeded } from "./helpers.js";
+import { test } from "@fast-check/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { durationInput, durationObject, wallClock } from "./arbitraries.js";
 
 yuga.plug(duration);
 yuga.extend(relativeTime);
@@ -114,27 +115,12 @@ describe("duration constructors, getters and totals (against Day.js)", () => {
     });
   }
 
-  it("Should match Day.js for random numbers, objects and ISO strings", () => {
-    const random = seeded(7);
-    const int = (max: number) => Math.floor(random() * max);
-
-    for (let run = 0; run < 400; run++) {
-      const kind = int(3);
-      let input: Input;
-
-      if (kind === 0) {
-        input = (int(2) ? 1 : -1) * Math.round(random() * 10 ** int(12)) * (int(4) ? 1 : 0.37);
-      } else if (kind === 1) {
-        input = Object.fromEntries(
-          units.filter(() => int(2)).map((unit) => [unit, int(200) - (int(4) ? 0 : 100)])
-        );
-      } else {
-        input = `P${int(3)}Y${int(13)}M${int(5)}W${int(40)}DT${int(30)}H${int(100)}M${int(100)}.${int(1000)}S`;
-      }
-
+  test.prop([durationInput], { numRuns: 400 })(
+    "Should match Day.js for any number, object and ISO string",
+    (input) => {
       expect(snapshot(<never>yuga.duration(input))).toEqual(snapshot(dj(input)));
     }
-  });
+  );
 
   it("Should keep every number of the same unit the same as Day.js", () => {
     for (const unit of ["ms", "s", "m", "h", "d", "w", "M", "y"] as const) {
@@ -514,25 +500,17 @@ describe("instance add / subtract with a duration (against Day.js)", () => {
     });
   }
 
-  it("Should match Day.js for random durations", () => {
-    const random = seeded(11);
-    const int = (max: number) => Math.floor(random() * max);
+  // NOTE: Days up to the 28th and half past the hour, the same wall clock in every month.
+  test.prop([durationObject, wallClock({ minYear: 2010, maxYear: 2029, maxDay: 28 })], {
+    numRuns: 300,
+  })("Should match Day.js for any duration", (input, [year, month, day, hour]) => {
+    // NOTE: "2024-05-15T10:30:00".
+    const base = new Temporal.PlainDateTime(year, month + 1, day, hour, 30).toString();
 
-    for (let run = 0; run < 300; run++) {
-      const input = Object.fromEntries(
-        (["years", "months", "days", "hours", "minutes", "seconds"] as const)
-          .filter(() => int(2))
-          .map((unit) => [unit, int(60) * (int(2) ? 1 : -1)])
-      );
-      const base = `20${10 + int(20)}-${String(1 + int(12)).padStart(2, "0")}-${String(1 + int(28)).padStart(2, "0")}T${String(int(24)).padStart(2, "0")}:30:00`;
-
-      expect(yuga(base).add(yuga.duration(input)).format()).toBe(
-        dayjs(base).add(dj(input)).format()
-      );
-      expect(yuga(base).subtract(yuga.duration(input)).format()).toBe(
-        dayjs(base).subtract(dj(input)).format()
-      );
-    }
+    expect(yuga(base).add(yuga.duration(input)).format()).toBe(dayjs(base).add(dj(input)).format());
+    expect(yuga(base).subtract(yuga.duration(input)).format()).toBe(
+      dayjs(base).subtract(dj(input)).format()
+    );
   });
 
   it("Should be immutable and keep the zone and locale", () => {

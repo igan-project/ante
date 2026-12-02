@@ -8,7 +8,9 @@ import "moment/locale/en-gb.js";
 import "moment/locale/fr.js";
 import "moment/locale/he.js";
 import "moment/locale/ja.js";
+import { test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
+import * as arb from "./arbitraries.js";
 
 // NOTE: Loading a Moment.js locale makes it the global one.
 moment.locale("en");
@@ -112,6 +114,15 @@ describe("format", () => {
       expect(yuga(date).format(template)).toBe(dayjs(date).format(template));
     }
   });
+
+  // NOTE: Years past 9999 differ from Day.js (ISO 8601 expanded years), the edges of the range
+  // (±8.64e15) are left out.
+  test.prop([arb.epoch({ edges: false }), arb.template], { numRuns: 300 })(
+    "should format any template the same as Day.js",
+    (epoch, template) => {
+      expect(yuga(epoch).format(template)).toBe(dayjs(epoch).format(template));
+    }
+  );
 
   it("should return the same output from a cached template", () => {
     const instance = yuga("2024-05-15 10:20:30.040");

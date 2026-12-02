@@ -3,8 +3,10 @@ import { boundsOf } from "@/manipulate.js";
 import dayjs from "dayjs";
 import moment from "moment";
 import utc from "dayjs/plugin/utc.js";
+import { test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
-import { samples, zoned } from "./helpers.js";
+import * as arb from "./arbitraries.js";
+import { zoned } from "./helpers.js";
 
 dayjs.extend(utc);
 
@@ -459,83 +461,97 @@ describe("Manipulate", () => {
   });
 
   describe("Properties", () => {
-    const epochs = samples(1234, 400);
-    const amounts = [1, -1, 2, -3, 5, 12, -13, 40];
     const absolute = ["ms", "s", "m", "h"] as const;
     const calendar = ["d", "w", "M", "y"] as const;
 
-    it.each([...absolute, ...calendar, "q"] as const)(
-      "should add and subtract %s the same as Day.js and round trip",
-      (unit) => {
-        epochs.forEach((epoch, index) => {
-          const amount = amounts[index % amounts.length] as number;
-          const instance = yuga(epoch);
-          const back = instance.add(amount, unit).subtract(amount, unit);
-          // NOTE: Day.js core adds "q" as milliseconds, and its months move times out of a DST gap
-          // on the 1st of the target month (see above), Moment adds them the same as yuga.
-          const expected =
-            unit === "M" || unit === "q" || unit === "y"
-              ? moment(epoch)
-                  .add(amount, unit === "q" ? "Q" : unit)
-                  .subtract(amount, unit === "q" ? "Q" : unit)
-              : dayjs(epoch).add(amount, unit).subtract(amount, unit);
+    // NOTE: Adding moves the edges of the range (±8.64e15) out of it.
+    test.prop(
+      [arb.epoch({ edges: false }), arb.amount, arb.unit([...absolute, ...calendar, "q"])],
+      { numRuns: 1500 }
+    )(
+      "should add and subtract any unit the same as Day.js and round trip",
+      (epoch, amount, unit) => {
+        const instance = yuga(epoch);
+        const back = instance.add(amount, unit).subtract(amount, unit);
+        // NOTE: Day.js core adds "q" as milliseconds, and its months move times out of a DST gap
+        // on the 1st of the target month (see above), Moment adds them the same as yuga.
+        const expected =
+          unit === "M" || unit === "q" || unit === "y"
+            ? moment(epoch)
+                .add(amount, unit === "q" ? "Q" : unit)
+                .subtract(amount, unit === "q" ? "Q" : unit)
+            : dayjs(epoch).add(amount, unit).subtract(amount, unit);
 
-          // NOTE: Absolute units always round trip, calendar units unless the date is clamped
-          // (Jan 31 + 1 month is Feb 29) or the time is in a DST gap or repeated hour.
-          const roundTrips =
-            absolute.includes(unit as (typeof absolute)[number]) ||
-            (instance.date() <= 28 && instance.hour() !== 1 && instance.hour() !== 2);
+        // NOTE: Absolute units always round trip, calendar units unless the date is clamped
+        // (Jan 31 + 1 month is Feb 29) or the time is in a DST gap or repeated hour.
+        const roundTrips =
+          absolute.includes(unit as (typeof absolute)[number]) ||
+          (instance.date() <= 28 && instance.hour() !== 1 && instance.hour() !== 2);
 
-          expect(+back).toBe(+expected);
-          expect(+back).toBe(roundTrips ? epoch : +expected);
-        });
+        expect(+back).toBe(+expected);
+        expect(+back).toBe(roundTrips ? epoch : +expected);
       }
     );
 
-    it.each(["y", "q", "M", "w", "isoWeek", "d", "h", "m", "s"] as const)(
-      "should contain the instance between the start and end of %s",
-      (unit) => {
-        for (const epoch of epochs) {
-          const instance = yuga(epoch);
-          const start = instance.startOf(unit);
-          const end = instance.endOf(unit);
+    // NOTE: The start of the first unit and the end of the last one are out of the range of dates
+    // (±8.64e15), see below for its edges.
+    const inRange = arb.epoch({ edges: false });
+    const startUnits = ["y", "q", "M", "w", "isoWeek", "d", "h", "m", "s"] as const;
 
-          // NOTE: Day.js core has no quarters (nor ISO weeks), and moves the second repeated hour
-          // of a fall back to the first one, Moment keeps it the same as yuga.
-          const [referenceStart, referenceEnd] =
-            unit === "q" || unit === "isoWeek" || unit === "h" || unit === "m" || unit === "s"
-              ? [
-                  moment(epoch).startOf(unit === "q" ? "Q" : unit),
-                  moment(epoch).endOf(unit === "q" ? "Q" : unit),
-                ]
-              : [dayjs(epoch).startOf(unit), dayjs(epoch).endOf(unit)];
+    test.prop([inRange, arb.unit(startUnits)], {
+      numRuns: 1500,
+    })("should contain the instance between the start and end of any unit", (epoch, unit) => {
+      const instance = yuga(epoch);
+      const start = instance.startOf(unit);
+      const end = instance.endOf(unit);
 
-          expect(+start).toBeLessThanOrEqual(epoch);
-          expect(+end).toBeGreaterThanOrEqual(epoch);
-          expect(+start).toBe(+referenceStart);
-          expect(+end).toBe(+referenceEnd);
-        }
+      // NOTE: Day.js core has no quarters (nor ISO weeks), and moves the second repeated hour
+      // of a fall back to the first one, Moment keeps it the same as yuga.
+      const [referenceStart, referenceEnd] =
+        unit === "q" || unit === "isoWeek" || unit === "h" || unit === "m" || unit === "s"
+          ? [
+              moment(epoch).startOf(unit === "q" ? "Q" : unit),
+              moment(epoch).endOf(unit === "q" ? "Q" : unit),
+            ]
+          : [dayjs(epoch).startOf(unit), dayjs(epoch).endOf(unit)];
+
+      expect(+start).toBeLessThanOrEqual(epoch);
+      expect(+end).toBeGreaterThanOrEqual(epoch);
+      expect(+start).toBe(+referenceStart);
+      expect(+end).toBe(+referenceEnd);
+    });
+
+    test.prop([inRange, arb.unit(["y", "q", "M", "w", "d", "h", "m", "s"])], { numRuns: 1500 })(
+      "should end any unit 1 ms before the start of the next one",
+      (epoch, unit) => {
+        const instance = yuga(epoch);
+        const next = instance.startOf(unit).add(1, unit);
+
+        // NOTE: Moment for the units Day.js core lacks or moves (quarters, the repeated hour).
+        const reference =
+          unit === "q" || unit === "h" || unit === "m" || unit === "s"
+            ? moment(epoch)
+                .startOf(unit === "q" ? "Q" : unit)
+                .add(1, unit === "q" ? "Q" : unit)
+            : dayjs(epoch).startOf(unit).add(1, unit);
+
+        expect(+instance.endOf(unit) + 1).toBe(+next);
+        expect(+next.startOf(unit)).toBe(+next);
+        expect(+next).toBe(+reference);
       }
     );
 
-    it.each(["y", "q", "M", "w", "d", "h", "m", "s"] as const)(
-      "should end %s 1 ms before the start of the next one",
-      (unit) => {
-        for (const epoch of epochs) {
-          const instance = yuga(epoch);
-          const next = instance.startOf(unit).add(1, unit);
-
-          // NOTE: Moment for the units Day.js core lacks or moves (quarters, the repeated hour).
-          const reference =
-            unit === "q" || unit === "h" || unit === "m" || unit === "s"
-              ? moment(epoch)
-                  .startOf(unit === "q" ? "Q" : unit)
-                  .add(1, unit === "q" ? "Q" : unit)
-              : dayjs(epoch).startOf(unit).add(1, unit);
-
-          expect(+instance.endOf(unit) + 1).toBe(+next);
-          expect(+next.startOf(unit)).toBe(+next);
-          expect(+next).toBe(+reference);
+    // FIXME: At the edges of the range, the start and end of the hours, minutes and seconds (the
+    // units without a calendar) leave the range of dates but stay valid, Day.js and Moment.js give
+    // `NaN`. Shrunk counterexample: `[8640000000000000, "s"]` (seed 20261202, path "0"), `endOf("s")` is
+    // 8640000000000999 and valid (formatted "0NaN-NaN-NaNTNaN:NaN:NaN+NaN:NaN"),
+    // `yuga(-8.64e15).startOf("m")` is -8640000000058000.
+    test.fails.prop([arb.edge, arb.unit(startUnits)], { numRuns: 40 })(
+      "should start and end any unit at the edges of the range in the range, or be invalid",
+      (epoch, unit) => {
+        for (const bound of [yuga(epoch).startOf(unit), yuga(epoch).endOf(unit)]) {
+          expect(Math.abs(+bound) <= 8.64e15 || Number.isNaN(+bound)).toBe(true);
+          expect(bound.isValid()).toBe(!Number.isNaN(+bound));
         }
       }
     );

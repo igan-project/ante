@@ -1,21 +1,13 @@
 import { Yuga, yuga } from "@/index.js";
 import dayjs from "dayjs";
 import utcPlugin from "dayjs/plugin/utc.js";
+import { test } from "@fast-check/vitest";
+import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { random, temporalCache as cache } from "./helpers.js";
+import * as arb from "./arbitraries.js";
+import { temporalCache as cache } from "./helpers.js";
 
 dayjs.extend(utcPlugin);
-
-/**
- * Epoch milliseconds between 1971 and 2037.
- */
-const samples = (seed: number, count: number) => {
-  const next = random(seed);
-
-  return Array.from({ length: count }, () =>
-    Math.floor(Date.UTC(1971, 0, 1) + next() * (Date.UTC(2037, 0, 1) - Date.UTC(1971, 0, 1)))
-  );
-};
 
 /**
  * An offset in minutes the way the `Z` token formats it (`"+05:45"`).
@@ -24,35 +16,6 @@ const offsetOf = (minutes: number) =>
   `${minutes < 0 ? "-" : "+"}${String(Math.floor(Math.abs(minutes) / 60)).padStart(2, "0")}:${String(
     Math.abs(minutes) % 60
   ).padStart(2, "0")}`;
-
-/**
- * Time zones with unusual offsets: half-hour and 45-minute ones, 30-minute DST (Lord Howe), the day
- * Apia skipped (2011-12-30), Chatham (+12:45/+13:45), negative DST (Dublin), DST at midnight (São
- * Paulo), the edges of the offsets (Kiritimati, `Etc/GMT+12`) and fixed offsets.
- */
-const offsetZones = [
-  "UTC",
-  "America/New_York",
-  "Europe/Berlin",
-  "Asia/Kolkata",
-  "Asia/Kathmandu",
-  "Asia/Tehran",
-  "Australia/Adelaide",
-  "Australia/Eucla",
-  "Australia/Lord_Howe",
-  "America/St_Johns",
-  "Pacific/Marquesas",
-  "Pacific/Apia",
-  "Pacific/Chatham",
-  "Pacific/Kiritimati",
-  "Etc/GMT+12",
-  "Europe/Dublin",
-  "America/Sao_Paulo",
-  "Africa/Casablanca",
-  "+05:30",
-  "-08:00",
-  "+13:45",
-];
 
 /**
  * Every unit field of an instance (`y M D d h m s ms`), and the same of a zoned date time.
@@ -79,6 +42,108 @@ const temporalFieldsOf = (value: Temporal.ZonedDateTime) => [
 ];
 const at = (epoch: number, timeZone: string) =>
   new Temporal.ZonedDateTime(BigInt(epoch) * 1_000_000n, timeZone);
+
+/**
+ * The epoch of what Temporal gives, `NaN` (an invalid instance's) when it's out of Temporal's
+ * range.
+ */
+const epochOr = (temporal: () => Temporal.ZonedDateTime) => {
+  try {
+    return temporal().epochMilliseconds;
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return Number.NaN;
+    }
+    throw error;
+  }
+};
+
+/**
+ * Checks an instance at an epoch in a time zone round trips through every Temporal conversion.
+ */
+const roundTrips = (epoch: number, zone: string) => {
+  const instance = Yuga.create(epoch, zone);
+  const expected = at(epoch, zone);
+  const zoned = instance.toTemporal();
+
+  expect(zoned.equals(expected)).toBe(true);
+  expect(zoned).toBe(instance.toTemporal());
+  expect(zoned).toBe(instance.$T);
+  expect(+yuga(zoned)).toBe(epoch);
+  expect(yuga(zoned).$z).toBe(expected.timeZoneId);
+
+  const instant = instance.toInstant();
+
+  expect(instant.equals(expected.toInstant())).toBe(true);
+  expect(+yuga(instant)).toBe(epoch);
+  expect(yuga(instant, { zone }).toTemporal().equals(expected)).toBe(true);
+
+  const date = instance.toPlainDate();
+
+  expect(date.equals(expected.toPlainDate())).toBe(true);
+  expect(instance.format("YYYY-MM-DD")).toBe(date.toString());
+  // NOTE: The start of the first day can be before the range.
+  expect(+yuga(date, { zone })).toBe(epochOr(() => expected.startOfDay()));
+
+  const wall = zoned.toPlainDateTime();
+
+  expect(+yuga.tz(wall, zone)).toBe(wall.toZonedDateTime(zone).epochMilliseconds);
+};
+
+/**
+ * Checks an epoch converted to a time zone has the fields, offset and format of Temporal.
+ */
+const convertsTo = (epoch: number, zone: string) => {
+  const expected = at(epoch, zone);
+
+  for (const instance of [yuga(epoch).tz(zone), yuga.tz(epoch, zone), yuga(epoch, { zone })]) {
+    expect(instance.$e).toBe(epoch);
+    expect(instance.$z).toBe(expected.timeZoneId);
+    expect(instance.tz()).toBe(expected.timeZoneId);
+    expect(fieldsOf(instance)).toEqual(temporalFieldsOf(expected));
+    expect(instance.utcOffset()).toBe(Math.round(expected.offsetNanoseconds / 9e11) * 15);
+    expect(instance.format("YYYY-MM-DDTHH:mm:ss.SSS")).toBe(
+      expected.toPlainDateTime().toString({ fractionalSecondDigits: 3 })
+    );
+    // NOTE: Offsets that aren't whole quarters of an hour are rounded, see below.
+    expect(instance.format("Z")).toBe(offsetOf(instance.utcOffset()));
+  }
+};
+
+/**
+ * Checks the wall clock of an epoch in Tokyo, kept converting to a time zone, is Temporal's.
+ */
+const keepsTheLocalTime = (epoch: number, zone: string) => {
+  const source = yuga(epoch, { zone: "Asia/Tokyo" });
+  const wall = source.toTemporal().toPlainDateTime();
+  const instance = source.tz(zone, true);
+
+  // NOTE: The wall clock of the edges of the range can be out of the range in another zone.
+  expect(+instance).toBe(epochOr(() => wall.toZonedDateTime(zone)));
+
+  if (instance.isValid()) {
+    const expected = wall.toZonedDateTime(zone);
+
+    expect(instance.$z).toBe(expected.timeZoneId);
+    expect(fieldsOf(instance)).toEqual(temporalFieldsOf(expected));
+  }
+};
+
+/**
+ * Checks the UTC wall clock of an epoch, created in a time zone, is Temporal's.
+ */
+const createsIn = (epoch: number, zone: string) => {
+  const wall = at(epoch, "UTC").toPlainDateTime().round("millisecond");
+  const value = wall.toString({ fractionalSecondDigits: 3 }).replace("T", " ");
+  const expected = epochOr(() => wall.toZonedDateTime(zone));
+
+  expect(+yuga.tz(value, zone)).toBe(expected);
+  expect(+yuga.tz(value, "YYYY-MM-DD HH:mm:ss.SSS", zone)).toBe(expected);
+  expect(+yuga.tz(wall, zone)).toBe(expected);
+  // NOTE: Moments keep their moment.
+  expect(+yuga.tz(`${value}Z`, zone)).toBe(epoch);
+  expect(+yuga.tz(new Date(epoch), zone)).toBe(epoch);
+};
 
 describe("Temporal", () => {
   const zoned = Temporal.ZonedDateTime.from("2024-05-15T10:20:30.040+09:00[Asia/Tokyo]");
@@ -530,43 +595,26 @@ describe("Temporal", () => {
 });
 
 describe("Conversions", () => {
-  const epochs = [
-    ...samples(3, 40),
-    0,
-    -1,
-    Date.UTC(2011, 11, 30, 10) - 1,
-    Date.UTC(2011, 11, 30, 10),
-  ];
+  // NOTE: The epoch 0, a millisecond before it, and the day Apia skipped, in every time zone.
+  const examples = [0, -1, Date.UTC(2011, 11, 30, 10) - 1, Date.UTC(2011, 11, 30, 10)].flatMap(
+    (epoch) => arb.zones.map((zone): [number, string] => [epoch, zone])
+  );
 
-  it.each(offsetZones)("should round trip through Temporal in %s", (zone) => {
-    for (const epoch of epochs) {
-      const instance = Yuga.create(epoch, zone);
-      const expected = at(epoch, zone);
-      const zoned = instance.toTemporal();
+  test.prop([arb.epoch({ edges: false }), arb.zone], { numRuns: 400, examples })(
+    "should round trip through Temporal in any time zone",
+    roundTrips
+  );
 
-      expect(zoned.equals(expected)).toBe(true);
-      expect(zoned).toBe(instance.toTemporal());
-      expect(zoned).toBe(instance.$T);
-      expect(+yuga(zoned)).toBe(epoch);
-      expect(yuga(zoned).$z).toBe(expected.timeZoneId);
-
-      const instant = instance.toInstant();
-
-      expect(instant.equals(expected.toInstant())).toBe(true);
-      expect(+yuga(instant)).toBe(epoch);
-      expect(yuga(instant, { zone }).toTemporal().equals(expected)).toBe(true);
-
-      const date = instance.toPlainDate();
-
-      expect(date.equals(expected.toPlainDate())).toBe(true);
-      expect(instance.format("YYYY-MM-DD")).toBe(date.toString());
-      expect(+yuga(date, { zone })).toBe(expected.startOfDay().epochMilliseconds);
-
-      const wall = zoned.toPlainDateTime();
-
-      expect(+yuga.tz(wall, zone)).toBe(wall.toZonedDateTime(zone).epochMilliseconds);
-    }
-  });
+  // FIXME: Two bugs at the edges of the range. `YYYY` writes years past 9999 without the sign of an
+  // ISO 8601 expanded year (#102, fixed by #116). Shrunk counterexample: `[8640000000000000, "UTC"]`
+  // (seed 20261202, path "0:1") formats "275760-09-13", Temporal "+275760-09-13". And a wall clock
+  // past the last UTC day (275760-09-13) is invalid in every time zone east of UTC, though Temporal
+  // has its instant (`fromWall` builds `Date.UTC` of the wall clock first): `yuga.tz(wall, zone)` of
+  // `[8639999999999999, "Pacific/Kiritimati"]` is `NaN`, Temporal 8639999999999999.
+  test.fails.prop([arb.edge, arb.zone], { numRuns: 40 })(
+    "should round trip the edges of the range through Temporal in any time zone",
+    roundTrips
+  );
 
   it("should keep the date in the instance's time zone", () => {
     const epoch = Date.UTC(2024, 4, 15, 22);
@@ -601,9 +649,8 @@ describe("Conversions", () => {
 });
 
 describe("Time zone conversions", () => {
-  const epochs = [
-    ...samples(4, 60),
-    // NOTE: Apia skipped 2011-12-30, Lord Howe and Chatham's transitions of 2024.
+  // NOTE: Apia skipped 2011-12-30, Lord Howe and Chatham's transitions of 2024, in every time zone.
+  const examples = [
     Date.UTC(2011, 11, 30, 10) - 1,
     Date.UTC(2011, 11, 30, 10),
     Date.UTC(2024, 3, 6, 15) - 1,
@@ -614,56 +661,48 @@ describe("Time zone conversions", () => {
     Date.UTC(2024, 3, 6, 14),
     Date.UTC(2024, 8, 28, 14) - 1,
     Date.UTC(2024, 8, 28, 14),
-  ];
+  ].flatMap((epoch) => arb.zones.map((zone): [number, string] => [epoch, zone]));
 
-  it.each(offsetZones)("should convert to %s the same as Temporal", (zone) => {
-    for (const epoch of epochs) {
-      const expected = at(epoch, zone);
-
-      for (const instance of [yuga(epoch).tz(zone), yuga.tz(epoch, zone), yuga(epoch, { zone })]) {
-        expect(instance.$e).toBe(epoch);
-        expect(instance.$z).toBe(expected.timeZoneId);
-        expect(instance.tz()).toBe(expected.timeZoneId);
-        expect(fieldsOf(instance)).toEqual(temporalFieldsOf(expected));
-        expect(instance.utcOffset()).toBe(Math.round(expected.offsetNanoseconds / 9e11) * 15);
-        expect(instance.format("YYYY-MM-DDTHH:mm:ss.SSS")).toBe(
-          expected.toPlainDateTime().toString({ fractionalSecondDigits: 3 })
-        );
-        // NOTE: Offsets that aren't whole quarters of an hour are rounded, see below.
-        expect(instance.format("Z")).toBe(offsetOf(instance.utcOffset()));
-      }
-    }
-  });
-
-  it.each(offsetZones)(
-    "should keep the local time converting to %s the same as Temporal",
-    (zone) => {
-      for (const epoch of epochs) {
-        const source = yuga(epoch, { zone: "Asia/Tokyo" });
-        const expected = source.toTemporal().toPlainDateTime().toZonedDateTime(zone);
-        const instance = source.tz(zone, true);
-
-        expect(instance.$e).toBe(expected.epochMilliseconds);
-        expect(instance.$z).toBe(expected.timeZoneId);
-        expect(fieldsOf(instance)).toEqual(temporalFieldsOf(expected));
-      }
-    }
+  test.prop([arb.epoch({ edges: false }), arb.zone], { numRuns: 400, examples })(
+    "should convert to any time zone the same as Temporal",
+    convertsTo
   );
 
-  it.each(offsetZones)("should create wall clocks in %s the same as Temporal", (zone) => {
-    for (const epoch of epochs) {
-      const wall = at(epoch, "UTC").toPlainDateTime().round("millisecond");
-      const value = wall.toString({ fractionalSecondDigits: 3 }).replace("T", " ");
-      const expected = wall.toZonedDateTime(zone);
+  // FIXME: `YYYY` writes years past 9999 without the sign of an ISO 8601 expanded year, Temporal
+  // writes "+275760-09-13T00:00:00.000" (#102, fixed by #116). Shrunk counterexample:
+  // `[8640000000000000, "UTC"]` (seed 20261202, path "0:1"), "275760-09-13T00:00:00.000".
+  test.fails.prop([arb.edge, arb.zone], { numRuns: 40 })(
+    "should convert the edges of the range to any time zone the same as Temporal",
+    convertsTo
+  );
 
-      expect(+yuga.tz(value, zone)).toBe(expected.epochMilliseconds);
-      expect(+yuga.tz(value, "YYYY-MM-DD HH:mm:ss.SSS", zone)).toBe(expected.epochMilliseconds);
-      expect(+yuga.tz(wall, zone)).toBe(expected.epochMilliseconds);
-      // NOTE: Moments keep their moment.
-      expect(+yuga.tz(`${value}Z`, zone)).toBe(epoch);
-      expect(+yuga.tz(new Date(epoch), zone)).toBe(epoch);
-    }
-  });
+  test.prop([arb.epoch({ edges: false }), arb.zone], { numRuns: 400, examples })(
+    "should keep the local time converting to any time zone the same as Temporal",
+    keepsTheLocalTime
+  );
+
+  // FIXME: A wall clock past the last UTC day (275760-09-13) is invalid in every time zone east of
+  // UTC, though Temporal has its instant (`fromWall` builds `Date.UTC` of the wall clock first, the
+  // same before the first UTC day west of UTC). Shrunk counterexample: `[8640000000000000,
+  // "Pacific/Chatham"]` (seed 20261202, path "1"), `NaN` instead of 8639999986500000.
+  test.fails.prop([arb.edge, arb.zone], { numRuns: 40 })(
+    "should keep the local time of the edges of the range converting to any time zone",
+    keepsTheLocalTime
+  );
+
+  test.prop([arb.epoch({ edges: false }), arb.zone], { numRuns: 400, examples })(
+    "should create wall clocks in any time zone the same as Temporal",
+    createsIn
+  );
+
+  // FIXME: Strings with an expanded year ("-271821-04-20 00:00:00.000") are read by `Date.parse` in
+  // the system's time zone, even for `yuga.tz` (off by New York's local mean time, 4:56:02), and
+  // `YYYY` doesn't parse them (#102, fixed by #116). Shrunk counterexample: `[-8640000000000000,
+  // "UTC"]` (seed 20261202, path "0:0:0"), -8639999982238000 instead of -8640000000000000.
+  test.fails.prop([arb.edge, arb.zone], { numRuns: 40 })(
+    "should create the wall clocks of the edges of the range in any time zone the same as Temporal",
+    createsIn
+  );
 
   it("should round offsets to 15 minutes the same as Day.js", () => {
     // NOTE: Kiritimati was -10:40 until 1979, `utcOffset` and `Z` round it the same as Day.js.
@@ -837,43 +876,35 @@ describe("Caches", () => {
     expect(cache(instance.add(1, "h"))).toBeUndefined();
   });
 
-  it("should read the fields of epochs in any order across transitions", () => {
-    // NOTE: Every transition of the zones between 2010 and 2030, a millisecond on either side of
-    // it, looked up in a seeded random order so the cached offset window keeps changing.
-    const checks: [number, string][] = [];
+  // NOTE: Every transition of the zones between 2010 and 2030, a millisecond on either side of it.
+  const transitions: [number, string][] = [];
 
-    for (const zone of offsetZones) {
-      let zoned: Temporal.ZonedDateTime | null = at(Date.UTC(2010, 0, 1), zone);
+  for (const zone of arb.zones) {
+    let zoned: Temporal.ZonedDateTime | null = at(Date.UTC(2010, 0, 1), zone);
 
-      while (zoned && zoned.epochMilliseconds < Date.UTC(2030, 0, 1)) {
-        const epoch = zoned.epochMilliseconds;
+    while (zoned && zoned.epochMilliseconds < Date.UTC(2030, 0, 1)) {
+      const epoch = zoned.epochMilliseconds;
 
-        checks.push([epoch - 1, zone], [epoch, zone], [epoch + 1, zone]);
-        zoned = zoned.getTimeZoneTransition("next");
+      transitions.push([epoch - 1, zone], [epoch, zone], [epoch + 1, zone]);
+      zoned = zoned.getTimeZoneTransition("next");
+    }
+  }
+
+  // NOTE: Looked up in a random order, so the cached offset window keeps changing.
+  test.prop([fc.shuffledSubarray(transitions, { minLength: transitions.length })], { numRuns: 2 })(
+    "should read the fields of epochs in any order across transitions",
+    (checks) => {
+      expect(checks.length).toBeGreaterThan(1000);
+
+      for (const [epoch, zone] of checks) {
+        const expected = at(epoch, zone);
+        const instance = Yuga.create(epoch, expected.timeZoneId);
+
+        expect(fieldsOf(instance)).toEqual(temporalFieldsOf(expected));
+        expect(instance.utcOffset()).toBe(Math.round(expected.offsetNanoseconds / 9e11) * 15);
       }
     }
-
-    const next = random(5);
-
-    for (let index = checks.length - 1; index > 0; index -= 1) {
-      const other = Math.floor(next() * (index + 1));
-
-      [checks[index], checks[other]] = [
-        checks[other] as [number, string],
-        checks[index] as [number, string],
-      ];
-    }
-
-    expect(checks.length).toBeGreaterThan(1000);
-
-    for (const [epoch, zone] of checks) {
-      const expected = at(epoch, zone);
-      const instance = Yuga.create(epoch, expected.timeZoneId);
-
-      expect(fieldsOf(instance)).toEqual(temporalFieldsOf(expected));
-      expect(instance.utcOffset()).toBe(Math.round(expected.offsetNanoseconds / 9e11) * 15);
-    }
-  });
+  );
 });
 
 /**
