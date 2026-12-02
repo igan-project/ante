@@ -17,8 +17,8 @@ describe("Sanity", () => {
   });
 
   it("Should be backed by Temporal", () => {
-    expect(yuga().$Temporal).toBeInstanceOf(Temporal.ZonedDateTime);
-    expect(yuga(null).$Temporal).toBeNull();
+    expect(yuga().$T).toBeInstanceOf(Temporal.ZonedDateTime);
+    expect(yuga(null).$T).toBeNull();
     expect(yuga.plug).toBeTypeOf("function");
   });
 
@@ -76,7 +76,7 @@ describe("Public API", () => {
     );
     expect(yuga("2024-05-15T10:00:00Z").tz("Asia/Tokyo").hour()).toBe(19);
     expect(yuga().utc().tz()).toBe("UTC");
-    expect(yuga().utc().local().$zone).toBeUndefined();
+    expect(yuga().utc().local().$z).toBeUndefined();
   });
 
   it("Should convert to Temporal", () => {

@@ -289,7 +289,7 @@ const wordsBetween = (
   locale: string,
   withoutSuffix: boolean | undefined
 ): string => {
-  const ms = from.$epoch - to.$epoch;
+  const ms = from.$e - to.$e;
   let months: number | undefined;
 
   return relativeWords(
@@ -312,8 +312,7 @@ const wordsBetween = (
 };
 
 // NOTE: Now in the instance's zone and locale, so its month difference needs no conversion.
-const now = (instance: yuga.Yuga): yuga.Yuga =>
-  Yuga.create(Date.now(), instance.$zone, undefined, instance.$locale);
+const now = (instance: yuga.Yuga): yuga.Yuga => Yuga.create(Date.now(), instance.$z, instance.$l);
 
 /**
  * Relative time, Day.js's `relativeTime` plugin: `fromNow`, `from`, `toNow` and `to`.
@@ -330,15 +329,15 @@ export const relativeTime: yuga.Extension<RelativeTimeConfig | undefined> = (con
 
   const prototype = <yuga.Mutable>Yuga.prototype;
   prototype.fromNow = function (withoutSuffix) {
-    return wordsBetween(this, now(this), this.$locale, withoutSuffix);
+    return wordsBetween(this, now(this), this.$l, withoutSuffix);
   };
   prototype.from = function (date, withoutSuffix) {
-    return wordsBetween(this, yuga(date), this.$locale, withoutSuffix);
+    return wordsBetween(this, yuga(date), this.$l, withoutSuffix);
   };
   prototype.toNow = function (withoutSuffix) {
-    return wordsBetween(now(this), this, this.$locale, withoutSuffix);
+    return wordsBetween(now(this), this, this.$l, withoutSuffix);
   };
   prototype.to = function (date, withoutSuffix) {
-    return wordsBetween(yuga(date), this, this.$locale, withoutSuffix);
+    return wordsBetween(yuga(date), this, this.$l, withoutSuffix);
   };
 };

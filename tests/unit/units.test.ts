@@ -484,8 +484,8 @@ describe("Setters", () => {
         }[unit]();
         const expected = moved.toZonedDateTime("Europe/Berlin");
 
-        expect(instance[unit](value).$epoch).toBe(expected.epochMilliseconds);
-        expect(instance[unit](value).$zone).toBe("Europe/Berlin");
+        expect(instance[unit](value).$e).toBe(expected.epochMilliseconds);
+        expect(instance[unit](value).$z).toBe("Europe/Berlin");
       }
     }
   });
@@ -667,7 +667,7 @@ describe("DST transition days", () => {
           .toPlainDateTime({ hour, minute })
           .toZonedDateTime(zone);
 
-        expect(instance.hour(hour).minute(minute).$epoch).toBe(expected.epochMilliseconds);
+        expect(instance.hour(hour).minute(minute).$e).toBe(expected.epochMilliseconds);
         expect(instance.set("hour", hour).set("minute", minute).hour()).toBe(expected.hour);
       }
     }
@@ -721,7 +721,7 @@ describe("Invalid instances", () => {
         for (const value of [0, 1, 15, -1]) {
           expect(invalid[unit](value).isValid()).toBe(false);
           expect(invalid.set(unit, value).isValid()).toBe(false);
-          expect(invalid.set(unit, value).$zone).toBe(invalid.$zone);
+          expect(invalid.set(unit, value).$z).toBe(invalid.$z);
         }
       }
     }

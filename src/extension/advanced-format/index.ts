@@ -25,8 +25,8 @@ const weekYear = ({ y, M }: yuga.Yuga, week: number): number =>
  * - `z` the short time zone name, `zzz` the long one (always in `en-US`).
  */
 export const advancedFormat: yuga.Extension<void> = () => {
-  yuga.$.formatToken("X", ({ $epoch }) => Math.floor($epoch / 1e3));
-  yuga.$.formatToken("x", ({ $epoch }) => $epoch);
+  yuga.$.formatToken("X", ({ $e }) => Math.floor($e / 1e3));
+  yuga.$.formatToken("x", ({ $e }) => $e);
   yuga.$.formatToken("k", ({ h }) => h || 24);
   yuga.$.formatToken("kk", ({ h }) => String(h || 24).padStart(2, "0"));
   // NOTE: Day.js-style locales wrap ordinals in brackets (`[20th]`), the same as `Do`.

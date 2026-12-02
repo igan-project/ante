@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
  * Everything observable about an instance: its state, its unit fields and its outputs.
  */
 const snapshot = (instance: yuga.Yuga) => ({
-  state: [instance.$epoch, instance.$zone, instance.$locale, instance.$valid],
+  state: [instance.$e, instance.$z, instance.$l, instance.$v],
   fields: [
     instance.y,
     instance.M,
@@ -192,9 +192,9 @@ export const describeSanity = (module: typeof Module): void => {
 
     it("should have every method on the prototype", () => {
       expect(Reflect.ownKeys(Yuga.prototype).map(String).toSorted()).toEqual([
-        "$Temporal",
+        "$T",
         "$isYugaClass",
-        "$valid",
+        "$v",
         "D",
         "M",
         "Symbol(nodejs.util.inspect.custom)",
@@ -256,7 +256,7 @@ export const describeSanity = (module: typeof Module): void => {
     it("should keep the state in own fields, and nothing else enumerable", () => {
       const instance = yuga(0, { utc: true });
 
-      expect(Object.keys(instance)).toEqual(["$epoch", "$zone", "$locale", "$zoned", "$cache"]);
+      expect(Object.keys(instance)).toEqual(["$e", "$z", "$l", "$d", "$c"]);
       expect(Object.getPrototypeOf(instance)).toBe(Yuga.prototype);
       expect(instance).toBeInstanceOf(Yuga);
       expect(Yuga.create(0, "UTC")).toBeInstanceOf(Yuga);
@@ -318,7 +318,7 @@ export const describeSanity = (module: typeof Module): void => {
 
       expect(+date).toBe(+new Date(2024, 4, 15));
       expect(zoned.toString()).toBe("2024-05-15T10:20:00+09:00[Asia/Tokyo]");
-      expect([source.$epoch, source.$zone, source.$locale]).toEqual([+date, undefined, "en"]);
+      expect([source.$e, source.$z, source.$l]).toEqual([+date, undefined, "en"]);
     });
 
     it("should not share the date returned by toDate", () => {
@@ -464,7 +464,7 @@ export const describeSanity = (module: typeof Module): void => {
         { "toISOString()": "RangeError", "toJSON()": "null" }[name] ?? invalidAnswers[kind];
 
       for (const invalid of [...invalids(), yuga(Number.NaN, { utc: true })]) {
-        if (name === "utcOffset()" && invalid.$zone === "UTC") continue;
+        if (name === "utcOffset()" && invalid.$z === "UTC") continue;
 
         expect(invalidAnswerOf(() => call(invalid))).toBe(expected);
       }
@@ -484,7 +484,7 @@ export const describeSanity = (module: typeof Module): void => {
         expect(() => expected.toISOString()).toThrow(RangeError);
         expect(invalid.get()).toBe("Invalid Date");
         expect(invalid.locale()).toBe("en");
-        expect(invalid.tz()).toBe(invalid.$zone ?? Temporal.Now.timeZoneId());
+        expect(invalid.tz()).toBe(invalid.$z ?? Temporal.Now.timeZoneId());
       }
     });
 

@@ -260,7 +260,7 @@ describe("UTC and time zones", () => {
     it("should keep the system's time zone when set to it", () => {
       yuga.tz.setDefault("America/New_York");
 
-      expect(yuga(0).$zone).toBeUndefined();
+      expect(yuga(0).$z).toBeUndefined();
     });
 
     it("should reset to the system's with no argument", () => {
@@ -268,12 +268,12 @@ describe("UTC and time zones", () => {
       yuga.tz.setDefault();
 
       expect(yuga("2024-05-15 10:00").format()).toBe("2024-05-15T10:00:00-04:00");
-      expect(yuga(0).$zone).toBeUndefined();
+      expect(yuga(0).$z).toBeUndefined();
     });
 
     it("should throw for unknown time zones, keeping the default", () => {
       expect(() => yuga.tz.setDefault("Nope/Nowhere")).toThrow(RangeError);
-      expect(yuga(0).$zone).toBeUndefined();
+      expect(yuga(0).$z).toBeUndefined();
     });
   });
 

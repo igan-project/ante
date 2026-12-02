@@ -25,7 +25,7 @@ export const valueOfAdd = (instance: yuga.Yuga, value: number, uglyUnit?: yuga.U
   // NOTE: Hours, minutes, seconds and milliseconds (or a missing or unknown unit) are absolute time,
   // the same as Day.js. perf, comparing the unit is faster than looking it up in `lengths`.
   if (unit !== "y" && unit !== "q" && unit !== "M" && unit !== "w" && unit !== "d" && unit !== "D")
-    return timeClip(instance.$epoch + number * (lengths[unit] ?? 1));
+    return timeClip(instance.$e + number * (lengths[unit] ?? 1));
 
   const wall = wallOf(instance);
 
@@ -40,7 +40,7 @@ export const valueOfAdd = (instance: yuga.Yuga, value: number, uglyUnit?: yuga.U
     wall[2] = Math.min(wall[2], daysInMonth(wall[0], wall[1]));
   }
 
-  return fromWall(wall, instance.$zone);
+  return fromWall(wall, instance.$z);
 };
 
 /**
@@ -64,7 +64,7 @@ export const boundsOf = (
   which: 1 | 2 | 3
 ): [number, number] => {
   let unit = shortUnit(<yuga.Unit>uglyUnit);
-  const epoch = instance.$epoch;
+  const epoch = instance.$e;
   const size = lengths[unit]!;
 
   // NOTE: Units shorter than a day keep the offset of the instance.
@@ -102,11 +102,11 @@ export const boundsOf = (
 
   wall.fill(0, 3);
 
-  const start = which === 2 ? NaN : fromWall(wall, instance.$zone);
+  const start = which === 2 ? NaN : fromWall(wall, instance.$z);
 
   if (which === 1) return [start, NaN];
 
-  if (which === 3 && isUndefined(instance.$zone)) {
+  if (which === 3 && isUndefined(instance.$z)) {
     // NOTE: In the system's time zone, the start plus the days of the unit is cheaper than another
     // `Date` from fields. It is the end (plus 1 ms) when it lands on the expected local midnight,
     // otherwise the offset changed (DST) and the next start is built from the wall clock below.
@@ -130,5 +130,5 @@ export const boundsOf = (
 
   wall[index] += step;
 
-  return [start, fromWall(wall, instance.$zone) - 1];
+  return [start, fromWall(wall, instance.$z) - 1];
 };

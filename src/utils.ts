@@ -305,7 +305,7 @@ export const strictFormat = (input: unknown, format: string): string => {
 export const utils: yuga.Utils = {
   short: <yuga.Utils["short"]>(<unknown>shortUnits),
   unit: shortUnit,
-  localeOf: (that) => locales[isYuga(that) ? that.$locale : localeNameOf(that)] ?? en,
+  localeOf: (that) => locales[isYuga(that) ? that.$l : localeNameOf(that)] ?? en,
   wall: { y: 0, M: 1, D: 2, h: 3, m: 4, s: 5, ms: 6 } as const,
   weekOfYear,
   // NOTE: Longer tokens must come before shorter tokens that share their prefix (`YYYY` before `YY`),
@@ -351,7 +351,7 @@ export const utils: yuga.Utils = {
   // NOTE: The same pivot as Day.js and Moment.js, "69" is 1969 and "68" is 2068.
   parseTwoDigitYear: (input) => +input + (+input > 68 ? 1900 : 2000),
   cascade(yugaClass) {
-    (<Writable>yugaClass).$cache = fieldsAt(yugaClass.$epoch, yugaClass.$zone);
+    (<Writable>yugaClass).$c = fieldsAt(yugaClass.$e, yugaClass.$z);
 
     return yugaClass;
   },
@@ -362,7 +362,7 @@ export const utils: yuga.Utils = {
     if (typeof parsable !== "object" || parsable === null || parsable instanceof Date) {
       return utc ? "UTC" : defaultZone;
     }
-    if (isYuga(parsable)) return parsable.$zone;
+    if (isYuga(parsable)) return parsable.$z;
     if (parsable instanceof Temporal.ZonedDateTime) {
       const id = parsable.timeZoneId;
 
@@ -418,7 +418,7 @@ export const utils: yuga.Utils = {
       return Date.parse(parsable);
     }
     if (parsable instanceof Date) return parsable.getTime();
-    if (isYuga(parsable)) return parsable.$epoch;
+    if (isYuga(parsable)) return parsable.$e;
     if (parsable instanceof Temporal.ZonedDateTime || parsable instanceof Temporal.Instant) {
       return parsable.epochMilliseconds;
     }
@@ -450,4 +450,4 @@ export const utils: yuga.Utils = {
  * instance it parses, or the global one. Unknown locales are the global one, the same as Day.js.
  */
 export const localeNameOf = ({ locale: preset, parsable }: yuga.Config): string =>
-  (preset && locale(preset, undefined, true)) || (isYuga(parsable) ? parsable.$locale : current);
+  (preset && locale(preset, undefined, true)) || (isYuga(parsable) ? parsable.$l : current);

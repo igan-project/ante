@@ -24,10 +24,10 @@ const monthDiff = (a: yuga.Yuga, b: yuga.Yuga): number => {
   const whole = (b.y - a.y) * 12 + (b.M - a.M);
   const anchorOf = (months: number) => valueOfAdd(a, months, "M");
   const anchor = anchorOf(whole);
-  const behind = b.$epoch < anchor;
+  const behind = b.$e < anchor;
   const anchor2 = anchorOf(whole + (behind ? -1 : 1));
 
-  return -(whole + (b.$epoch - anchor) / (behind ? anchor - anchor2 : anchor2 - anchor)) + 0;
+  return -(whole + (b.$e - anchor) / (behind ? anchor - anchor2 : anchor2 - anchor)) + 0;
 };
 
 /**
@@ -45,13 +45,13 @@ export const diff = (
   const unit = uglyUnit && shortUnit(uglyUnit);
   let result: number;
 
-  if (!instance.$valid || !other.$valid) return NaN;
+  if (!instance.$v || !other.$v) return NaN;
 
   if (exact && unit && temporalUnits[unit]) {
     const temporalUnit = temporalUnits[unit]!;
     // NOTE: Both are valid, so both are built.
-    const start = <Temporal.ZonedDateTime>other.$Temporal;
-    const end = <Temporal.ZonedDateTime>instance.$Temporal;
+    const start = <Temporal.ZonedDateTime>other.$T;
+    const end = <Temporal.ZonedDateTime>instance.$T;
 
     // NOTE: perf, whole units are rounded by `until` itself, `total` would do the calendar math again.
     result =
@@ -64,13 +64,13 @@ export const diff = (
           })[`${temporalUnit}s`]) / (unit === "q" ? 3 : 1);
   } else if (exact) {
     // NOTE: Time units (and a missing or unknown unit, milliseconds) are exact time, no Temporal needed.
-    result = (instance.$epoch - other.$epoch) / ((unit && lengths[unit]) || 1);
+    result = (instance.$e - other.$e) / ((unit && lengths[unit]) || 1);
   } else if (unit === "M" || unit === "q" || unit === "y") {
     result = monthDiff(instance, other) / (unit === "M" ? 1 : unit === "q" ? 3 : 12);
   } else {
     result =
-      (instance.$epoch -
-        other.$epoch -
+      (instance.$e -
+        other.$e -
         (unit === "d" || unit === "w" ? (other.utcOffset() - instance.utcOffset()) * 6e4 : 0)) /
       ((unit && lengths[unit]) || 1);
   }

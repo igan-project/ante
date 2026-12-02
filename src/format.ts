@@ -164,7 +164,7 @@ const compile = (template: string): (string | Token)[] => {
  * NOTE: Templates are compiled once and cached.
  */
 export const format = (instance: yuga.Yuga, template: string, locale: yuga.Locale): string => {
-  if (!instance.$valid) return locale.invalidDate || "Invalid Date";
+  if (!instance.$v) return locale.invalidDate || "Invalid Date";
 
   // NOTE: perf, the default templates (see `Yuga#format`) skip the token loop.
   if (template === "YYYY-MM-DDTHH:mm:ssZ" || template === "YYYY-MM-DDTHH:mm:ss[Z]") {

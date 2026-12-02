@@ -39,7 +39,7 @@ const weekStarting = (weekStart: number): yuga.Locale => ({
  * The ISO date of an instance (`YYYY-MM-DD`, years 0-99 included).
  */
 const ymd = (instance: yuga.Yuga) =>
-  (instance.$Temporal as Temporal.ZonedDateTime).toPlainDate().toString();
+  (instance.$T as Temporal.ZonedDateTime).toPlainDate().toString();
 
 describe("Manipulate", () => {
   describe("add & subtract", () => {
@@ -159,7 +159,7 @@ describe("Manipulate", () => {
 
         for (const unit of ["h", "d", "w", "M", "y"] as const) {
           expect(+instance.add(1, unit)).toBe(+expected.add(1, unit));
-          expect(instance.add(1, unit).$zone).toBe("UTC");
+          expect(instance.add(1, unit).$z).toBe("UTC");
         }
       }
     });
@@ -169,7 +169,7 @@ describe("Manipulate", () => {
       const instance = zoned("2024-03-30T02:30", "Europe/Berlin");
       const temporal = Temporal.ZonedDateTime.from("2024-03-30T02:30[Europe/Berlin]");
 
-      expect(instance.add(1, "d").$zone).toBe("Europe/Berlin");
+      expect(instance.add(1, "d").$z).toBe("Europe/Berlin");
       expect(+instance.add(1, "d")).toBe(temporal.add({ days: 1 }).epochMilliseconds);
       expect(instance.add(1, "d").hour()).toBe(3);
       expect(+instance.add(1, "w")).toBe(temporal.add({ weeks: 1 }).epochMilliseconds);
@@ -301,7 +301,7 @@ describe("Manipulate", () => {
         const temporal = Temporal.PlainDateTime.from(wall).toZonedDateTime("Europe/Berlin");
         const day = temporal.startOfDay();
 
-        expect(instance.startOf("d").$zone).toBe("Europe/Berlin");
+        expect(instance.startOf("d").$z).toBe("Europe/Berlin");
         expect(+instance.startOf("d")).toBe(day.epochMilliseconds);
         expect(+instance.endOf("d")).toBe(day.add({ days: 1 }).epochMilliseconds - 1);
         expect(+instance.startOf("M")).toBe(day.with({ day: 1 }).epochMilliseconds);
@@ -425,9 +425,7 @@ describe("Manipulate", () => {
       expect(+instance.locale(weekStarting(0)).endOf("isoWeek")).toBe(
         +new Date(2024, 4, 19, 23, 59, 59, 999)
       );
-      expect(+instance.endOf("IsoWeeks" as "isoWeek")).toBe(
-        +moment(instance.$epoch).endOf("isoWeek")
-      );
+      expect(+instance.endOf("IsoWeeks" as "isoWeek")).toBe(+moment(instance.$e).endOf("isoWeek"));
     });
 
     it("should return the instance for milliseconds and unknown units", () => {
@@ -443,8 +441,8 @@ describe("Manipulate", () => {
       const instance = zoned("2024-05-15T10:20", "Asia/Tokyo");
 
       for (const unit of ["y", "q", "M", "w", "d", "h", "isoWeek"] as const) {
-        expect(instance.endOf(unit).$zone).toBe("Asia/Tokyo");
-        expect(instance.startOf(unit).$zone).toBe("Asia/Tokyo");
+        expect(instance.endOf(unit).$z).toBe("Asia/Tokyo");
+        expect(instance.startOf(unit).$z).toBe("Asia/Tokyo");
       }
       expect(instance.endOf("q").toISOString()).toBe("2024-06-30T14:59:59.999Z");
       expect(instance.endOf("isoWeek").toISOString()).toBe("2024-05-19T14:59:59.999Z");

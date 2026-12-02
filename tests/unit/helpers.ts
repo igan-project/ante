@@ -46,4 +46,4 @@ export const zoned = (wall: string, zone: string): yuga.Yuga =>
  * The `Temporal` cache of an instance, `undefined` until it's built.
  */
 export const temporalCache = (instance: yuga.Yuga): unknown =>
-  (instance as unknown as { $zoned: unknown }).$zoned;
+  (instance as unknown as { $d: unknown }).$d;

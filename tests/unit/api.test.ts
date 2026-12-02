@@ -40,7 +40,7 @@ describe("Factory", () => {
       expect(+instance).toBe(+dayjs(value, { utc: true }));
       expect(+instance).toBe(+dayjs.utc(value));
       expect(instance.format()).toBe(dayjs.utc(value).format());
-      expect(instance.$zone).toBe("UTC");
+      expect(instance.$z).toBe("UTC");
     });
 
     it("should create instances in a locale the same as Day.js", () => {
@@ -74,12 +74,12 @@ describe("Factory", () => {
       const zoned = Temporal.ZonedDateTime.from("2024-05-15T10:20+09:00[Asia/Tokyo]");
       const instance = yuga(zoned, { zone: "Europe/Berlin", utc: true });
 
-      expect(instance.$zone).toBe("Europe/Berlin");
+      expect(instance.$z).toBe("Europe/Berlin");
       expect(+instance).toBe(zoned.epochMilliseconds);
       expect(instance.hour()).toBe(3);
       // NOTE: The zoned date time of another time zone isn't reused as the cache.
-      expect(instance.$Temporal?.timeZoneId).toBe("Europe/Berlin");
-      expect(yuga(zoned, {}).$Temporal).toBe(zoned);
+      expect(instance.$T?.timeZoneId).toBe("Europe/Berlin");
+      expect(yuga(zoned, {}).$T).toBe(zoned);
     });
 
     it("should treat null options as none", () => {
@@ -490,7 +490,7 @@ describe("Time zones", () => {
       const instance = yuga.tz(value, zone);
 
       expect(+instance).toBe(+yuga(value));
-      expect(instance.$Temporal?.equals(yuga(value).toTemporal().withTimeZone(zone))).toBe(true);
+      expect(instance.$T?.equals(yuga(value).toTemporal().withTimeZone(zone))).toBe(true);
     }
   });
 
@@ -539,7 +539,7 @@ describe("Time zones", () => {
     expect(instance.format()).toBe(expected.format());
     expect(instance.hour()).toBe(expected.hour());
     expect(+yuga(value).utc(true)).toBe(+dayjs(value).utc(true));
-    expect(instance.local().$zone).toBeUndefined();
+    expect(instance.local().$z).toBeUndefined();
     expect(instance.local().format()).toBe(expected.local().format());
   });
 
@@ -618,7 +618,7 @@ describe("Inspect", () => {
   });
 
   it("should not be an own property", () => {
-    expect(Object.keys(yuga())).toEqual(["$epoch", "$zone", "$locale", "$zoned", "$cache"]);
+    expect(Object.keys(yuga())).toEqual(["$e", "$z", "$l", "$d", "$c"]);
   });
 });
 

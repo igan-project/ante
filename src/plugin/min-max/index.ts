@@ -60,9 +60,9 @@ export const minMax: yugaType.Plugin<undefined> = (_, yuga) => {
       const instance = instanceOf(item);
 
       // NOTE: `NaN` is the only value not equal to itself.
-      if (instance.$epoch !== instance.$epoch) {
+      if (instance.$e !== instance.$e) {
         invalid = instance;
-      } else if (!result || (instance.$epoch - result.$epoch) * sign > 0) {
+      } else if (!result || (instance.$e - result.$e) * sign > 0) {
         result = instance;
       }
     }
@@ -80,7 +80,7 @@ export const minMax: yugaType.Plugin<undefined> = (_, yuga) => {
     // NOTE: `toSorted` is stable, so equal instances keep their input order.
     return (
       instances.findLast((instance) => !instance.isValid()) ??
-      instances.toSorted((a, b) => a.$epoch - b.$epoch)[(instances.length - 1) >> 1] ??
+      instances.toSorted((a, b) => a.$e - b.$e)[(instances.length - 1) >> 1] ??
       null
     );
   };

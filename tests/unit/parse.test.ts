@@ -101,7 +101,7 @@ describe("Plain inputs", () => {
       const utcNow = yuga(undefined, { utc: true });
 
       expect(+utcNow).toBe(NOW);
-      expect(utcNow.$zone).toBe("UTC");
+      expect(utcNow.$z).toBe("UTC");
       expect(utcNow.hour()).toBe(dayjs.utc().hour());
       expect(yuga(undefined, { zone: "Asia/Tokyo" }).date()).toBe(5);
       expect(yuga().date()).toBe(4);
@@ -148,8 +148,8 @@ describe("Plain inputs", () => {
     it("should truncate fractions toward zero and never keep -0", () => {
       expect(+yuga(1.9)).toBe(1);
       expect(+yuga(-1.9)).toBe(-1);
-      expect(Object.is(yuga(-0).$epoch, 0)).toBe(true);
-      expect(Object.is(yuga(-0.5).$epoch, 0)).toBe(true);
+      expect(Object.is(yuga(-0).$e, 0)).toBe(true);
+      expect(Object.is(yuga(-0.5).$e, 0)).toBe(true);
     });
 
     it("should read numbers as moments in any time zone", () => {
@@ -207,17 +207,17 @@ describe("Plain inputs", () => {
       const copy = yuga(tokyo);
 
       expect(copy).not.toBe(tokyo);
-      expect([copy.$epoch, copy.$zone, copy.$locale]).toEqual([tokyo.$epoch, "Asia/Tokyo", "fr"]);
+      expect([copy.$e, copy.$z, copy.$l]).toEqual([tokyo.$e, "Asia/Tokyo", "fr"]);
       // NOTE: Parsables with a time zone of their own keep it over `utc`, not over `zone`.
-      expect(yuga(tokyo, { utc: true }).$zone).toBe("Asia/Tokyo");
-      expect(yuga(tokyo, { zone: "Europe/Berlin" }).$zone).toBe("Europe/Berlin");
+      expect(yuga(tokyo, { utc: true }).$z).toBe("Asia/Tokyo");
+      expect(yuga(tokyo, { zone: "Europe/Berlin" }).$z).toBe("Europe/Berlin");
       expect(yuga(tokyo, { zone: "Europe/Berlin" }).hour()).toBe(3);
       expect(yuga(tokyo, { locale: "de" }).locale()).toBe("de");
     });
 
     it("should keep invalid instances invalid", () => {
       expect(yuga(yuga(null)).isValid()).toBe(false);
-      expect(yuga(yuga.tz(null, "Asia/Tokyo")).$zone).toBe("Asia/Tokyo");
+      expect(yuga(yuga.tz(null, "Asia/Tokyo")).$z).toBe("Asia/Tokyo");
     });
   });
 
@@ -227,8 +227,8 @@ describe("Plain inputs", () => {
       const instance = yuga(zoned);
 
       expect(+instance).toBe(zoned.epochMilliseconds);
-      expect(instance.$zone).toBe("Asia/Kathmandu");
-      expect(instance.$Temporal).toBe(zoned);
+      expect(instance.$z).toBe("Asia/Kathmandu");
+      expect(instance.$T).toBe(zoned);
       expect([instance.hour(), instance.minute(), instance.utcOffset()]).toEqual([10, 20, 345]);
       expect(yuga(zoned, { zone: "UTC" }).hour()).toBe(4);
     });
@@ -237,7 +237,7 @@ describe("Plain inputs", () => {
       const instant = Temporal.Instant.from("2024-05-15T10:20:30.040Z");
 
       expect(stateOf(yuga(instant))).toEqual(stateOf(dayjs("2024-05-15T10:20:30.040Z")));
-      expect(yuga(instant).$zone).toBeUndefined();
+      expect(yuga(instant).$z).toBeUndefined();
       expect(yuga(instant, { utc: true }).hour()).toBe(10);
       // NOTE: Nanoseconds are truncated to milliseconds.
       expect(+yuga(Temporal.Instant.fromEpochNanoseconds(1_999_999n))).toBe(1);
@@ -756,10 +756,10 @@ describe("Options", () => {
       const instance = yuga(value, { utc: true });
 
       expect(stateOf(instance)).toEqual(stateOf(dayjs.utc(value)));
-      expect(instance.$zone).toBe("UTC");
+      expect(instance.$z).toBe("UTC");
       expect(instance.format()).toBe(dayjs.utc(value).format());
     }
-    expect(yuga("2024-05-15 10:20", { utc: false }).$zone).toBeUndefined();
+    expect(yuga("2024-05-15 10:20", { utc: false }).$z).toBeUndefined();
   });
 
   it("should read wall clocks in a time zone the same as Day.js's tz", () => {
@@ -769,7 +769,7 @@ describe("Options", () => {
 
         expect(+instance).toBe(+dayjs.tz(value, zone));
         expect(+instance).toBe(+yuga.tz(value, zone));
-        expect(instance.$zone).toBe(zone);
+        expect(instance.$z).toBe(zone);
       }
     }
   });
@@ -783,8 +783,8 @@ describe("Options", () => {
   });
 
   it("should canonicalize the zone, which takes precedence over utc", () => {
-    expect(yuga("2024-05-15", { zone: "asia/tokyo" }).$zone).toBe("Asia/Tokyo");
-    expect(yuga("2024-05-15", { zone: "Asia/Tokyo", utc: true }).$zone).toBe("Asia/Tokyo");
+    expect(yuga("2024-05-15", { zone: "asia/tokyo" }).$z).toBe("Asia/Tokyo");
+    expect(yuga("2024-05-15", { zone: "Asia/Tokyo", utc: true }).$z).toBe("Asia/Tokyo");
     expect(yuga("2024-05-15 10:20", { zone: "+05:30" }).toISOString()).toBe(
       "2024-05-15T04:50:00.000Z"
     );
@@ -808,7 +808,7 @@ describe("Options", () => {
     });
 
     expect(instance.toISOString()).toBe("2024-05-15T08:20:00.000Z");
-    expect([instance.$zone, instance.$locale]).toEqual(["Europe/Paris", "fr"]);
+    expect([instance.$z, instance.$l]).toEqual(["Europe/Paris", "fr"]);
     expect(+yuga("15 mai 2024", "D MMMM YYYY", "fr")).toBe(+new Date(2024, 4, 15));
     expect(+yuga("15 mai 2024", "D MMMM YYYY", "fr")).toBe(
       +moment("15 mai 2024", "D MMMM YYYY", "fr")
