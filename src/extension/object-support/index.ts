@@ -1,3 +1,4 @@
+import { wallToDateTime } from "yugajs/extension/array-support";
 import { Yuga, type yuga as yugaType, yuga } from "yugajs";
 
 declare module "yugajs" {
@@ -21,11 +22,12 @@ declare module "yugajs" {
 
     interface Yuga {
       /**
-       * Sets several units in the order of the object's keys.
+       * Sets several units in the order of the object's keys (`set({ hour: 1, minute: 2 })`, no
+       * value).
        *
        * Available with `yugajs/extension/object-support`.
        */
-      set(values: UnitValues): yuga.Yuga;
+      set(unit: yuga.Unit | UnitValues, value?: number): yuga.Yuga;
 
       /**
        * Adds several units in the order of the object's keys (`{ months: 1, days: 1 }` and `{ days:
@@ -33,45 +35,23 @@ declare module "yugajs" {
        *
        * Available with `yugajs/extension/object-support`.
        */
-      add(values: UnitValues): yuga.Yuga;
+      add(value: number | UnitValues, unit?: yuga.Unit): yuga.Yuga;
 
       /**
        * Subtracts several units in the order of the object's keys.
        *
        * Available with `yugajs/extension/object-support`.
        */
-      subtract(values: UnitValues): yuga.Yuga;
+      subtract(value: number | UnitValues, unit?: yuga.Unit): yuga.Yuga;
     }
   }
 }
 
 /**
- * The length of 400 years, the Gregorian calendar repeats every cycle.
- */
-const cycle = 12_622_780_800_000;
-
-/**
- * The names Day.js's `prettyUnit` knows, any other is lowercase and singular (`Years` is `year`).
- */
-const names: Record<string, string> = {
-  __proto__: null as never,
-  M: "month",
-  y: "year",
-  w: "week",
-  d: "day",
-  D: "day",
-  h: "hour",
-  m: "minute",
-  s: "second",
-  ms: "millisecond",
-  Q: "quarter",
-};
-
-/**
  * The same as Day.js: plain objects only, `Temporal` values, dates and instances aren't.
  */
 const isObject = (value: unknown): value is yugaType.UnitValues =>
-  typeof value === "object" && value !== null && value.constructor?.name === "Object";
+  typeof value === "object" && value !== null && value.constructor === Object;
 
 /**
  * Applies a method for each key of the object in order, on the result of the previous one.
@@ -113,62 +93,31 @@ export const objectSupport: yugaType.Extension<void> = () => {
     // NOTE: An empty object is now, the same as `undefined`.
     if (!keys.length) return previousParse.call(this, { ...config, parsable: undefined }, timeZone);
 
-    const values: Record<string, number | undefined> = {};
+    const values: Partial<Record<string, number>> = {};
 
     for (const key of keys) {
-      const name = names[key] ?? key.toLowerCase().replace(/s$/, "");
+      // NOTE: `day` and `d` are the date inside objects (Day.js renames `date` to `day`).
+      const unit = yuga.$.unit(key);
 
-      values[name === "date" ? "day" : name] = (<Record<string, number>>parsable)[key];
+      if (unit) values[unit === "d" ? "D" : unit] = (<Record<string, number>>parsable)[key];
     }
 
     // NOTE: The same quirks as Day.js: the current values come from the instance's time zone, and
     // falsy values are missing (`year: 0` is the current year), the date and month depend on each
     // other.
     const now = (): yugaType.Yuga => Yuga.create(Date.now(), timeZone);
-    const { year, month, day } = values;
-    const y = year || now().year();
-    const M = month! >= 0 ? month! : !year && !day ? now().month() : 0;
-    const d = day || (!year && !(month! >= 0) ? now().date() : 1);
-    // NOTE: Overflowing values (`month: 13`) are normalized as the wall clock of UTC, which `Date`
-    // reads the same in every time zone, years 0-99 take a detour as `Date.UTC` reads them as 19xx.
-    // The time zone then reads it as a `PlainDateTime`, it knows its offsets and gaps.
-    const short = y > -1 && y < 100;
-    const epoch =
-      Date.UTC(
-        short ? Math.trunc(y) + 400 : y,
-        M,
-        d,
-        values["hour"] || 0,
-        values["minute"] || 0,
-        values["second"] || 0,
-        values["millisecond"] || 0
-      ) - (short ? cycle : 0);
+    const { y: year, M: month, D: day } = values;
+    const date = wallToDateTime([
+      year || now().year(),
+      month! >= 0 ? month! : !year && !day ? now().month() : 0,
+      day || (!year && !(month! >= 0) ? now().date() : 1),
+      values["h"] || 0,
+      values["m"] || 0,
+      values["s"] || 0,
+      values["ms"] || 0,
+    ]);
 
-    if (epoch !== epoch) return NaN;
-
-    const date = new Date(epoch);
-
-    try {
-      return previousParse.call(
-        this,
-        {
-          ...config,
-          parsable: new Temporal.PlainDateTime(
-            date.getUTCFullYear(),
-            date.getUTCMonth() + 1,
-            date.getUTCDate(),
-            date.getUTCHours(),
-            date.getUTCMinutes(),
-            date.getUTCSeconds(),
-            date.getUTCMilliseconds()
-          ),
-        },
-        timeZone
-      );
-    } catch {
-      // NOTE: The edges of the range of dates.
-      return NaN;
-    }
+    return date ? previousParse.call(this, { ...config, parsable: date }, timeZone) : NaN;
   };
 
   // NOTE: perf, the methods only check for an object first and delegate to the ones installed

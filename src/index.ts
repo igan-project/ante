@@ -326,13 +326,12 @@ export class Yuga {
     return this[shortUnit(uglyUnit)];
   }
 
-  // NOTE: The parameters are wider than the interface's (types only, `object` is what extensions
-  // such as object-support add to `set`, `add` and `subtract`): the class must stay assignable to
-  // the interface once they add overloads.
-  set(uglyUnit: yuga.Unit | object, value?: number): yuga.Yuga {
+  // NOTE: The value is optional for the object form extensions add (`set({ hour: 1 })`), the class
+  // must stay assignable to the interface once they add overloads.
+  set(uglyUnit: yuga.Unit, value?: number): yuga.Yuga {
     if (!this.$valid) return this;
 
-    const unit = shortUnit(<yuga.Unit>uglyUnit);
+    const unit = shortUnit(uglyUnit);
 
     // NOTE: Moving by the difference is the same as setting: fractional weeks are rounded the same
     // as Day.js's `add` (and Moment.js's above 0), months and years are truncated the same as
@@ -358,12 +357,12 @@ export class Yuga {
     return derive(this, fromWall(wall, this.$zone));
   }
 
-  add(value: number | object, unit?: yuga.Unit): yuga.Yuga {
-    return derive(this, valueOfAdd(this, <number>value, unit));
+  add(value: number, unit?: yuga.Unit): yuga.Yuga {
+    return derive(this, valueOfAdd(this, value, unit));
   }
 
-  subtract(value: number | object, unit?: yuga.Unit): yuga.Yuga {
-    return derive(this, valueOfAdd(this, -(<number>value), unit));
+  subtract(value: number, unit?: yuga.Unit): yuga.Yuga {
+    return derive(this, valueOfAdd(this, -value, unit));
   }
 
   startOf(unit: yuga.Unit | "isoWeek"): yuga.Yuga {

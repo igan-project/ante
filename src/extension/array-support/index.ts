@@ -16,9 +16,36 @@ declare module "yugajs" {
 }
 
 /**
- * The length of 400 years, the Gregorian calendar repeats every cycle.
+ * The wall clock `[year, month, date, hour, minute, second, millisecond]` (overflowing values
+ * carry, `month: 13` is January of the next year) as a `PlainDateTime`, `undefined` when it is
+ * invalid or out of its range. Used by object-support too.
+ *
+ * NOTE: The wall clock is normalized as the UTC fields of a `Date`, which reads years 0-99 as
+ * written with `setUTCFullYear` (the constructor and `Date.UTC` read them as 19xx). A time zone
+ * then reads the `PlainDateTime`, it knows its offsets and gaps.
  */
-const cycle = 12_622_780_800_000;
+export const wallToDateTime = (wall: readonly number[]): Temporal.PlainDateTime | undefined => {
+  const date = new Date(0);
+
+  date.setUTCFullYear(wall[0]!, wall[1], wall[2]);
+
+  if (date.setUTCHours(wall[3]!, wall[4], wall[5], wall[6]) !== date.getTime()) return undefined;
+
+  try {
+    return new Temporal.PlainDateTime(
+      date.getUTCFullYear(),
+      date.getUTCMonth() + 1,
+      date.getUTCDate(),
+      date.getUTCHours(),
+      date.getUTCMinutes(),
+      date.getUTCSeconds(),
+      date.getUTCMilliseconds()
+    );
+  } catch {
+    // NOTE: The edges of the range of dates.
+    return undefined;
+  }
+};
 
 /**
  * Adds arrays of wall-clock values as parsables, Day.js's `arraySupport` plugin.
@@ -37,39 +64,12 @@ export const arraySupport: yugaType.Extension<void> = () => {
     // NOTE: An empty array is now, the same as `undefined`.
     if (!parsable.length) return previous.call(this, { ...config, parsable: undefined }, timeZone);
 
-    // NOTE: Overflowing values (`month: 13`) are normalized as the wall clock of UTC, which `Date`
-    // reads the same in every time zone, years 0-99 take a detour as `Date.UTC` reads them as 19xx.
-    // The time zone then reads it as a `PlainDateTime`, it knows its offsets and gaps.
-    const [year] = <[number]>parsable;
-    const short = year > -1 && year < 100;
-    const epoch =
-      Date.UTC(short ? Math.trunc(year) + 400 : year, ...(<number[]>parsable.slice(1, 7))) -
-      (short ? cycle : 0);
+    // NOTE: Missing values are the start, a value that is there but `undefined` is invalid.
+    const wall = [0, 0, 1, 0, 0, 0, 0].map((start, index) =>
+      index < parsable.length ? <number>parsable[index] : start
+    );
+    const date = wallToDateTime(wall);
 
-    if (epoch !== epoch) return NaN;
-
-    const date = new Date(epoch);
-
-    try {
-      return previous.call(
-        this,
-        {
-          ...config,
-          parsable: new Temporal.PlainDateTime(
-            date.getUTCFullYear(),
-            date.getUTCMonth() + 1,
-            date.getUTCDate(),
-            date.getUTCHours(),
-            date.getUTCMinutes(),
-            date.getUTCSeconds(),
-            date.getUTCMilliseconds()
-          ),
-        },
-        timeZone
-      );
-    } catch {
-      // NOTE: The edges of the range of dates.
-      return NaN;
-    }
+    return date ? previous.call(this, { ...config, parsable: date }, timeZone) : NaN;
   };
 };
