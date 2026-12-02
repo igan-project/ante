@@ -63,26 +63,13 @@ export const diff = (
 
     try {
       // NOTE: perf, whole units are rounded by `until` itself, `total` would do the calendar math again.
-      result = start.until(end).total({ unit: temporalUnit, relativeTo: start });
+      result =
+        start.until(end).total({ unit: temporalUnit, relativeTo: start }) / (unit === "q" ? 3 : 1);
     } catch {
-      // NOTE: At the ends of the range, the unit after the whole ones ends past it and Temporal
-      // throws. The whole units are `until`'s, the rest is a fraction of the same unit 400 years (a
-      // cycle) toward the epoch (the calendar and the time zone's rules repeat), its months and years
-      // end on the day of `start` (clamped) the same as `total`.
-      const units = `${temporalUnit}s` as const;
-      const duration = start.until(end, { largestUnit: temporalUnit });
-      const anchor = start.add({ [units]: (result = duration[units]) });
-      const moved = anchor.add({ milliseconds: anchor.epochMilliseconds > 0 ? -cycle : cycle });
-      let next = moved.add({ [units]: duration.sign || 1 });
-
-      if (!lengths[unit]) next = next.with({ day: start.day });
-      // NOTE: Whole units only when truncated, a fraction close to 1 can round up.
-      if (float)
-        result +=
-          (end.epochMilliseconds - anchor.epochMilliseconds) /
-          Math.abs(next.epochMilliseconds - moved.epochMilliseconds);
+      // NOTE: At the very ends of the range, the unit after the whole ones can end past it and
+      // Temporal throws, the difference is `NaN` instead.
+      return NaN;
     }
-    result /= unit === "q" ? 3 : 1;
   } else if (exact) {
     // NOTE: Time units (and a missing or unknown unit, milliseconds) are exact time, no Temporal needed.
     result = (instance.$e - other.$e) / ((unit && lengths[unit]) || 1);
