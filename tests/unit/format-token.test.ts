@@ -1,0 +1,69 @@
+import { yuga } from "@/index.js";
+import moment from "moment";
+import "moment/locale/fr.js";
+import { describe, expect, it } from "vitest";
+
+// NOTE: Loading a Moment.js locale makes it the global one.
+moment.locale("en");
+
+/**
+ * Adding tokens changes every template, so these tests have a file of their own.
+ */
+describe("yuga.$.formatToken", () => {
+  const instance = yuga("2024-05-15T00:30:45");
+
+  it("should format a token added after templates with it were used", () => {
+    expect(instance.format("k:mm")).toBe("k:30");
+
+    yuga.$.formatToken("k", ({ h }) => h || 24);
+
+    expect(instance.format("k:mm")).toBe("24:30");
+    expect(yuga("2024-05-15T13:00").format("k")).toBe(moment("2024-05-15T13:00").format("k"));
+  });
+
+  it("should prefer longer tokens that share a prefix", () => {
+    yuga.$.formatToken("kk", ({ h }) => String(h || 24).padStart(2, "0"));
+
+    expect(instance.format("kk k")).toBe(moment(instance.valueOf()).format("kk k"));
+  });
+
+  it("should keep bracketed text", () => {
+    expect(instance.format("[k] k")).toBe("k 24");
+  });
+
+  it("should replace a token", () => {
+    yuga.$.formatToken("kk", () => "replaced");
+
+    expect(instance.format("kk")).toBe("replaced");
+  });
+
+  it("should pass the instance's locale", () => {
+    yuga.$.formatToken("LANG", (_, locale) => locale.name);
+
+    expect(instance.format("LANG")).toBe("en");
+    expect(instance.locale("fr").format("LANG")).toBe("fr");
+  });
+
+  it("should stand for a template in each locale by formatting it", () => {
+    const templates: Record<string, string> = { en: "MMMM D, YYYY", fr: "D MMMM YYYY" };
+
+    yuga.$.formatToken("LL", (date, locale) => date.format(templates[locale.name] ?? "YYYY-MM-DD"));
+
+    for (const name of ["en", "fr"]) {
+      expect(instance.locale(name).format("LL [at] HH:mm")).toBe(
+        moment(instance.valueOf()).locale(name).format("LL [at] HH:mm")
+      );
+    }
+    expect(instance.locale("de").format("LL")).toBe("2024-05-15");
+  });
+
+  it("should still format invalid instances as Invalid Date", () => {
+    expect(yuga(null).format("k LL")).toBe("Invalid Date");
+  });
+
+  it("should work from an extension", () => {
+    yuga.extend(() => yuga.$.formatToken("TEST", ({ y }) => `year ${y}`));
+
+    expect(instance.format("TEST")).toBe("year 2024");
+  });
+});

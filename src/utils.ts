@@ -10,6 +10,7 @@ import {
   type Wall,
   type Writable,
 } from "./internal.js";
+import { formatToken } from "./format.js";
 import { current, en, locale, locales, type Formats } from "./locale.js";
 
 /**
@@ -259,6 +260,7 @@ export const utils: yuga.Utils = {
     x: "(-?\\d+)",
   } as const,
   format: "YYYY-MM-DDTHH:mm:ssZ",
+  formatToken,
   cascade(yugaClass) {
     (<Writable>yugaClass).$cache = fieldsAt(yugaClass.$epoch, yugaClass.$zone);
 
