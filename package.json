@@ -14,8 +14,19 @@
     "momentjs",
     "time"
   ],
+  "homepage": "https://vitest.igan.dev/ante/",
+  "bugs": {
+    "url": "https://github.com/igan-project/ante/issues"
+  },
   "license": "MIT",
   "author": "michaelhazan",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/igan-project/ante.git"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -64,7 +75,8 @@
     "format:check": "oxfmt --check .",
     "typescript": "tsc",
     "build": "tsdown",
-    "check": "turbo run test spell lint knip format:check typescript build"
+    "check": "turbo run test spell lint knip format:check typescript build",
+    "release": "pnpm build && changeset publish"
   },
   "devDependencies": {
     "@changesets/cli": "3.1.0",
