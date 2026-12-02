@@ -1,0 +1,98 @@
+import { isBetween } from "@/extension/is-between/index.js";
+import { yuga } from "@/index.js";
+import dayjs from "dayjs";
+import dayjsIsBetween from "dayjs/plugin/isBetween.js";
+import { describe, expect, it } from "vitest";
+
+yuga.extend(isBetween);
+dayjs.extend(dayjsIsBetween);
+
+const inclusivities = [undefined, "()", "[]", "[)", "(]"] as const;
+const units = [
+  undefined,
+  "year",
+  "month",
+  "week",
+  "day",
+  "hour",
+  "minute",
+  "second",
+  "millisecond",
+] as const;
+
+const subjects = [
+  "2024-05-15 10:20:30.500",
+  "2024-05-10 00:00:00",
+  "2024-05-20 23:59:59.999",
+  "2024-05-10 08:00",
+  "2024-05-20 12:00",
+  "2024-06-30",
+  "2023-12-31 23:59:59.999",
+  "2025-01-01",
+  "2024-03-10 03:30",
+  "garbage",
+];
+
+const bounds: [string, string][] = [
+  ["2024-05-10", "2024-05-20"],
+  ["2024-05-20", "2024-05-10"],
+  ["2024-05-15 10:20:30.500", "2024-05-15 10:20:30.500"],
+  ["2024-05-10 08:00", "2024-05-20 12:00"],
+  ["2024-01-01", "2024-12-31"],
+  ["2024-03-10", "2024-03-11"],
+  ["2024-05-15", "garbage"],
+  ["garbage", "2024-05-15"],
+  ["garbage", "garbage"],
+];
+
+describe("isBetween", () => {
+  it("should match Day.js for every inclusivity, unit, bound order and invalid dates", () => {
+    let checked = 0;
+
+    for (const subject of subjects)
+      for (const [a, b] of bounds)
+        for (const unit of units)
+          for (const inclusivity of inclusivities) {
+            const expected = dayjs(subject).isBetween(a, b, unit, inclusivity);
+
+            expect(
+              yuga(subject).isBetween(a, b, unit, inclusivity),
+              `${subject} in ${a}..${b} ${unit} ${inclusivity}`
+            ).toBe(expected);
+            checked++;
+          }
+
+    expect(checked).toBeGreaterThan(4000);
+  });
+
+  it("should accept any parsable, instances included", () => {
+    const date = yuga("2024-05-15");
+
+    expect(date.isBetween(new Date(2024, 4, 1), yuga("2024-06-01"))).toBe(true);
+    expect(date.isBetween(+new Date(2024, 4, 1), "2024-06-01T00:00:00")).toBe(true);
+    expect(date.isBetween("2024-05-15", "2024-06-01")).toBe(false);
+    expect(date.isBetween("2024-05-15", "2024-06-01", undefined, "[]")).toBe(true);
+  });
+
+  it("should treat equal bounds as exclusive unless both are inclusive", () => {
+    const date = yuga("2024-05-15");
+
+    expect(date.isBetween(date, date)).toBe(false);
+    expect(date.isBetween(date, date, undefined, "[)")).toBe(false);
+    expect(date.isBetween(date, date, undefined, "[]")).toBe(true);
+  });
+
+  it("should compare by quarter (Day.js core has no quarter unit)", () => {
+    const date = yuga("2024-05-15");
+
+    expect(date.isBetween("2024-01-01", "2024-03-31", "quarter", "[]")).toBe(false);
+    expect(date.isBetween("2024-04-30", "2024-09-01", "quarter")).toBe(false);
+    expect(date.isBetween("2024-04-30", "2024-09-01", "quarter", "[]")).toBe(true);
+    expect(date.isBetween("2024-01-01", "2024-09-01", "quarter")).toBe(true);
+  });
+
+  it("should be false for an invalid instance unless inclusive on both sides (as Day.js)", () => {
+    expect(yuga("garbage").isBetween("2024-01-01", "2024-12-31")).toBe(false);
+    expect(yuga("garbage").isBetween("2024-01-01", "2024-12-31", undefined, "[)")).toBe(false);
+  });
+});

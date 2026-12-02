@@ -16,3 +16,5 @@ formatjs
 michaelhazan
 meridiems
 yugajs
+inclusivities
+inclusivity

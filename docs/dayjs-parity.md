@@ -150,6 +150,14 @@ The differences:
 
 yugajs also has `isSameOrBefore` and `isSameOrAfter` (plugins in Day.js), and accepts `quarter` and `isoWeek` as comparison units (compared against Moment.js).
 
+### `yugajs/extension/is-between`
+
+| Day.js (`isBetween` plugin)             | yugajs | Status | Notes                                                                                                                                                  |
+| --------------------------------------- | ------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `.isBetween(a, b, unit?, inclusivity?)` | same   | ✅     | Bounds in either order, any parsable; `"()"` by default, `"[]"`, `"[)"` and `"(]"`; compared by unit when given (so `quarter` and `isoWeek` work too). |
+
+An invalid instance is only between `"[]"` bounds, the same as Day.js (`!isBefore` is `true` for `NaN`).
+
 ## Locale
 
 | Day.js                         | yugajs    | Status | Notes                                                                                        |
