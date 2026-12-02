@@ -16,7 +16,7 @@ describe("Comparison", () => {
 
   test("isBefore", async ({ bench }) => {
     await bench.compare(
-      bench("yuga", () => yugaDate.isBefore(yugaLater)),
+      bench("yugajs", () => yugaDate.isBefore(yugaLater)),
       bench("dayjs", () => dayjsDate.isBefore(dayjsLater)),
       bench("luxon", () => luxonDate < luxonLater),
       bench("moment", () => momentDate.isBefore(momentLater))
@@ -25,7 +25,7 @@ describe("Comparison", () => {
 
   test("isSame by unit", async ({ bench }) => {
     await bench.compare(
-      bench("yuga", () => yugaDate.isSame(yugaLater, "month")),
+      bench("yugajs", () => yugaDate.isSame(yugaLater, "month")),
       bench("dayjs", () => dayjsDate.isSame(dayjsLater, "month")),
       bench("luxon", () => luxonDate.hasSame(luxonLater, "month")),
       bench("moment", () => momentDate.isSame(momentLater, "month"))
@@ -43,7 +43,7 @@ describe("Comparison", () => {
   test(
     "isAfter",
     compare({
-      yuga: () => yugaDate.isAfter(yugaLater),
+      yugajs: () => yugaDate.isAfter(yugaLater),
       dayjs: () => dayjsDate.isAfter(dayjsLater),
       luxon: () => luxonDate > luxonLater,
       moment: () => momentDate.isAfter(momentLater),
@@ -53,7 +53,7 @@ describe("Comparison", () => {
   test(
     "isSame",
     compare({
-      yuga: () => yugaDate.isSame(yugaLater),
+      yugajs: () => yugaDate.isSame(yugaLater),
       dayjs: () => dayjsDate.isSame(dayjsLater),
       luxon: () => +luxonDate === +luxonLater,
       moment: () => momentDate.isSame(momentLater),
@@ -64,7 +64,7 @@ describe("Comparison", () => {
     test(
       `isSame by ${unit}`,
       compare({
-        yuga: () => yugaDate.isSame(yugaLater, unit),
+        yugajs: () => yugaDate.isSame(yugaLater, unit),
         dayjs: () => dayjsDate.isSame(dayjsLater, unit),
         luxon: () => luxonDate.hasSame(luxonLater, unit),
         moment: () => momentDate.isSame(momentLater, unit),
@@ -75,7 +75,7 @@ describe("Comparison", () => {
   test(
     "isSame by week in a locale (fr)",
     compare({
-      yuga: () => yugaFrench.isSame(yugaLater, "week"),
+      yugajs: () => yugaFrench.isSame(yugaLater, "week"),
       dayjs: () => dayjsFrench.isSame(dayjsLater, "week"),
       luxon: () => luxonFrench.hasSame(luxonLater, "week"),
       moment: () => momentFrench.isSame(momentLater, "week"),
@@ -85,7 +85,7 @@ describe("Comparison", () => {
   test(
     "isSame by ISO week",
     compare({
-      yuga: () => yugaDate.isSame(yugaLater, "isoWeek"),
+      yugajs: () => yugaDate.isSame(yugaLater, "isoWeek"),
       dayjs: () => dayjsDate.isSame(dayjsLater, "isoWeek"),
       moment: () => momentDate.isSame(momentLater, "isoWeek"),
     })
@@ -94,7 +94,7 @@ describe("Comparison", () => {
   test(
     "isSame by day in a time zone",
     compare({
-      yuga: () => yugaZoned.isSame(yugaLater, "day"),
+      yugajs: () => yugaZoned.isSame(yugaLater, "day"),
       dayjs: () => dayjsZoned.isSame(dayjsLater, "day"),
       luxon: () => luxonZoned.hasSame(luxonLater, "day"),
     })
@@ -103,7 +103,7 @@ describe("Comparison", () => {
   test(
     "isBefore by month",
     compare({
-      yuga: () => yugaDate.isBefore(yugaLater, "month"),
+      yugajs: () => yugaDate.isBefore(yugaLater, "month"),
       dayjs: () => dayjsDate.isBefore(dayjsLater, "month"),
       luxon: () => luxonDate.startOf("month") < luxonLater.startOf("month"),
       moment: () => momentDate.isBefore(momentLater, "month"),
@@ -113,7 +113,7 @@ describe("Comparison", () => {
   test(
     "isSameOrBefore by day",
     compare({
-      yuga: () => yugaDate.isSameOrBefore(yugaLater, "day"),
+      yugajs: () => yugaDate.isSameOrBefore(yugaLater, "day"),
       dayjs: () => dayjsDate.isSameOrBefore(dayjsLater, "day"),
       luxon: () => luxonDate.startOf("day") <= luxonLater,
       moment: () => momentDate.isSameOrBefore(momentLater, "day"),
@@ -123,7 +123,7 @@ describe("Comparison", () => {
   test(
     "isSameOrAfter by day",
     compare({
-      yuga: () => yugaDate.isSameOrAfter(yugaLater, "day"),
+      yugajs: () => yugaDate.isSameOrAfter(yugaLater, "day"),
       dayjs: () => dayjsDate.isSameOrAfter(dayjsLater, "day"),
       luxon: () => luxonDate.endOf("day") >= luxonLater,
       moment: () => momentDate.isSameOrAfter(momentLater, "day"),
@@ -133,7 +133,7 @@ describe("Comparison", () => {
   test(
     "isBefore a Date",
     compare({
-      yuga: () => yugaDate.isBefore(later),
+      yugajs: () => yugaDate.isBefore(later),
       dayjs: () => dayjsDate.isBefore(later),
       luxon: () => luxonDate < DateTime.fromJSDate(later),
       moment: () => momentDate.isBefore(later),
@@ -143,7 +143,7 @@ describe("Comparison", () => {
   test(
     "isBefore a string",
     compare({
-      yuga: () => yugaDate.isBefore("2024-05-16 10:20"),
+      yugajs: () => yugaDate.isBefore("2024-05-16 10:20"),
       dayjs: () => dayjsDate.isBefore("2024-05-16 10:20"),
       luxon: () => luxonDate < DateTime.fromSQL("2024-05-16 10:20"),
       moment: () => momentDate.isBefore("2024-05-16 10:20"),
@@ -153,7 +153,7 @@ describe("Comparison", () => {
   test(
     "isBefore invalid",
     compare({
-      yuga: () => yugaDate.isBefore(null),
+      yugajs: () => yugaDate.isBefore(null),
       dayjs: () => dayjsDate.isBefore(null),
       moment: () => momentDate.isBefore(null),
     })

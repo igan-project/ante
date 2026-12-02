@@ -23,7 +23,7 @@ describe("Time zones & Temporal", () => {
   test(
     "tz (create a wall clock in a time zone)",
     compare({
-      yuga: () => yuga.tz("2024-05-15 10:20", zone),
+      yugajs: () => yuga.tz("2024-05-15 10:20", zone),
       dayjs: () => dayjs.tz("2024-05-15 10:20", zone),
       luxon: () => DateTime.fromSQL("2024-05-15 10:20", { zone }),
     })
@@ -32,7 +32,7 @@ describe("Time zones & Temporal", () => {
   test(
     "tz with a format",
     compare({
-      yuga: () => yuga.tz("15/05/2024 10:20", "DD/MM/YYYY HH:mm", zone),
+      yugajs: () => yuga.tz("15/05/2024 10:20", "DD/MM/YYYY HH:mm", zone),
       dayjs: () => dayjs.tz("15/05/2024 10:20", "DD/MM/YYYY HH:mm", zone),
       luxon: () => DateTime.fromFormat("15/05/2024 10:20", "dd/MM/yyyy HH:mm", { zone }),
     })
@@ -41,7 +41,7 @@ describe("Time zones & Temporal", () => {
   test(
     "tz with a moment",
     compare({
-      yuga: () => yuga.tz(timestamp, zone),
+      yugajs: () => yuga.tz(timestamp, zone),
       dayjs: () => dayjs.tz(timestamp, zone),
       luxon: () => DateTime.fromMillis(timestamp, { zone }),
     })
@@ -50,7 +50,7 @@ describe("Time zones & Temporal", () => {
   test(
     ".tz(zone) (convert)",
     compare({
-      yuga: () => yugaDate.tz(zone),
+      yugajs: () => yugaDate.tz(zone),
       dayjs: () => dayjsDate.tz(zone),
       luxon: () => luxonDate.setZone(zone),
     })
@@ -59,7 +59,7 @@ describe("Time zones & Temporal", () => {
   test(
     ".tz(zone, true) (keep the local time)",
     compare({
-      yuga: () => yugaDate.tz(zone, true),
+      yugajs: () => yugaDate.tz(zone, true),
       dayjs: () => dayjsDate.tz(zone, true),
       luxon: () => luxonDate.setZone(zone, { keepLocalTime: true }),
     })
@@ -69,7 +69,7 @@ describe("Time zones & Temporal", () => {
     ".tz() (get the time zone)",
     compare(
       {
-        yuga: () => yugaZoned.tz(),
+        yugajs: () => yugaZoned.tz(),
         luxon: () => luxonDate.zoneName,
       },
       25
@@ -79,7 +79,7 @@ describe("Time zones & Temporal", () => {
   test(
     "utc",
     compare({
-      yuga: () => yugaDate.utc(),
+      yugajs: () => yugaDate.utc(),
       dayjs: () => dayjsDate.utc(),
       luxon: () => luxonDate.toUTC(),
       moment: () => momentDate.clone().utc(),
@@ -89,7 +89,7 @@ describe("Time zones & Temporal", () => {
   test(
     "local",
     compare({
-      yuga: () => yugaZoned.local(),
+      yugajs: () => yugaZoned.local(),
       dayjs: () => dayjsDate.utc().local(),
       luxon: () => luxonDate.toLocal(),
       moment: () => momentDate.clone().local(),
@@ -99,7 +99,7 @@ describe("Time zones & Temporal", () => {
   test(
     "fields with a cold offset cache",
     compare({
-      yuga: () => yuga.tz(next(), zone).hour(),
+      yugajs: () => yuga.tz(next(), zone).hour(),
       dayjs: () => dayjs(next()).tz(zone).hour(),
       luxon: () => DateTime.fromMillis(next(), { zone }).hour,
     })
@@ -108,7 +108,7 @@ describe("Time zones & Temporal", () => {
   test(
     "toTemporal (cold)",
     compare({
-      yuga: () => yuga(timestamp).toTemporal(),
+      yugajs: () => yuga(timestamp).toTemporal(),
       luxon: () => DateTime.fromMillis(timestamp).toObject(),
     })
   );
@@ -117,7 +117,7 @@ describe("Time zones & Temporal", () => {
     "toTemporal (warm)",
     compare(
       {
-        yuga: () => yugaDate.toTemporal(),
+        yugajs: () => yugaDate.toTemporal(),
       },
       25
     )
@@ -126,14 +126,14 @@ describe("Time zones & Temporal", () => {
   test(
     "toInstant",
     compare({
-      yuga: () => yugaDate.toInstant(),
+      yugajs: () => yugaDate.toInstant(),
     })
   );
 
   test(
     "toPlainDate",
     compare({
-      yuga: () => yugaDate.toPlainDate(),
+      yugajs: () => yugaDate.toPlainDate(),
       luxon: () => luxonDate.toISODate(),
     })
   );
