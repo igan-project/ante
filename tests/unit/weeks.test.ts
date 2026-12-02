@@ -1,3 +1,4 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { weeks } from "@/extension/weeks/index.js";
 import { yuga } from "@/index.js";
 import { weekYear as weekYearOf } from "@/extension/weeks/index.js";
@@ -7,7 +8,7 @@ import de from "dayjs/locale/de.js";
 import enGb from "dayjs/locale/en-gb.js";
 import fr from "dayjs/locale/fr.js";
 import he from "dayjs/locale/he.js";
-import customParseFormat from "dayjs/plugin/customParseFormat.js";
+import customParseFormatPlugin from "dayjs/plugin/customParseFormat.js";
 import isLeapYear from "dayjs/plugin/isLeapYear.js";
 import isoWeek from "dayjs/plugin/isoWeek.js";
 import isoWeeksInYear from "dayjs/plugin/isoWeeksInYear.js";
@@ -25,14 +26,16 @@ import { describe, expect, it } from "vitest";
 
 // NOTE: Loading a Moment.js locale makes it the global one.
 moment.locale("en");
-dayjs.extend(customParseFormat);
+dayjs.extend(customParseFormatPlugin);
 dayjs.extend(isLeapYear);
 dayjs.extend(isoWeek);
 dayjs.extend(isoWeeksInYear);
 dayjs.extend(weekOfYear);
 dayjs.extend(weekYear);
 dayjs.extend(weekday);
+// NOTE: `weeks` first, `custom-parse-format` second (`custom-parse-format.test.ts` has the other order).
 yuga.extend(weeks);
+yuga.extend(customParseFormat);
 
 /**
  * Compares the week extension against Day.js's `weekday`, `isoWeek`, `weekYear` and

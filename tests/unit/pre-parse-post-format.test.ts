@@ -1,9 +1,12 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { localizedFormat } from "@/extension/localized-format/index.js";
 import { preParsePostFormat } from "@/extension/pre-parse-post-format/index.js";
 import { yuga } from "@/index.js";
 import dayjs from "dayjs";
 import preParsePostFormatPlugin from "dayjs/plugin/preParsePostFormat.js";
 import { beforeAll, describe, expect, it } from "vitest";
+
+yuga.extend(customParseFormat);
 
 dayjs.extend(preParsePostFormatPlugin);
 

@@ -1,6 +1,9 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { yuga } from "@/index.js";
 import { afterEach, describe } from "vitest";
 import { defineDstSuite } from "./dst-checks.js";
+
+yuga.extend(customParseFormat);
 
 // NOTE: Node.js only, excluded from the browser project (see `vitest.config.ts`): browsers can't
 // change their time zone at runtime. The same checks as `dst.test.ts`, through `Date`.

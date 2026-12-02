@@ -1,3 +1,4 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { localizedFormat } from "@/extension/localized-format/index.js";
 import { yuga } from "@/index.js";
 import { localeData } from "@/plugin/locale-data/index.js";
@@ -9,6 +10,8 @@ import dayjsLocaleData from "dayjs/plugin/localeData.js";
 import dayjsLocalizedFormat from "dayjs/plugin/localizedFormat.js";
 import dayjsUpdateLocale from "dayjs/plugin/updateLocale.js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+
+yuga.extend(customParseFormat);
 
 dayjs.extend(dayjsLocalizedFormat);
 dayjs.extend(dayjsLocaleData);

@@ -1,4 +1,5 @@
 import { yuga } from "yugajs";
+import { customParseFormat as yugaCustomParseFormat } from "yugajs/extension/custom-parse-format";
 import dayjs from "dayjs";
 import "dayjs/locale/fr.js";
 import advancedFormat from "dayjs/plugin/advancedFormat.js";
@@ -29,6 +30,9 @@ for (const plugin of [
 ]) {
   dayjs.extend(plugin);
 }
+
+// NOTE: The same as Day.js, yugajs reads formats with its `custom-parse-format` extension.
+yuga.extend(yugaCustomParseFormat);
 
 // NOTE: Loading a Moment.js locale makes it the global one.
 moment.locale("en");

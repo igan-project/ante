@@ -1,8 +1,9 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { plainDateSupport } from "@/extension/plain-date-support/index.js";
 import { Yuga, yuga } from "@/index.js";
 import dayjs from "dayjs";
 import "dayjs/locale/es.js";
-import customParseFormat from "dayjs/plugin/customParseFormat.js";
+import customParseFormatPlugin from "dayjs/plugin/customParseFormat.js";
 import timezone from "dayjs/plugin/timezone.js";
 import utc from "dayjs/plugin/utc.js";
 import moment from "moment";
@@ -10,7 +11,9 @@ import "moment/locale/es.js";
 import "moment/locale/fr.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-dayjs.extend(customParseFormat);
+yuga.extend(customParseFormat);
+
+dayjs.extend(customParseFormatPlugin);
 dayjs.extend(utc);
 dayjs.extend(timezone);
 yuga.extend(plainDateSupport);

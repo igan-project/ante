@@ -1,6 +1,7 @@
 import * as module from "yugajs";
 import { Yuga, yuga } from "yugajs";
 import { defineExtension } from "yugajs/extension";
+import { customParseFormat } from "yugajs/extension/custom-parse-format";
 import { definePlugin } from "yugajs/plugin";
 import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
@@ -66,6 +67,10 @@ describe("Public API", () => {
   });
 
   it("Should parse formats, options and time zones", () => {
+    // NOTE: Formats need the extension, they're invalid in core.
+    expect(yuga("15 mai 2024", "D MMMM YYYY", "fr").isValid()).toBe(false);
+    yuga.extend(customParseFormat);
+
     expect(+yuga("15 mai 2024", "D MMMM YYYY", "fr")).toBe(+yuga("2024-05-15"));
     expect(+yuga("2024-05-15T10:20:30+02:00", "YYYY-MM-DDTHH:mm:ssZ")).toBe(
       Date.UTC(2024, 4, 15, 8, 20, 30)

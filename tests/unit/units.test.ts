@@ -1,3 +1,4 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { plainDateSupport } from "@/extension/plain-date-support/index.js";
 import { yuga } from "@/index.js";
 import dayjs from "dayjs";
@@ -10,6 +11,8 @@ import { test } from "@fast-check/vitest";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import * as arb from "./arbitraries.js";
+
+yuga.extend(customParseFormat);
 
 dayjs.extend(isoWeek);
 dayjs.extend(quarterOfYear);

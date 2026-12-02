@@ -1,10 +1,11 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { plainDateSupport } from "@/extension/plain-date-support/index.js";
 // cspell:disable -- Month and weekday names in other languages.
 import { Yuga, yuga } from "@/index.js";
 import dayjs from "dayjs";
 import enGb from "dayjs/locale/en-gb.js";
 import es from "dayjs/locale/es.js";
-import customParseFormat from "dayjs/plugin/customParseFormat.js";
+import customParseFormatPlugin from "dayjs/plugin/customParseFormat.js";
 import utc from "dayjs/plugin/utc.js";
 import moment from "moment";
 import "moment/locale/fr.js";
@@ -13,8 +14,10 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { temporalCache as cache } from "./helpers.js";
 
+yuga.extend(customParseFormat);
+
 // NOTE: `customParseFormat` is the Day.js plugin yuga's format parsing follows.
-dayjs.extend(customParseFormat);
+dayjs.extend(customParseFormatPlugin);
 dayjs.extend(utc);
 yuga.extend(plainDateSupport);
 // NOTE: Loading a Moment.js locale makes it the global one.

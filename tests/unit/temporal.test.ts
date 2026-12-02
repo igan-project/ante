@@ -1,3 +1,4 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { plainDateSupport } from "@/extension/plain-date-support/index.js";
 import { Yuga, yuga } from "@/index.js";
 import dayjs from "dayjs";
@@ -7,6 +8,8 @@ import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import * as arb from "./arbitraries.js";
 import { temporalCache as cache } from "./helpers.js";
+
+yuga.extend(customParseFormat);
 
 dayjs.extend(utcPlugin);
 yuga.extend(plainDateSupport);

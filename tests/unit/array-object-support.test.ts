@@ -1,3 +1,4 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { arraySupport } from "@/extension/array-support/index.js";
 import { objectSupport } from "@/extension/object-support/index.js";
 import { yuga } from "@/index.js";
@@ -7,6 +8,8 @@ import objectSupportPlugin from "dayjs/plugin/objectSupport.js";
 import quarterPlugin from "dayjs/plugin/quarterOfYear.js";
 import utcPlugin from "dayjs/plugin/utc.js";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+yuga.extend(customParseFormat);
 
 dayjs.extend(utcPlugin);
 dayjs.extend(quarterPlugin);

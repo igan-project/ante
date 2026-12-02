@@ -1,7 +1,10 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { yuga } from "@/index.js";
 import { test } from "@fast-check/vitest";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+
+yuga.extend(customParseFormat);
 
 // NOTE: The expected values are built with the `Date` setters and Temporal, not by parsing: WebKit's
 // `Date` reads expanded negative years (`-000001`) as positive ones.
