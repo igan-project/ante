@@ -1,18 +1,18 @@
 import { describe, test } from "vitest";
 import { compare, fixtures, libraries } from "./libraries.js";
 
-const { ante, DateTime, dayjs, moment } = libraries;
+const { yuga, DateTime, dayjs, moment } = libraries;
 const { date, monthEnd, zone } = fixtures;
 
 describe("Units", () => {
-  const anteDate = ante(date);
+  const yugaDate = yuga(date);
   const dayjsDate = dayjs(date);
   const luxonDate = DateTime.fromJSDate(date);
   const momentDate = moment(date);
 
   test("get", async ({ bench }) => {
     await bench.compare(
-      bench("antejs", () => anteDate.year() + anteDate.month() + anteDate.date()),
+      bench("yuga", () => yugaDate.year() + yugaDate.month() + yugaDate.date()),
       bench("dayjs", () => dayjsDate.year() + dayjsDate.month() + dayjsDate.date()),
       bench("luxon", () => luxonDate.year + luxonDate.month + luxonDate.day),
       bench("moment", () => momentDate.year() + momentDate.month() + momentDate.date()),
@@ -23,7 +23,7 @@ describe("Units", () => {
 
   test("set", async ({ bench }) => {
     await bench.compare(
-      bench("antejs", () => anteDate.month(0)),
+      bench("yuga", () => yugaDate.month(0)),
       bench("dayjs", () => dayjsDate.month(0)),
       bench("luxon", () => luxonDate.set({ month: 1 })),
       // NOTE: moment is mutable, clone to match the immutable libraries.
@@ -33,7 +33,7 @@ describe("Units", () => {
 
   test("clone", async ({ bench }) => {
     await bench.compare(
-      bench("antejs", () => anteDate.clone()),
+      bench("yuga", () => yugaDate.clone()),
       bench("dayjs", () => dayjsDate.clone()),
       // NOTE: luxon has no `clone`, `set` with no changes is the closest equivalent.
       bench("luxon", () => luxonDate.set({})),
@@ -43,7 +43,7 @@ describe("Units", () => {
 
   test("toISOString", async ({ bench }) => {
     await bench.compare(
-      bench("antejs", () => anteDate.toISOString()),
+      bench("yuga", () => yugaDate.toISOString()),
       bench("dayjs", () => dayjsDate.toISOString()),
       bench("luxon", () => luxonDate.toUTC().toISO()),
       bench("moment", () => momentDate.toISOString())
@@ -51,26 +51,26 @@ describe("Units", () => {
   });
 
   const timestamp = +date;
-  const anteZoned = ante.tz(date, zone);
+  const yugaZoned = yuga.tz(date, zone);
   const dayjsZoned = dayjs(date).tz(zone);
   const luxonZoned = luxonDate.setZone(zone);
-  const anteUTC = ante(date).utc();
+  const yugaUTC = yuga(date).utc();
   const dayjsUTC = dayjs(date).utc();
   const luxonUTC = luxonDate.toUTC();
   const momentUTC = moment(date).utc();
-  const anteEnd = ante(monthEnd);
+  const yugaEnd = yuga(monthEnd);
   const dayjsEnd = dayjs(monthEnd);
   const luxonEnd = DateTime.fromJSDate(monthEnd);
   const momentEnd = moment(monthEnd);
-  const anteInvalid = ante(null);
+  const yugaInvalid = yuga(null);
   const dayjsInvalid = dayjs(null);
   const momentInvalid = moment.invalid();
 
-  // NOTE: The first read of a field computes them all (antejs is lazy, the others eager).
+  // NOTE: The first read of a field computes them all (yuga is lazy, the others eager).
   test(
     "get cold",
     compare({
-      antejs: () => ante(timestamp).hour(),
+      yuga: () => yuga(timestamp).hour(),
       dayjs: () => dayjs(timestamp).hour(),
       luxon: () => DateTime.fromMillis(timestamp).hour,
       moment: () => moment(timestamp).hour(),
@@ -80,7 +80,7 @@ describe("Units", () => {
   test(
     "get cold in a time zone",
     compare({
-      antejs: () => ante.tz(timestamp, zone).hour(),
+      yuga: () => yuga.tz(timestamp, zone).hour(),
       dayjs: () => dayjs(timestamp).tz(zone).hour(),
       luxon: () => DateTime.fromMillis(timestamp, { zone }).hour,
     })
@@ -90,7 +90,7 @@ describe("Units", () => {
     "get in UTC",
     compare(
       {
-        antejs: () => anteUTC.hour() + anteUTC.date(),
+        yuga: () => yugaUTC.hour() + yugaUTC.date(),
         dayjs: () => dayjsUTC.hour() + dayjsUTC.date(),
         luxon: () => luxonUTC.hour + luxonUTC.day,
         moment: () => momentUTC.hour() + momentUTC.date(),
@@ -103,7 +103,7 @@ describe("Units", () => {
     "get in a time zone",
     compare(
       {
-        antejs: () => anteZoned.hour() + anteZoned.date(),
+        yuga: () => yugaZoned.hour() + yugaZoned.date(),
         dayjs: () => dayjsZoned.hour() + dayjsZoned.date(),
         luxon: () => luxonZoned.hour + luxonZoned.day,
       },
@@ -115,7 +115,7 @@ describe("Units", () => {
     "get with a unit",
     compare(
       {
-        antejs: () => anteDate.get("hours"),
+        yuga: () => yugaDate.get("hours"),
         dayjs: () => dayjsDate.get("hour"),
         luxon: () => luxonDate.get("hour"),
         moment: () => momentDate.get("hours"),
@@ -127,7 +127,7 @@ describe("Units", () => {
   test(
     "week and quarter",
     compare({
-      antejs: () => anteDate.week() + anteDate.quarter(),
+      yuga: () => yugaDate.week() + yugaDate.quarter(),
       dayjs: () => dayjsDate.isoWeek() + dayjsDate.quarter(),
       luxon: () => luxonDate.weekNumber + luxonDate.quarter,
       moment: () => momentDate.isoWeek() + momentDate.quarter(),
@@ -137,7 +137,7 @@ describe("Units", () => {
   test(
     "set the hour",
     compare({
-      antejs: () => anteDate.hour(5),
+      yuga: () => yugaDate.hour(5),
       dayjs: () => dayjsDate.hour(5),
       luxon: () => luxonDate.set({ hour: 5 }),
       moment: () => momentDate.clone().hour(5),
@@ -147,7 +147,7 @@ describe("Units", () => {
   test(
     "set the year at the end of February",
     compare({
-      antejs: () => anteEnd.month(1).year(2023),
+      yuga: () => yugaEnd.month(1).year(2023),
       dayjs: () => dayjsEnd.month(1).year(2023),
       luxon: () => luxonEnd.set({ month: 2 }).set({ year: 2023 }),
       moment: () => momentEnd.clone().month(1).year(2023),
@@ -157,7 +157,7 @@ describe("Units", () => {
   test(
     "set with a unit",
     compare({
-      antejs: () => anteDate.set("date", 1),
+      yuga: () => yugaDate.set("date", 1),
       dayjs: () => dayjsDate.set("date", 1),
       luxon: () => luxonDate.set({ day: 1 }),
       moment: () => momentDate.clone().set("date", 1),
@@ -167,7 +167,7 @@ describe("Units", () => {
   test(
     "set in UTC",
     compare({
-      antejs: () => anteUTC.month(0),
+      yuga: () => yugaUTC.month(0),
       dayjs: () => dayjsUTC.month(0),
       luxon: () => luxonUTC.set({ month: 1 }),
       moment: () => momentUTC.clone().month(0),
@@ -177,7 +177,7 @@ describe("Units", () => {
   test(
     "set in a time zone",
     compare({
-      antejs: () => anteZoned.month(0),
+      yuga: () => yugaZoned.month(0),
       dayjs: () => dayjsZoned.month(0),
       luxon: () => luxonZoned.set({ month: 1 }),
     })
@@ -186,7 +186,7 @@ describe("Units", () => {
   test(
     "set the week",
     compare({
-      antejs: () => anteDate.week(2),
+      yuga: () => yugaDate.week(2),
       dayjs: () => dayjsDate.isoWeek(2),
       luxon: () => luxonDate.set({ weekNumber: 2 }),
       moment: () => momentDate.clone().isoWeek(2),
@@ -196,7 +196,7 @@ describe("Units", () => {
   test(
     "set invalid",
     compare({
-      antejs: () => anteInvalid.month(0),
+      yuga: () => yugaInvalid.month(0),
       dayjs: () => dayjsInvalid.month(0),
       moment: () => momentInvalid.clone().month(0),
     })
@@ -206,7 +206,7 @@ describe("Units", () => {
     "isValid",
     compare(
       {
-        antejs: () => anteDate.isValid(),
+        yuga: () => yugaDate.isValid(),
         dayjs: () => dayjsDate.isValid(),
         luxon: () => luxonDate.isValid,
         moment: () => momentDate.isValid(),
@@ -218,7 +218,7 @@ describe("Units", () => {
   test(
     "daysInMonth",
     compare({
-      antejs: () => anteDate.daysInMonth(),
+      yuga: () => yugaDate.daysInMonth(),
       dayjs: () => dayjsDate.daysInMonth(),
       luxon: () => luxonDate.daysInMonth,
       moment: () => momentDate.daysInMonth(),
@@ -228,7 +228,7 @@ describe("Units", () => {
   test(
     "utcOffset",
     compare({
-      antejs: () => anteDate.utcOffset(),
+      yuga: () => yugaDate.utcOffset(),
       dayjs: () => dayjsDate.utcOffset(),
       luxon: () => luxonDate.offset,
       moment: () => momentDate.utcOffset(),
@@ -238,14 +238,14 @@ describe("Units", () => {
   test(
     "utcOffset in a time zone",
     compare({
-      antejs: () => anteZoned.utcOffset(),
+      yuga: () => yugaZoned.utcOffset(),
       dayjs: () => dayjsZoned.utcOffset(),
       luxon: () => luxonZoned.offset,
     })
   );
 
   // NOTE: Every unit accessor on its own, as a getter and as a setter (Day.js's `week()` is the
-  // locale week, its `isoWeek()` is the equivalent of antejs's).
+  // locale week, its `isoWeek()` is the equivalent of yuga's).
   const accessors = [
     ["millisecond", "millisecond", "millisecond", 5],
     ["second", "second", "second", 5],
@@ -264,7 +264,7 @@ describe("Units", () => {
       `${name}()`,
       compare(
         {
-          antejs: () => anteDate[name](),
+          yuga: () => yugaDate[name](),
           dayjs: () => dayjsDate[other](),
           luxon: () => luxonDate[luxonName],
           moment: () => momentDate[other](),
@@ -277,7 +277,7 @@ describe("Units", () => {
       `${name}(${value})`,
       compare(
         {
-          antejs: () => anteDate[name](value),
+          yuga: () => yugaDate[name](value),
           dayjs: () => dayjsDate[other](value),
           // NOTE: Luxon's weekday is 1 (Monday) to 7, and its month 1-indexed, close enough here.
           luxon: () => luxonDate.set({ [luxonName]: value }),
@@ -290,9 +290,9 @@ describe("Units", () => {
 
   // NOTE: Milliseconds (absolute), dates and months (wall clock) in UTC and another time zone, the
   // system's is above.
-  for (const [zoneName, anteValue, dayjsValue, luxonValue, momentValue] of [
-    ["UTC", anteUTC, dayjsUTC, luxonUTC, momentUTC],
-    ["a time zone", anteZoned, dayjsZoned, luxonZoned, undefined],
+  for (const [zoneName, yugaValue, dayjsValue, luxonValue, momentValue] of [
+    ["UTC", yugaUTC, dayjsUTC, luxonUTC, momentUTC],
+    ["a time zone", yugaZoned, dayjsZoned, luxonZoned, undefined],
   ] as const) {
     for (const [name, luxonName] of [
       ["millisecond", "millisecond"],
@@ -303,7 +303,7 @@ describe("Units", () => {
         `${name}() in ${zoneName}`,
         compare(
           {
-            antejs: () => anteValue[name](),
+            yuga: () => yugaValue[name](),
             dayjs: () => dayjsValue[name](),
             luxon: () => luxonValue[luxonName],
             ...(momentValue && { moment: () => momentValue[name]() }),
@@ -316,7 +316,7 @@ describe("Units", () => {
         `${name}(1) in ${zoneName}`,
         compare(
           {
-            antejs: () => anteValue[name](1),
+            yuga: () => yugaValue[name](1),
             dayjs: () => dayjsValue[name](1),
             luxon: () => luxonValue.set({ [luxonName]: 1 }),
             ...(momentValue && { moment: () => momentValue.clone()[name](1) }),
@@ -331,7 +331,7 @@ describe("Units", () => {
     "date(32) (overflow)",
     compare(
       {
-        antejs: () => anteDate.date(32),
+        yuga: () => yugaDate.date(32),
         dayjs: () => dayjsDate.date(32),
         moment: () => momentDate.clone().date(32),
       },
@@ -343,7 +343,7 @@ describe("Units", () => {
     "hour(25) (overflow)",
     compare(
       {
-        antejs: () => anteDate.hour(25),
+        yuga: () => yugaDate.hour(25),
         dayjs: () => dayjsDate.hour(25),
         moment: () => momentDate.clone().hour(25),
       },
@@ -355,7 +355,7 @@ describe("Units", () => {
     "month(1) on January 31st (clamp)",
     compare(
       {
-        antejs: () => anteEnd.month(1),
+        yuga: () => yugaEnd.month(1),
         dayjs: () => dayjsEnd.month(1),
         luxon: () => luxonEnd.set({ month: 2 }),
         moment: () => momentEnd.clone().month(1),
@@ -370,7 +370,7 @@ describe("Units", () => {
       `get("${unit}")`,
       compare(
         {
-          antejs: () => anteDate.get(unit),
+          yuga: () => yugaDate.get(unit),
           dayjs: () => dayjsDate.get(unit as "hour"),
           moment: () => momentDate.get(unit as "hour"),
         },
@@ -382,7 +382,7 @@ describe("Units", () => {
       `set("${unit}", 1)`,
       compare(
         {
-          antejs: () => anteDate.set(unit, 1),
+          yuga: () => yugaDate.set(unit, 1),
           dayjs: () => dayjsDate.set(unit as "hour", 1),
           moment: () => momentDate.clone().set(unit as "hour", 1),
         },

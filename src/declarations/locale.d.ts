@@ -1,7 +1,7 @@
-import "@igan/ante";
+import "yuga";
 
-declare module "@igan/ante" {
-  export namespace ante {
+declare module "yuga" {
+  export namespace yuga {
     /**
      * A locale, the same shape as Day.js's locale objects (the parts `format` uses).
      *

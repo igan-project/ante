@@ -1,8 +1,8 @@
-import type { ante } from "./index.js";
+import type { yuga } from "./index.js";
 import { weekOfYear } from "./internal.js";
 import type { Formats } from "./locale.js";
 
-type Token = (instance: ante.Ante, locale: ante.Locale) => string | number;
+type Token = (instance: yuga.Yuga, locale: yuga.Locale) => string | number;
 
 /**
  * NOTE: perf, the numbers 0-99 zero padded to 2 digits, converting numbers to strings is the
@@ -31,7 +31,7 @@ export const offsetString = (minutes: number, separator: string): string => {
  * The offset of an instance (`+05:30`), the same as Day.js: from `utcOffset()`, rounded to 15
  * minutes.
  */
-const offset = (instance: ante.Ante, separator: string): string =>
+const offset = (instance: yuga.Yuga, separator: string): string =>
   offsetString(instance.utcOffset(), separator);
 
 /**
@@ -44,7 +44,7 @@ const short = (
   length: number
 ): string => names?.[index] || long[index]?.slice(0, length) || "";
 
-const meridiem = (instance: ante.Ante, locale: ante.Locale, isLowercase: boolean): string => {
+const meridiem = (instance: yuga.Yuga, locale: yuga.Locale, isLowercase: boolean): string => {
   if (locale.meridiem) return locale.meridiem(instance.h, instance.m, isLowercase);
 
   const period = instance.h < 12 ? "AM" : "PM";
@@ -91,7 +91,7 @@ for (const [token, value] of [
     (instance, { weekStart, yearStart }) => weekOfYear(instance, weekStart ?? 0, yearStart ?? 1),
   ],
   ["W", ({ w }) => w],
-] as const satisfies [string, (instance: ante.Ante, locale: ante.Locale) => number][]) {
+] as const satisfies [string, (instance: yuga.Yuga, locale: yuga.Locale) => number][]) {
   tokens[token] = value;
   tokens[token + token] = (instance, locale) => pad(value(instance, locale));
 }
@@ -148,14 +148,14 @@ const compile = (template: string): (string | Token)[] => {
 };
 
 /**
- * Formats an instance with a template in a locale, Day.js's `format` (see `Ante#format`).
+ * Formats an instance with a template in a locale, Day.js's `format` (see `Yuga#format`).
  *
  * NOTE: Templates are compiled once and cached.
  */
-export const format = (instance: ante.Ante, template: string, locale: ante.Locale): string => {
+export const format = (instance: yuga.Yuga, template: string, locale: yuga.Locale): string => {
   if (!instance.$valid) return locale.invalidDate || "Invalid Date";
 
-  // NOTE: perf, the default templates (see `Ante#format`) skip the token loop.
+  // NOTE: perf, the default templates (see `Yuga#format`) skip the token loop.
   if (template === "YYYY-MM-DDTHH:mm:ssZ" || template === "YYYY-MM-DDTHH:mm:ss[Z]") {
     const { y, M, D, h, m, s } = instance;
 

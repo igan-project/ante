@@ -1,4 +1,4 @@
-# @igan/ante
+# yuga
 
 ## 0.1.0
 

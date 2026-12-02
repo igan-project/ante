@@ -1,4 +1,4 @@
-import type { ante } from "./index.js";
+import type { yuga } from "./index.js";
 
 /**
  * NOTE: The purpose of these functions is to minimize the overall size of the library. They are not
@@ -14,7 +14,7 @@ export const isUndefined = (value: unknown): value is undefined => value === und
 /**
  * Wall-clock values in the order of the `Date` constructor's arguments, the month is 0-indexed.
  *
- * NOTE: `ante.$.wall` maps each unit to its index in this tuple.
+ * NOTE: `yuga.$.wall` maps each unit to its index in this tuple.
  */
 export type Wall = [
   year: number,
@@ -30,16 +30,16 @@ export type Wall = [
  * An instance whose fields can be written, including the lazily built `Temporal` cache and the unit
  * fields cache (see `cachedFields`).
  */
-export type Writable = ante.Mutable & {
+export type Writable = yuga.Mutable & {
   $zoned: Temporal.ZonedDateTime | null | undefined;
   $cache: number[] | undefined;
 };
 
 /**
- * Checks if a value is an instance, by the marker on the prototype (see `ante.isAnte`).
+ * Checks if a value is an instance, by the marker on the prototype (see `yuga.isYuga`).
  */
-export const isAnte = (that: unknown): that is ante.Ante =>
-  !!that && typeof that === "object" && ("$isAnteClass" satisfies ante.Fields.Marker) in that;
+export const isYuga = (that: unknown): that is yuga.Yuga =>
+  !!that && typeof that === "object" && ("$isYugaClass" satisfies yuga.Fields.Marker) in that;
 
 /**
  * Every short unit and its long name, used to generate both `short` and the unit accessors.
@@ -55,13 +55,13 @@ export const unitEntries = Object.entries({
   M: "month",
   q: "quarter",
   y: "year",
-} satisfies ante.Unit.Map) as [ante.Unit.Short, ante.Unit.Long][];
+} satisfies yuga.Unit.Map) as [yuga.Unit.Short, yuga.Unit.Long][];
 
 /**
- * Every unit spelling and its short unit, exposed as `ante.$.short`. The prototype is `null` so
+ * Every unit spelling and its short unit, exposed as `yuga.$.short`. The prototype is `null` so
  * names such as "constructor" are unknown units.
  */
-export const shortUnits: Record<string, ante.Unit.Short> = Object.create(null);
+export const shortUnits: Record<string, yuga.Unit.Short> = Object.create(null);
 
 for (const [unit, name] of unitEntries) {
   shortUnits[unit] = shortUnits[name] = shortUnits[`${name}s`] = unit;
@@ -73,14 +73,14 @@ for (const [unit, name] of unitEntries) {
  * NOTE: `D` (date) and `M` (month) are exact matches, `d` and `m` are what their lowercase resolves
  * to. Unknown units return `undefined`.
  */
-export const shortUnit = (uglyUnit: string): ante.Unit.Short =>
-  <ante.Unit.Short>(shortUnits[uglyUnit] ?? shortUnits[String(uglyUnit).toLowerCase()]);
+export const shortUnit = (uglyUnit: string): yuga.Unit.Short =>
+  <yuga.Unit.Short>(shortUnits[uglyUnit] ?? shortUnits[String(uglyUnit).toLowerCase()]);
 
 /**
  * Milliseconds in each unit of a fixed length: the units `add` and `startOf` treat as absolute time
  * (shorter than a day) and the units `diff` measures in elapsed time.
  */
-export const lengths: Partial<Record<ante.Unit.Short, number>> = {
+export const lengths: Partial<Record<yuga.Unit.Short, number>> = {
   ms: 1,
   s: 1e3,
   m: 6e4,
@@ -120,7 +120,7 @@ export const timeClip = (epoch: number): number =>
  * Builds the zoned date time of epoch milliseconds, `null` when invalid. An `undefined` time zone
  * is the system's (`Temporal.Now.timeZoneId()`).
  *
- * NOTE: This is the only place instances build a `Temporal.ZonedDateTime`, see `Ante#$Temporal`.
+ * NOTE: This is the only place instances build a `Temporal.ZonedDateTime`, see `Yuga#$Temporal`.
  */
 export const fromEpoch = (
   epoch: number,
@@ -270,7 +270,7 @@ export const daysInYear = (year: number): number => daysInMonth(year, 1) + 337;
  * zone. `NaN` when invalid.
  */
 export const weekOfYear = (
-  { y, M, D, d }: ante.Ante,
+  { y, M, D, d }: yuga.Yuga,
   weekStart: number,
   minimalDays: number
 ): number => {
@@ -301,7 +301,7 @@ export const integer = (value: number): number => value | 0 || (value === value 
 /**
  * The unit fields of epoch milliseconds in a time zone (`undefined` is the system's), in the order
  * of `cachedFields`, followed by the UTC offset in seconds (east of UTC) in time zones other than
- * the system's (see `Ante#utcOffset`). Every value is `NaN` when invalid.
+ * the system's (see `Yuga#utcOffset`). Every value is `NaN` when invalid.
  *
  * NOTE: The system's time zone and UTC are read off a `Date`, other time zones add their offset
  * (cached between transitions) without building a `Temporal` value.
@@ -348,9 +348,9 @@ export const fieldsAt = (epoch: number, timeZone: string | undefined): number[] 
 /**
  * The wall-clock values of an instance.
  */
-export const wallOf = ({ y, M, D, h, m, s, ms }: ante.Ante): Wall => [y, M, D, h, m, s, ms];
+export const wallOf = ({ y, M, D, h, m, s, ms }: yuga.Yuga): Wall => [y, M, D, h, m, s, ms];
 
 /**
- * The unit fields `ante.$.cascade` computes, in the order of its cache.
+ * The unit fields `yuga.$.cascade` computes, in the order of its cache.
  */
 export const cachedFields = ["y", "M", "D", "d", "h", "m", "s", "ms"] as const;

@@ -1,15 +1,15 @@
 import { describe, test } from "vitest";
 import { compare, fixtures, libraries } from "./libraries.js";
 
-const { ante, DateTime, dayjs, moment } = libraries;
+const { yuga, DateTime, dayjs, moment } = libraries;
 const { date, monthEnd, zone } = fixtures;
 
 describe("Diff", () => {
-  const anteDate = ante(date);
+  const yugaDate = yuga(date);
   const dayjsDate = dayjs(date);
   const luxonDate = DateTime.fromJSDate(date);
   const momentDate = moment(date);
-  const anteEnd = ante(monthEnd);
+  const yugaEnd = yuga(monthEnd);
   const dayjsEnd = dayjs(monthEnd);
   const luxonEnd = DateTime.fromJSDate(monthEnd);
   const momentEnd = moment(monthEnd);
@@ -17,7 +17,7 @@ describe("Diff", () => {
   test(
     "milliseconds",
     compare({
-      antejs: () => anteDate.diff(anteEnd),
+      yuga: () => yugaDate.diff(yugaEnd),
       dayjs: () => dayjsDate.diff(dayjsEnd),
       luxon: () => luxonDate.diff(luxonEnd).milliseconds,
       moment: () => momentDate.diff(momentEnd),
@@ -34,7 +34,7 @@ describe("Diff", () => {
     test(
       `in ${unit}`,
       compare({
-        antejs: () => anteDate.diff(anteEnd, unit),
+        yuga: () => yugaDate.diff(yugaEnd, unit),
         dayjs: () => dayjsDate.diff(dayjsEnd, unit),
         luxon: () => Math.trunc(luxonDate.diff(luxonEnd, luxonUnit).get(luxonUnit)),
         moment: () => momentDate.diff(momentEnd, unit),
@@ -45,7 +45,7 @@ describe("Diff", () => {
   test(
     "months with the fraction",
     compare({
-      antejs: () => anteDate.diff(anteEnd, "M", true),
+      yuga: () => yugaDate.diff(yugaEnd, "M", true),
       dayjs: () => dayjsDate.diff(dayjsEnd, "M", true),
       luxon: () => luxonDate.diff(luxonEnd, "months").months,
       moment: () => momentDate.diff(momentEnd, "M", true),
@@ -55,7 +55,7 @@ describe("Diff", () => {
   test(
     "exact months (Temporal)",
     compare({
-      antejs: () => anteDate.diff(anteEnd, "M", { exact: true, float: true }),
+      yuga: () => yugaDate.diff(yugaEnd, "M", { exact: true, float: true }),
       luxon: () => luxonDate.diff(luxonEnd, "months").months,
     })
   );
@@ -63,7 +63,7 @@ describe("Diff", () => {
   test(
     "days from a string",
     compare({
-      antejs: () => anteDate.diff("2024-01-31 10:20", "d"),
+      yuga: () => yugaDate.diff("2024-01-31 10:20", "d"),
       dayjs: () => dayjsDate.diff("2024-01-31 10:20", "d"),
       luxon: () => luxonDate.diff(DateTime.fromSQL("2024-01-31 10:20"), "days").days,
       moment: () => momentDate.diff("2024-01-31 10:20", "d"),
@@ -73,15 +73,15 @@ describe("Diff", () => {
   test(
     "days in a time zone",
     (() => {
-      const anteZoned = ante.tz(date, zone);
-      const anteZonedEnd = ante.tz(monthEnd, zone);
+      const yugaZoned = yuga.tz(date, zone);
+      const yugaZonedEnd = yuga.tz(monthEnd, zone);
       const dayjsZoned = dayjs(date).tz(zone);
       const dayjsZonedEnd = dayjs(monthEnd).tz(zone);
       const luxonZoned = luxonDate.setZone(zone);
       const luxonZonedEnd = luxonEnd.setZone(zone);
 
       return compare({
-        antejs: () => anteZoned.diff(anteZonedEnd, "d"),
+        yuga: () => yugaZoned.diff(yugaZonedEnd, "d"),
         dayjs: () => dayjsZoned.diff(dayjsZonedEnd, "d"),
         luxon: () => luxonZoned.diff(luxonZonedEnd, "days").days,
       });
@@ -91,12 +91,12 @@ describe("Diff", () => {
   test(
     "months across time zones",
     (() => {
-      const anteZoned = ante.tz(monthEnd, zone);
+      const yugaZoned = yuga.tz(monthEnd, zone);
       const dayjsZoned = dayjs(monthEnd).tz(zone);
       const luxonZoned = luxonEnd.setZone(zone);
 
       return compare({
-        antejs: () => anteDate.diff(anteZoned, "M"),
+        yuga: () => yugaDate.diff(yugaZoned, "M"),
         dayjs: () => dayjsDate.diff(dayjsZoned, "M"),
         luxon: () => luxonDate.diff(luxonZoned, "months").months,
       });
@@ -106,12 +106,12 @@ describe("Diff", () => {
   test(
     "invalid",
     (() => {
-      const anteInvalid = ante(null);
+      const yugaInvalid = yuga(null);
       const dayjsInvalid = dayjs(null);
       const momentInvalid = moment.invalid();
 
       return compare({
-        antejs: () => anteDate.diff(anteInvalid, "d"),
+        yuga: () => yugaDate.diff(yugaInvalid, "d"),
         dayjs: () => dayjsDate.diff(dayjsInvalid, "d"),
         moment: () => momentDate.diff(momentInvalid, "d"),
       });

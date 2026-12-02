@@ -1,4 +1,4 @@
-import { ante } from "@/index.js";
+import { yuga } from "@/index.js";
 
 /**
  * A seeded pseudo-random generator (mulberry32), the property checks are deterministic.
@@ -39,11 +39,11 @@ export const samples = (seed: number, count: number): number[] => {
 /**
  * Wall-clock values in a time zone other than the system's.
  */
-export const zoned = (wall: string, zone: string): ante.Ante =>
-  ante(Temporal.PlainDateTime.from(wall).toZonedDateTime(zone));
+export const zoned = (wall: string, zone: string): yuga.Yuga =>
+  yuga(Temporal.PlainDateTime.from(wall).toZonedDateTime(zone));
 
 /**
  * The `Temporal` cache of an instance, `undefined` until it's built.
  */
-export const temporalCache = (instance: ante.Ante): unknown =>
+export const temporalCache = (instance: yuga.Yuga): unknown =>
   (instance as unknown as { $zoned: unknown }).$zoned;

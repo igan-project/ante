@@ -1,5 +1,5 @@
 // cspell:disable -- Month, weekday and meridiem names in other languages.
-import { ante } from "@/index.js";
+import { yuga } from "@/index.js";
 import { en, locale, locales, type Formats } from "@/locale.js";
 import dayjs from "dayjs";
 import ar from "dayjs/locale/ar.js";
@@ -179,7 +179,7 @@ describe("locale", () => {
     expect(locale(pirate)).toBe("pirate");
     expect(locales["pirate"]).toBe(pirate);
     expect(locale()).toBe("pirate");
-    expect(ante("2024-05-15").locale("pirate").format("MMMM")).toBe("May, arr");
+    expect(yuga("2024-05-15").locale("pirate").format("MMMM")).toBe("May, arr");
   });
 
   it("should register locale objects by their name in lowercase", () => {
@@ -187,7 +187,7 @@ describe("locale", () => {
 
     expect(locale(custom, undefined, true)).toBe("en-gb");
     expect(locales["en-gb"]).toBe(custom);
-    expect(ante("2024-05-15").locale("en-GB").startOf("week").format("YYYY-MM-DD")).toBe(
+    expect(yuga("2024-05-15").locale("en-GB").startOf("week").format("YYYY-MM-DD")).toBe(
       "2024-05-15"
     );
     delete locales["en-gb"];
@@ -252,10 +252,10 @@ describe("locale", () => {
     locale("en-GB", undefined, true);
     locale("ar", undefined, true);
 
-    expect(ante("2024-05-15 09:00").locale("en-gb").format("A a")).toBe("AM am");
-    expect(ante("2024-05-15 12:00").locale("en-gb").format("A a")).toBe("PM pm");
-    expect(ante("2024-05-15 09:00").locale("ar").format("A")).toBe("ص");
-    expect(ante("2024-05-15 23:00").locale("ar").format("a")).toBe("م");
+    expect(yuga("2024-05-15 09:00").locale("en-gb").format("A a")).toBe("AM am");
+    expect(yuga("2024-05-15 12:00").locale("en-gb").format("A a")).toBe("PM pm");
+    expect(yuga("2024-05-15 09:00").locale("ar").format("A")).toBe("ص");
+    expect(yuga("2024-05-15 23:00").locale("ar").format("a")).toBe("م");
   });
 
   it("should only have ordinal suffixes in English", () => {
@@ -309,7 +309,7 @@ describe("locale", () => {
   it("should format with Intl locales", () => {
     locale("en-US", undefined, true);
 
-    expect(ante("2024-05-15 13:00").locale("en-us").format("dddd, MMMM Do YYYY h A")).toBe(
+    expect(yuga("2024-05-15 13:00").locale("en-us").format("dddd, MMMM Do YYYY h A")).toBe(
       "Wednesday, May 15th 2024 1 PM"
     );
   });
@@ -370,7 +370,7 @@ describe("month names in a date", () => {
     const custom = { ...locales["ru"]!, name: "custom-ru" };
 
     expect(Object.keys(custom)).not.toContain("$months");
-    expect(ante("2024-05-15").locale(custom).format("D MMMM")).toBe("15 май");
+    expect(yuga("2024-05-15").locale(custom).format("D MMMM")).toBe("15 май");
   });
 
   const inDate = ["D MMMM YYYY", "DD MMMM", "D [г.] MMMM", "MMMM", "MMMM D", "MMMM YYYY"];
@@ -389,12 +389,12 @@ describe("month names in a date", () => {
         const date = `2024-${pad(month)}-15`;
 
         for (const template of momentTemplates) {
-          expect(ante(date).locale(name).format(template)).toBe(
+          expect(yuga(date).locale(name).format(template)).toBe(
             moment(date).locale(name).format(template)
           );
         }
         for (const template of dayjsTemplates) {
-          expect(ante(date).locale(name).format(template)).toBe(
+          expect(yuga(date).locale(name).format(template)).toBe(
             dayjs(date).locale(dayjsLocales[name]).format(template)
           );
         }
@@ -403,45 +403,45 @@ describe("month names in a date", () => {
   );
 
   it("should use them after a day and escaped text, unlike Day.js's and Moment.js's pl", () => {
-    expect(ante("2024-05-15").locale("pl").format("D [r.] MMMM")).toBe("15 r. maja");
+    expect(yuga("2024-05-15").locale("pl").format("D [r.] MMMM")).toBe("15 r. maja");
     expect(moment("2024-05-15").locale("pl").format("D [r.] MMMM")).toBe("15 r. maj");
     expect(dayjs("2024-05-15").locale(pl).format("D [r.] MMMM")).toBe("15 r. maj");
   });
 
   it("should use them for every month of the template, the same as Day.js", () => {
     // NOTE: Day.js tests its regex against the whole template.
-    expect(ante("2024-05-15").locale("ru").format("MMMM, D MMMM")).toBe(
+    expect(yuga("2024-05-15").locale("ru").format("MMMM, D MMMM")).toBe(
       dayjs("2024-05-15").locale(ru).format("MMMM, D MMMM")
     );
-    expect(ante("2024-05-15").locale("ru").format("MMMM, D MMMM")).toBe("мая, 15 мая");
+    expect(yuga("2024-05-15").locale("ru").format("MMMM, D MMMM")).toBe("мая, 15 мая");
   });
 
   it("should use them for short months after a day, the same as Day.js's ru", () => {
-    expect(ante("2024-05-15").locale("ru").format("D MMM")).toBe("15 мая");
-    expect(ante("2024-05-15").locale("ru").format("MMM")).toBe("май");
+    expect(yuga("2024-05-15").locale("ru").format("D MMM")).toBe("15 мая");
+    expect(yuga("2024-05-15").locale("ru").format("MMM")).toBe("май");
     expect(dayjs("2024-05-15").locale(ru).format("D MMM")).toBe("15 мая");
     expect(dayjs("2024-05-15").locale(ru).format("MMM")).toBe("май");
     // NOTE: Intl abbreviates June in a date (except WebKit on macOS, see `intlData`), Day.js doesn't.
-    expect(ante("2024-06-15").locale("ru").format("D MMM")).toBe(
+    expect(yuga("2024-06-15").locale("ru").format("D MMM")).toBe(
       intlData.isShortJune ? "15 июн." : "15 июня"
     );
     expect(dayjs("2024-06-15").locale(ru).format("D MMM")).toBe("15 июня");
   });
 
   it("should use them after an ordinal (Moment.js), Day.js's `advancedFormat` doesn't", () => {
-    expect(ante("2024-05-15").locale("ru").format("Do MMMM")).toBe("15 мая");
+    expect(yuga("2024-05-15").locale("ru").format("Do MMMM")).toBe("15 мая");
     expect(moment("2024-05-15").locale("ru").format("Do MMMM")).toBe("15-го мая");
     expect(dayjs("2024-05-15").locale(ru).format("Do MMMM")).toBe("15 май");
   });
 
   it("should use them in Czech, the same as Moment.js (Day.js's cs has no genitive)", () => {
-    expect(ante("2024-05-15").locale("cs").format("D MMMM YYYY")).toBe("15 května 2024");
+    expect(yuga("2024-05-15").locale("cs").format("D MMMM YYYY")).toBe("15 května 2024");
     expect(moment("2024-05-15").locale("cs").format("D MMMM YYYY")).toBe("15 května 2024");
     expect(dayjs("2024-05-15").locale(cs).format("D MMMM YYYY")).toBe("15 květen 2024");
   });
 
   it("should keep English as is", () => {
-    expect(ante("2024-05-15").format("D MMMM YYYY, MMM")).toBe("15 May 2024, May");
+    expect(yuga("2024-05-15").format("D MMMM YYYY, MMM")).toBe("15 May 2024, May");
   });
 
   it.each(["ru", "pl", "uk"] as const)(
@@ -456,7 +456,7 @@ describe("month names in a date", () => {
         ]) {
           const expected = `2024-${pad(month + 1)}-15`;
 
-          expect(ante(value!, format!, name).format("YYYY-MM-DD")).toBe(expected);
+          expect(yuga(value!, format!, name).format("YYYY-MM-DD")).toBe(expected);
           expect(moment(value, format, name).format("YYYY-MM-DD")).toBe(expected);
           // NOTE: Day.js's `customParseFormat` reads December in a date (the 24th name of
           // `months.s.concat(months.f)`) as month 24, December of the next year.
@@ -470,14 +470,14 @@ describe("month names in a date", () => {
 
   it("should parse both forms of short months, the same as Day.js's and Moment.js's ru", () => {
     for (const value of ["15 мая 2024", "15 май 2024"]) {
-      expect(ante(value, "D MMM YYYY", "ru").format("YYYY-MM-DD")).toBe("2024-05-15");
+      expect(yuga(value, "D MMM YYYY", "ru").format("YYYY-MM-DD")).toBe("2024-05-15");
       expect(dayjs(value, "D MMM YYYY", "ru").format("YYYY-MM-DD")).toBe("2024-05-15");
       expect(moment(value, "D MMM YYYY", "ru").format("YYYY-MM-DD")).toBe("2024-05-15");
     }
   });
 
   it("should parse Czech's genitive, the same as Moment.js (Day.js's cs has none)", () => {
-    expect(ante("15 května 2024", "D MMMM YYYY", "cs").format("YYYY-MM-DD")).toBe("2024-05-15");
+    expect(yuga("15 května 2024", "D MMMM YYYY", "cs").format("YYYY-MM-DD")).toBe("2024-05-15");
     expect(moment("15 května 2024", "D MMMM YYYY", "cs").format("YYYY-MM-DD")).toBe("2024-05-15");
     expect(dayjs("15 května 2024", "D MMMM YYYY", "cs").isValid()).toBe(false);
   });
@@ -534,7 +534,7 @@ describe("Intl versus Day.js's locale files", () => {
     const differences = templates.filter((template) =>
       dates.some(
         (date) =>
-          ante(date).locale(name).format(template) !==
+          yuga(date).locale(name).format(template) !==
           dayjs(date).locale(dayjsLocale).format(template)
       )
     );
@@ -585,7 +585,7 @@ describe("Intl versus Moment.js's locale files", () => {
     const differences = templates.filter((template) =>
       dates.some(
         (date) =>
-          ante(date).locale(name).format(template) !== moment(date).locale(name).format(template)
+          yuga(date).locale(name).format(template) !== moment(date).locale(name).format(template)
       )
     );
 
@@ -602,8 +602,8 @@ describe("meridiems in parsing", () => {
     (name) => {
       for (const template of ["hh:mm A", "h:mm a", "A h:mm"]) {
         for (const time of times) {
-          const instance = ante(`2024-05-15T${time}`).locale(name);
-          const parsed = ante(instance.format(template), template, name);
+          const instance = yuga(`2024-05-15T${time}`).locale(name);
+          const parsed = yuga(instance.format(template), template, name);
 
           expect(parsed.isValid()).toBe(true);
           expect(parsed.format("HH:mm")).toBe(time);
@@ -614,23 +614,23 @@ describe("meridiems in parsing", () => {
 
   it("should read Day.js's en meridiems the same as Day.js", () => {
     for (const value of ["10:30 AM", "10:30 PM", "12:00 AM", "12:00 PM"]) {
-      expect(+ante(`2024-05-15 ${value}`, "YYYY-MM-DD hh:mm A")).toBe(
+      expect(+yuga(`2024-05-15 ${value}`, "YYYY-MM-DD hh:mm A")).toBe(
         +dayjs(`2024-05-15 ${value}`, "YYYY-MM-DD hh:mm A")
       );
     }
   });
 
   it("should read meridiems case-insensitively, the same as Moment.js", () => {
-    expect(ante("10:30 pm", "hh:mm A").format("HH:mm")).toBe("22:30");
-    expect(ante("10:30 Pm", "hh:mm a").format("HH:mm")).toBe(
+    expect(yuga("10:30 pm", "hh:mm A").format("HH:mm")).toBe("22:30");
+    expect(yuga("10:30 Pm", "hh:mm a").format("HH:mm")).toBe(
       moment("10:30 Pm", "hh:mm a").format("HH:mm")
     );
-    expect(ante("10:30 дп", "hh:mm A", "uk").format("HH:mm")).toBe("10:30");
+    expect(yuga("10:30 дп", "hh:mm A", "uk").format("HH:mm")).toBe("10:30");
   });
 
   it("should not read words that aren't the locale's meridiems", () => {
-    expect(ante("10:30 xx", "hh:mm A").isValid()).toBe(false);
-    expect(ante("10:30 PM", "hh:mm A", "uk").isValid()).toBe(false);
+    expect(yuga("10:30 xx", "hh:mm A").isValid()).toBe(false);
+    expect(yuga("10:30 PM", "hh:mm A", "uk").isValid()).toBe(false);
   });
 
   it("should read a custom locale's meridiem, the first hour with a word deciding it", () => {
@@ -641,8 +641,8 @@ describe("meridiems in parsing", () => {
     };
 
     locale(custom, undefined, true);
-    expect(ante("05:00 night", "hh:mm A", "en-periods").format("HH:mm")).toBe("05:00");
-    expect(ante("07:00 evening", "hh:mm A", "en-periods").format("HH:mm")).toBe("19:00");
+    expect(yuga("05:00 night", "hh:mm A", "en-periods").format("HH:mm")).toBe("05:00");
+    expect(yuga("07:00 evening", "hh:mm A", "en-periods").format("HH:mm")).toBe("19:00");
     delete locales["en-periods"];
   });
 });

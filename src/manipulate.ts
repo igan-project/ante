@@ -1,4 +1,4 @@
-import type { ante } from "./index.js";
+import type { yuga } from "./index.js";
 import {
   daysInMonth,
   daysInYear,
@@ -12,16 +12,16 @@ import {
 
 /**
  * The epoch milliseconds of an instance with an amount of a unit added, Day.js core's `add` (see
- * `Ante#add`).
+ * `Yuga#add`).
  *
  * - `y`, `q` and `M` move the wall clock and clamp the date to the end of the month (Jan 31 + 1 month
  *   is Feb 29 in 2024), fractions of the resulting month or year are truncated.
  * - `w` and `d` (or `D`) move the wall clock by whole days (rounded), keeping the time across DST.
  * - `h`, `m`, `s` and `ms` (or a missing or unknown unit) are absolute time.
  */
-export const valueOfAdd = (instance: ante.Ante, value: number, uglyUnit?: ante.Unit): number => {
+export const valueOfAdd = (instance: yuga.Yuga, value: number, uglyUnit?: yuga.Unit): number => {
   const number = Number(value);
-  const unit = shortUnit(<ante.Unit>uglyUnit);
+  const unit = shortUnit(<yuga.Unit>uglyUnit);
   // NOTE: Hours, minutes, seconds and milliseconds (or a missing or unknown unit) are absolute time,
   // the same as Day.js. perf, comparing the unit is faster than looking it up in `lengths`.
   if (unit !== "y" && unit !== "q" && unit !== "M" && unit !== "w" && unit !== "d" && unit !== "D")
@@ -58,12 +58,12 @@ export const valueOfAdd = (instance: ante.Ante, value: number, uglyUnit?: ante.U
  *   NOTE: Both read the fields and resolve the unit once, comparisons by unit need both.
  */
 export const boundsOf = (
-  instance: ante.Ante,
-  uglyUnit: ante.Unit | "isoWeek" | undefined,
+  instance: yuga.Yuga,
+  uglyUnit: yuga.Unit | "isoWeek" | undefined,
   weekStart: number,
   which: 1 | 2 | 3
 ): [number, number] => {
-  let unit = shortUnit(<ante.Unit>uglyUnit);
+  let unit = shortUnit(<yuga.Unit>uglyUnit);
   const epoch = instance.$epoch;
   const size = lengths[unit]!;
 

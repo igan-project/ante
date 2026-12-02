@@ -1,4 +1,4 @@
-import type { ante } from "./index.js";
+import type { yuga } from "./index.js";
 import { lengths, shortUnit } from "./internal.js";
 import { valueOfAdd } from "./manipulate.js";
 
@@ -6,7 +6,7 @@ import { valueOfAdd } from "./manipulate.js";
  * The Temporal unit each calendar unit is measured in (the quarter in months), time units are exact
  * time.
  */
-const temporalUnits: Partial<Record<ante.Unit.Short, Temporal.DateUnit>> = {
+const temporalUnits: Partial<Record<yuga.Unit.Short, Temporal.DateUnit>> = {
   d: "day",
   w: "week",
   M: "month",
@@ -18,7 +18,7 @@ const temporalUnits: Partial<Record<ante.Unit.Short, Temporal.DateUnit>> = {
  * Moment's (and Day.js's) month difference: whole months from `a` to `b` plus the fraction of the
  * month around `b`, months are added with the date clamped (Jan 31 + 1 month is Feb 29).
  */
-const monthDiff = (a: ante.Ante, b: ante.Ante): number => {
+const monthDiff = (a: yuga.Yuga, b: yuga.Yuga): number => {
   if (a.D < b.D) return -monthDiff(b, a);
 
   const whole = (b.y - a.y) * 12 + (b.M - a.M);
@@ -31,15 +31,15 @@ const monthDiff = (a: ante.Ante, b: ante.Ante): number => {
 };
 
 /**
- * The difference between two instances in a unit, see `Ante#diff`.
+ * The difference between two instances in a unit, see `Yuga#diff`.
  *
  * NOTE: `other` must be in the time zone of `instance`.
  */
 export const diff = (
-  instance: ante.Ante,
-  other: ante.Ante,
-  uglyUnit?: ante.Unit,
-  options?: boolean | ante.DiffOptions
+  instance: yuga.Yuga,
+  other: yuga.Yuga,
+  uglyUnit?: yuga.Unit,
+  options?: boolean | yuga.DiffOptions
 ): number => {
   const { float, exact } = typeof options === "object" ? options : { float: options };
   const unit = uglyUnit && shortUnit(uglyUnit);

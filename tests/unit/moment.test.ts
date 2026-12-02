@@ -1,11 +1,11 @@
-import { ante } from "@/index.js";
+import { yuga } from "@/index.js";
 import moment from "moment";
 import { describe, expect, it } from "vitest";
 
 /**
- * Compares antejs against Moment where antejs follows Moment or goes beyond Day.js core (quarters,
- * ISO weeks, cross-zone diffs, years 0-99, invalid diffs). `TZ` is pinned to "America/New_York"
- * (see `vitest.config.ts`). moment-timezone isn't installed, so other zones are fixed offsets
+ * Compares yuga against Moment where yuga follows Moment or goes beyond Day.js core (quarters, ISO
+ * weeks, cross-zone diffs, years 0-99, invalid diffs). `TZ` is pinned to "America/New_York" (see
+ * `vitest.config.ts`). moment-timezone isn't installed, so other zones are fixed offsets
  * (`moment.parseZone` against a Temporal `"+09:00"` time zone).
  */
 
@@ -33,7 +33,7 @@ const values = [
  * An instance and a Moment in the fixed offset of an ISO string (e.g. "+09:00").
  */
 const fixed = (iso: string) =>
-  [ante(Temporal.ZonedDateTime.from(`${iso}[${iso.slice(-6)}]`)), moment.parseZone(iso)] as const;
+  [yuga(Temporal.ZonedDateTime.from(`${iso}[${iso.slice(-6)}]`)), moment.parseZone(iso)] as const;
 
 describe("Moment parity", () => {
   describe("add & subtract quarters", () => {
@@ -42,10 +42,10 @@ describe("Moment parity", () => {
     it.each(values)("should add quarters to %s", (value) => {
       for (const unit of ["Q", "quarter", "quarters"]) {
         for (const amount of amounts) {
-          expect(+ante(value).add(amount, unit as ante.Unit)).toBe(
+          expect(+yuga(value).add(amount, unit as yuga.Unit)).toBe(
             +moment(value).add(amount, loose(unit))
           );
-          expect(+ante(value).subtract(amount, unit as ante.Unit)).toBe(
+          expect(+yuga(value).subtract(amount, unit as yuga.Unit)).toBe(
             +moment(value).subtract(amount, loose(unit))
           );
         }
@@ -54,16 +54,16 @@ describe("Moment parity", () => {
 
     it("should read lowercase q as a quarter (Moment ignores it)", () => {
       // NOTE: Intentional deviation. Moment has no lowercase "q" alias, so `1.add("q")` adds
-      // nothing, and Day.js core adds 1 ms. antejs reads it as a quarter.
+      // nothing, and Day.js core adds 1 ms. yuga reads it as a quarter.
       expect(+moment("2024-05-15").add(1, loose("q"))).toBe(+moment("2024-05-15"));
-      expect(+ante("2024-05-15").add(1, "q")).toBe(+moment("2024-05-15").add(1, "Q"));
-      expect(ante("2024-05-15").add(1, "q").toISOString()).toBe("2024-08-15T04:00:00.000Z");
+      expect(+yuga("2024-05-15").add(1, "q")).toBe(+moment("2024-05-15").add(1, "Q"));
+      expect(yuga("2024-05-15").add(1, "q").toISOString()).toBe("2024-08-15T04:00:00.000Z");
     });
 
     it("should truncate fractional quarters (Moment rounds them)", () => {
-      // NOTE: Deviation, 1.5 quarters is 4.5 months, antejs truncates it to 4 the same as Day.js
+      // NOTE: Deviation, 1.5 quarters is 4.5 months, yuga truncates it to 4 the same as Day.js
       // truncates fractional months, Moment rounds it to 5.
-      expect(ante("2024-05-15").add(1.5, "Q").month()).toBe(8);
+      expect(yuga("2024-05-15").add(1.5, "Q").month()).toBe(8);
       expect(moment("2024-05-15").add(1.5, "Q").month()).toBe(9);
     });
   });
@@ -73,8 +73,8 @@ describe("Moment parity", () => {
 
     it.each(values)("should get the start and end of quarters and ISO weeks of %s", (value) => {
       for (const unit of units) {
-        expect(+ante(value).startOf(unit as ante.Unit)).toBe(+moment(value).startOf(loose(unit)));
-        expect(+ante(value).endOf(unit as ante.Unit)).toBe(+moment(value).endOf(loose(unit)));
+        expect(+yuga(value).startOf(unit as yuga.Unit)).toBe(+moment(value).startOf(loose(unit)));
+        expect(+yuga(value).endOf(unit as yuga.Unit)).toBe(+moment(value).endOf(loose(unit)));
       }
     });
 
@@ -83,16 +83,16 @@ describe("Moment parity", () => {
       const value = "2024-05-15 10:20";
 
       expect(+moment(value).startOf(loose("q"))).toBe(+moment(value));
-      expect(+ante(value).startOf("q")).toBe(+moment(value).startOf("Q"));
-      expect(+ante(value).endOf("q")).toBe(+moment(value).endOf("Q"));
+      expect(+yuga(value).startOf("q")).toBe(+moment(value).startOf("Q"));
+      expect(+yuga(value).endOf("q")).toBe(+moment(value).endOf("Q"));
     });
 
     it("should keep the offset of the repeated hour, the same as Moment", () => {
       // NOTE: Moment (since 2.25) truncates the epoch by the unit's size in the current offset, so
       // the second 01:30 of a fall back (EST) starts its hour at the second 01:00, the same as
-      // antejs. Day.js rebuilds the wall clock and moves to the first one (EDT).
+      // yuga. Day.js rebuilds the wall clock and moves to the first one (EDT).
       for (const iso of ["2024-11-03T05:30:20.500Z", "2024-11-03T06:30:20.500Z"]) {
-        const instance = ante(iso);
+        const instance = yuga(iso);
         const expected = moment(iso);
 
         expect(instance.hour()).toBe(expected.hour());
@@ -128,10 +128,10 @@ describe("Moment parity", () => {
         [b, a],
       ]) {
         for (const unit of ["M", "months", "Q", "quarters", "y", "years"]) {
-          expect(ante(x).diff(y, unit as ante.Unit, true)).toBe(
+          expect(yuga(x).diff(y, unit as yuga.Unit, true)).toBe(
             moment(x).diff(y, loose(unit), true)
           );
-          expect(ante(x).diff(y, unit as ante.Unit)).toBe(moment(x).diff(y, loose(unit)));
+          expect(yuga(x).diff(y, unit as yuga.Unit)).toBe(moment(x).diff(y, loose(unit)));
         }
       }
     });
@@ -141,8 +141,8 @@ describe("Moment parity", () => {
       const [a, b] = ["2024-05-15", "2024-01-31"];
 
       expect(moment(a).diff(b, loose("q"))).toBe(+moment(a) - +moment(b));
-      expect(ante(a).diff(b, "q", true)).toBe(moment(a).diff(b, "Q", true));
-      expect(ante(a).diff(b, "q")).toBe(1);
+      expect(yuga(a).diff(b, "q", true)).toBe(moment(a).diff(b, "Q", true));
+      expect(yuga(a).diff(b, "q")).toBe(1);
     });
 
     // NOTE: Jan 31 22:00 in New York is Feb 1 12:00 in a +09:00 zone.
@@ -159,7 +159,7 @@ describe("Moment parity", () => {
       for (const unit of ["ms", "s", "m", "h", "d", "w", "M", "Q", "y"] as const) {
         expect(instance.diff(local, unit, true)).toBe(expected.diff(moment(local), unit, true));
         expect(instance.diff(local, unit)).toBe(expected.diff(moment(local), unit));
-        expect(ante(local).diff(instance, unit, true)).toBe(
+        expect(yuga(local).diff(instance, unit, true)).toBe(
           moment(local).diff(expected, unit, true)
         );
       }
@@ -168,9 +168,9 @@ describe("Moment parity", () => {
     it("should be NaN for every unit when invalid, the same as Moment", () => {
       // NOTE: Day.js gives `0` for months, quarters and years of invalid dates.
       for (const unit of ["ms", "s", "m", "h", "d", "w", "M", "Q", "y"] as const) {
-        expect(ante(null).diff("2024-01-01", unit)).toBeNaN();
+        expect(yuga(null).diff("2024-01-01", unit)).toBeNaN();
         expect(moment.invalid().diff(moment("2024-01-01"), unit)).toBeNaN();
-        expect(ante("2024-01-01").diff("nope", unit, true)).toBeNaN();
+        expect(yuga("2024-01-01").diff("nope", unit, true)).toBeNaN();
         expect(moment("2024-01-01").diff(moment.invalid(), unit, true)).toBeNaN();
       }
     });
@@ -181,7 +181,7 @@ describe("Moment parity", () => {
     const early = ["0050-01-31", "0000-03-01 12:00", "0099-12-31 23:59:59.999", "0004-02-29"];
 
     it.each(early)("should keep %s as written", (value) => {
-      const instance = ante(value);
+      const instance = yuga(value);
       const expected = moment(value);
 
       expect(instance.year()).toBe(expected.year());
@@ -195,7 +195,7 @@ describe("Moment parity", () => {
         expect(+instance.endOf(unit)).toBe(+expected.clone().endOf(unit));
       }
       // NOTE: New York's offset before 1883 is its local mean time (-04:56:02). Moment truncates
-      // hours with the offset rounded to minutes (2 seconds off the wall clock), antejs starts the
+      // hours with the offset rounded to minutes (2 seconds off the wall clock), yuga starts the
       // hour on the wall clock's 00:00.
       expect(instance.startOf("h").minute()).toBe(0);
       expect(instance.startOf("h").second()).toBe(0);

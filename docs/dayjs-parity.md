@@ -1,12 +1,12 @@
 # Day.js parity
 
-How antejs matches the API of `dayjs.min.js` (Day.js core, version 1.11.23, without plugins), and what it adds.
+How yuga matches the API of `dayjs.min.js` (Day.js core, version 1.11.23, without plugins), and what it adds.
 
-antejs is built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API: every instance is epoch milliseconds (`$epoch`, `NaN` when invalid) in a time zone (`$zone`, `undefined` for the system's) with a locale (`$locale`, the global locale when it was created), and `$Temporal` is its `Temporal.ZonedDateTime` (`null` when invalid), built on first access. The system's time zone and UTC are read off `Date`, other time zones use cached offsets between transitions, so `Temporal` stays off the hot paths. **`Temporal` is a runtime requirement**, native in Node.js 26+ and current browsers, elsewhere from [`temporal-polyfill`](https://www.npmjs.com/package/temporal-polyfill); antejs doesn't bundle one (see the README's [Requirements](../README.md#requirements)).
+yuga is built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API: every instance is epoch milliseconds (`$epoch`, `NaN` when invalid) in a time zone (`$zone`, `undefined` for the system's) with a locale (`$locale`, the global locale when it was created), and `$Temporal` is its `Temporal.ZonedDateTime` (`null` when invalid), built on first access. The system's time zone and UTC are read off `Date`, other time zones use cached offsets between transitions, so `Temporal` stays off the hot paths. **`Temporal` is a runtime requirement**, native in Node.js 26+ and current browsers, elsewhere from [`temporal-polyfill`](https://www.npmjs.com/package/temporal-polyfill); yuga doesn't bundle one (see the README's [Requirements](../README.md#requirements)).
 
 Every row below is tested against Day.js (and Moment.js where Day.js core has no equivalent) in `tests/unit`.
 
-Status of every Day.js core API in antejs:
+Status of every Day.js core API in yuga:
 
 - ✅ Has it, with the same behavior
 - ⚠️ Has it, but it behaves differently (see the notes, every difference is intentional)
@@ -25,57 +25,57 @@ Status of every Day.js core API in antejs:
 | Locale            | 4   | 0   | 0   |
 | Plugin internals  | 0   | 0   | 5   |
 
-Every Day.js core API is implemented. The only gap left is running Day.js plugins unchanged: they reach into Day.js's internals (`$d`, `$utils`, `$set`…), which antejs doesn't have (see Plugin internals). The ⚠️ rows differ only in edge cases where antejs follows Moment.js or Temporal instead of a Day.js quirk.
+Every Day.js core API is implemented. The only gap left is running Day.js plugins unchanged: they reach into Day.js's internals (`$d`, `$utils`, `$set`…), which yuga doesn't have (see Plugin internals). The ⚠️ rows differ only in edge cases where yuga follows Moment.js or Temporal instead of a Day.js quirk.
 
 ## Factory & statics
 
-| Day.js                                     | antejs                                    | Status | Notes                                                                                                                                  |
+| Day.js                                     | yuga                                      | Status | Notes                                                                                                                                  |
 | ------------------------------------------ | ----------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `dayjs(date?)`                             | `ante(parsable?)`                         | ✅     |                                                                                                                                        |
-| `dayjs.isDayjs(value)`                     | `ante.isAnte(value)`                      | ✅     |                                                                                                                                        |
-| `dayjs.unix(seconds)`                      | `ante.unix(seconds)`                      | ✅     |                                                                                                                                        |
-| `dayjs.extend(plugin, option?)`            | `ante.extend(extension, config?)`         | ✅     | Installs each extension once, the same as Day.js.                                                                                      |
-| `dayjs.locale(preset?, object?, isLocal?)` | `ante.locale(preset?, object?, isLocal?)` | ✅     | Gets or sets the global locale, registers objects. Names are lowercased (`"en-GB"` is `"en-gb"`), unknown locales keep the global one. |
-| `dayjs.Ls`                                 | `ante.Ls` (alias of `ante.locales`)       | ✅     | Registry of loaded locales, keyed by name. Any BCP 47 tag is built out of `Intl` on first use and registered.                          |
-| `dayjs.en`                                 | `ante.en`                                 | ✅     | The built-in English locale, the same names and ordinals as Day.js's (without the brackets around ordinals).                           |
+| `dayjs(date?)`                             | `yuga(parsable?)`                         | ✅     |                                                                                                                                        |
+| `dayjs.isDayjs(value)`                     | `yuga.isYuga(value)`                      | ✅     |                                                                                                                                        |
+| `dayjs.unix(seconds)`                      | `yuga.unix(seconds)`                      | ✅     |                                                                                                                                        |
+| `dayjs.extend(plugin, option?)`            | `yuga.extend(extension, config?)`         | ✅     | Installs each extension once, the same as Day.js.                                                                                      |
+| `dayjs.locale(preset?, object?, isLocal?)` | `yuga.locale(preset?, object?, isLocal?)` | ✅     | Gets or sets the global locale, registers objects. Names are lowercased (`"en-GB"` is `"en-gb"`), unknown locales keep the global one. |
+| `dayjs.Ls`                                 | `yuga.Ls` (alias of `yuga.locales`)       | ✅     | Registry of loaded locales, keyed by name. Any BCP 47 tag is built out of `Intl` on first use and registered.                          |
+| `dayjs.en`                                 | `yuga.en`                                 | ✅     | The built-in English locale, the same names and ordinals as Day.js's (without the brackets around ordinals).                           |
 
-antejs also has:
+yuga also has:
 
-- `ante.plug(plugin, config?)`, which runs `plugin(config, ante)` (the factory rather than the class) and installs each plugin once, the same as `extend`.
-- `ante.tz(parsable, zone)` / `ante.tz(parsable, format, zone)`, Day.js's `timezone` plugin: wall clocks are read in the time zone, moments keep their moment.
+- `yuga.plug(plugin, config?)`, which runs `plugin(config, yuga)` (the factory rather than the class) and installs each plugin once, the same as `extend`.
+- `yuga.tz(parsable, zone)` / `yuga.tz(parsable, format, zone)`, Day.js's `timezone` plugin: wall clocks are read in the time zone, moments keep their moment.
 
 ## Parsing
 
-| Day.js                                          | antejs                         | Status | Notes                                                                                                                                                                                                  |
-| ----------------------------------------------- | ------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `dayjs()` (now)                                 | `ante()`                       | ✅     |                                                                                                                                                                                                        |
-| `dayjs(Date)` / `dayjs(timestamp)`              | `ante(Date)` / `ante(number)`  | ✅     |                                                                                                                                                                                                        |
-| `dayjs(dayjsObject)`                            | `ante(anteObject)`             | ✅     | Keeps the time zone and the locale.                                                                                                                                                                    |
-| `dayjs(null)` (invalid)                         | `ante(null)`                   | ✅     |                                                                                                                                                                                                        |
-| `dayjs("2024-05-15")`                           | `ante("2024-05-15")`           | ✅     | Date-only strings are **local** midnight, the same as Day.js.                                                                                                                                          |
-| `dayjs("20240515")`, `dayjs("2024-5-15 10:20")` | same                           | ✅     | Day.js core's loose `YYYY-MM-DD HH:mm:ss.SSS` regex (separators optional, local time, not for strings ending in `Z` or an offset). Other strings fall back to `new Date(string)`, the same as Day.js.  |
-| `dayjs(date, { utc: true })`                    | `ante(date, { utc: true })`    | ✅     | The `"UTC"` time zone. Parsables with a time zone of their own (instances, `Temporal.ZonedDateTime`) keep it.                                                                                          |
-| `dayjs(date, { locale: "es" })`                 | `ante(date, { locale: "es" })` | ✅     | Day.js core ignores a string as the second argument (`dayjs(date, "es")` stays `en`); antejs reads a string as a format, and `ante(date, format, "es")` sets both (the `customParseFormat` signature). |
+| Day.js                                          | yuga                           | Status | Notes                                                                                                                                                                                                 |
+| ----------------------------------------------- | ------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dayjs()` (now)                                 | `yuga()`                       | ✅     |                                                                                                                                                                                                       |
+| `dayjs(Date)` / `dayjs(timestamp)`              | `yuga(Date)` / `yuga(number)`  | ✅     |                                                                                                                                                                                                       |
+| `dayjs(dayjsObject)`                            | `yuga(yugaObject)`             | ✅     | Keeps the time zone and the locale.                                                                                                                                                                   |
+| `dayjs(null)` (invalid)                         | `yuga(null)`                   | ✅     |                                                                                                                                                                                                       |
+| `dayjs("2024-05-15")`                           | `yuga("2024-05-15")`           | ✅     | Date-only strings are **local** midnight, the same as Day.js.                                                                                                                                         |
+| `dayjs("20240515")`, `dayjs("2024-5-15 10:20")` | same                           | ✅     | Day.js core's loose `YYYY-MM-DD HH:mm:ss.SSS` regex (separators optional, local time, not for strings ending in `Z` or an offset). Other strings fall back to `new Date(string)`, the same as Day.js. |
+| `dayjs(date, { utc: true })`                    | `yuga(date, { utc: true })`    | ✅     | The `"UTC"` time zone. Parsables with a time zone of their own (instances, `Temporal.ZonedDateTime`) keep it.                                                                                         |
+| `dayjs(date, { locale: "es" })`                 | `yuga(date, { locale: "es" })` | ✅     | Day.js core ignores a string as the second argument (`dayjs(date, "es")` stays `en`); yuga reads a string as a format, and `yuga(date, format, "es")` sets both (the `customParseFormat` signature).  |
 
 The second argument is a format or an options object (`{ format, utc, zone, locale }`):
 
 ```ts
-ante(parsable?);
-ante(parsable, format, locale?);
-ante(parsable, { format?, utc?, zone?, locale? });
+yuga(parsable?);
+yuga(parsable, format, locale?);
+yuga(parsable, { format?, utc?, zone?, locale? });
 ```
 
-Day.js core ignores a format string unless the `customParseFormat` plugin is loaded. antejs parses formats in core, with the same defaults: tokens `YYYY YY M MM MMM MMMM D DD Do H HH h hh m mm s ss SSS A a Q Z ZZ X x` and `[literal text]`; a format without a year uses the current year (and without a month, the current month and date), otherwise the 1st of the month; the time defaults to midnight; an offset (`Z`) makes the string a moment; strings that don't match are invalid, and text after the format is ignored. It also parses `Temporal.ZonedDateTime` (keeping its time zone), `Temporal.Instant`, `Temporal.PlainDateTime` and `Temporal.PlainDate` (in the instance's time zone).
+Day.js core ignores a format string unless the `customParseFormat` plugin is loaded. yuga parses formats in core, with the same defaults: tokens `YYYY YY M MM MMM MMMM D DD Do H HH h hh m mm s ss SSS A a Q Z ZZ X x` and `[literal text]`; a format without a year uses the current year (and without a month, the current month and date), otherwise the 1st of the month; the time defaults to midnight; an offset (`Z`) makes the string a moment; strings that don't match are invalid, and text after the format is ignored. It also parses `Temporal.ZonedDateTime` (keeping its time zone), `Temporal.Instant`, `Temporal.PlainDateTime` and `Temporal.PlainDate` (in the instance's time zone).
 
 Differences in edge cases:
 
-- ⚠️ **Intentional:** years `0000`–`0099` in parsed strings stay as written (`ante("0050-01-01").year()` is `50`). Day.js, through `new Date(y, …)`, reads `"0050"` as 1950.
-- ⚠️ **Intentional:** the literal text of a format must match (`ante("2024/05/15", "YYYY-MM-DD")` is invalid); `customParseFormat` and Moment.js skip separators. Month names (`MMM`, `MMMM`) match case-insensitively, short or long, the same as Moment.js (Day.js needs the exact case).
+- ⚠️ **Intentional:** years `0000`–`0099` in parsed strings stay as written (`yuga("0050-01-01").year()` is `50`). Day.js, through `new Date(y, …)`, reads `"0050"` as 1950.
+- ⚠️ **Intentional:** the literal text of a format must match (`yuga("2024/05/15", "YYYY-MM-DD")` is invalid); `customParseFormat` and Moment.js skip separators. Month names (`MMM`, `MMMM`) match case-insensitively, short or long, the same as Moment.js (Day.js needs the exact case).
 - Numbers outside of `Date`'s range (±8.64e15 ms) are invalid, the same as Day.js.
 
 ## Get & set
 
-| Day.js                                   | antejs              | Status | Notes                                                                                                             |
+| Day.js                                   | yuga                | Status | Notes                                                                                                             |
 | ---------------------------------------- | ------------------- | ------ | ----------------------------------------------------------------------------------------------------------------- |
 | `.millisecond()` / `.millisecond(value)` | same                | ✅     |                                                                                                                   |
 | `.second()` / `.second(value)`           | same                | ✅     |                                                                                                                   |
@@ -91,11 +91,11 @@ Differences in edge cases:
 
 Setting a time that a DST transition skips moves forward, repeated times use the earlier offset, the same as `Date` and Day.js.
 
-antejs also has `.week()` (the ISO week) and `.quarter()`, which Day.js only offers through the `isoWeek` and `quarterOfYear` plugins. Day.js's `weekOfYear` plugin's `week()` is the locale week; in antejs that is the `w` format token. `quarter(n)` keeps the month within the quarter and clamps the date like `month(n)` (May 31 `quarter(1)` is Feb 29 in 2024), and a fractional `week(n)` rounds its days the same as `isoWeek(n)` (`week(1.5)` is 3.5 days, rounded to 4; Moment.js rounds negative halves away from zero).
+yuga also has `.week()` (the ISO week) and `.quarter()`, which Day.js only offers through the `isoWeek` and `quarterOfYear` plugins. Day.js's `weekOfYear` plugin's `week()` is the locale week; in yuga that is the `w` format token. `quarter(n)` keeps the month within the quarter and clamps the date like `month(n)` (May 31 `quarter(1)` is Feb 29 in 2024), and a fractional `week(n)` rounds its days the same as `isoWeek(n)` (`week(1.5)` is 3.5 days, rounded to 4; Moment.js rounds negative halves away from zero).
 
 ## Manipulate
 
-| Day.js                    | antejs           | Status | Notes                                                                                                                                                                                                                   |
+| Day.js                    | yuga             | Status | Notes                                                                                                                                                                                                                   |
 | ------------------------- | ---------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.add(value, unit?)`      | same             | ⚠️     | Same units and results (months clamp, days keep the wall clock across DST, hours are absolute), except lowercase `q` and the Day.js DST bug below.                                                                      |
 | `.subtract(value, unit?)` | same             | ⚠️     | `add` with a negated value.                                                                                                                                                                                             |
@@ -105,18 +105,18 @@ antejs also has `.week()` (the ISO week) and `.quarter()`, which Day.js only off
 The differences:
 
 - ⚠️ **Intentional:** lowercase `q` is a quarter for `add`, `startOf`, `diff` and comparisons. Day.js core reads it as an unknown unit (milliseconds), and has no `Q` either (`quarterOfYear` plugin); Moment.js has `Q` only. Fractional quarters are truncated like months (Moment.js rounds them).
-- ⚠️ **Day.js bug:** `dayjs("1990-03-30 02:30").add(1, "M")` (New York) is `1990-04-30 03:30`. Day.js's month setter passes through the 1st of the target month, a DST gap on 1990-04-01, and keeps the moved hour. antejs gives `02:30`, the same as Moment.js.
-- antejs also has `"isoWeek"` for `startOf` / `endOf` (Monday weeks, the `isoWeek` plugin).
+- ⚠️ **Day.js bug:** `dayjs("1990-03-30 02:30").add(1, "M")` (New York) is `1990-04-30 03:30`. Day.js's month setter passes through the 1st of the target month, a DST gap on 1990-04-01, and keeps the moved hour. yuga gives `02:30`, the same as Moment.js.
+- yuga also has `"isoWeek"` for `startOf` / `endOf` (Monday weeks, the `isoWeek` plugin).
 
 ## Display
 
-| Day.js                        | antejs                          | Status | Notes                                                                                                                                                                                                                                                            |
+| Day.js                        | yuga                            | Status | Notes                                                                                                                                                                                                                                                            |
 | ----------------------------- | ------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.valueOf()`                  | same                            | ✅     |                                                                                                                                                                                                                                                                  |
 | `.toDate()`                   | same                            | ✅     |                                                                                                                                                                                                                                                                  |
 | `.toISOString()`              | same                            | ✅     | Throws a `RangeError` for invalid instances, the same as Day.js.                                                                                                                                                                                                 |
-| `.toString()`                 | `.toUTCString()`                | ✅     | Day.js's `toString()` returns the UTC string (`"Wed, 15 May 2024 10:00:00 GMT"`), antejs's `toUTCString()` returns the same.                                                                                                                                     |
-| `.toString()`                 | `.toString()`                   | ⚠️     | **Intentional.** antejs returns the local string in the instance's time zone, like `Date#toString()` (`"Wed May 15 2024 06:00:00 GMT-0400 (Eastern Daylight Time)"`). Use `toUTCString()` for Day.js's output.                                                   |
+| `.toString()`                 | `.toUTCString()`                | ✅     | Day.js's `toString()` returns the UTC string (`"Wed, 15 May 2024 10:00:00 GMT"`), yuga's `toUTCString()` returns the same.                                                                                                                                       |
+| `.toString()`                 | `.toString()`                   | ⚠️     | **Intentional.** yuga returns the local string in the instance's time zone, like `Date#toString()` (`"Wed May 15 2024 06:00:00 GMT-0400 (Eastern Daylight Time)"`). Use `toUTCString()` for Day.js's output.                                                     |
 | `.unix()`                     | same                            | ✅     | Seconds since the epoch, floored.                                                                                                                                                                                                                                |
 | `.daysInMonth()`              | same                            | ✅     |                                                                                                                                                                                                                                                                  |
 | `.toJSON()`                   | same                            | ✅     | `toISOString()`, or `null` when invalid.                                                                                                                                                                                                                         |
@@ -128,27 +128,27 @@ The differences:
 
 ## Query
 
-| Day.js                    | antejs | Status | Notes                                                                                                                                        |
-| ------------------------- | ------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.isBefore(date?, unit?)` | same   | ✅     | The end of the instance's unit is before the date.                                                                                           |
-| `.isSame(date?, unit?)`   | same   | ✅     | The date is within the instance's unit, in the instance's time zone and locale (`"week"` is Sunday to Saturday in `en`, the same as Day.js). |
-| `.isAfter(date?, unit?)`  | same   | ✅     | The date is before the start of the instance's unit.                                                                                         |
-| `.isValid()`              | same   | ✅     |                                                                                                                                              |
+| Day.js                    | yuga | Status | Notes                                                                                                                                        |
+| ------------------------- | ---- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.isBefore(date?, unit?)` | same | ✅     | The end of the instance's unit is before the date.                                                                                           |
+| `.isSame(date?, unit?)`   | same | ✅     | The date is within the instance's unit, in the instance's time zone and locale (`"week"` is Sunday to Saturday in `en`, the same as Day.js). |
+| `.isAfter(date?, unit?)`  | same | ✅     | The date is before the start of the instance's unit.                                                                                         |
+| `.isValid()`              | same | ✅     |                                                                                                                                              |
 
-antejs also has `isSameOrBefore` and `isSameOrAfter` (plugins in Day.js), and accepts `quarter` and `isoWeek` as comparison units (compared against Moment.js).
+yuga also has `isSameOrBefore` and `isSameOrAfter` (plugins in Day.js), and accepts `quarter` and `isoWeek` as comparison units (compared against Moment.js).
 
 ## Locale
 
-| Day.js                         | antejs    | Status | Notes                                                                                        |
+| Day.js                         | yuga      | Status | Notes                                                                                        |
 | ------------------------------ | --------- | ------ | -------------------------------------------------------------------------------------------- |
 | `.locale()`                    | same      | ✅     | The instance's locale name (`"en"`).                                                         |
 | `.locale(preset, object?)`     | same      | ✅     | A clone in another locale, the global locale stays. An unknown locale keeps the current one. |
-| Built-in `en` locale           | `ante.en` | ✅     | `name`, `weekdays`, `months` and `ordinal`, the same as Day.js's.                            |
+| Built-in `en` locale           | `yuga.en` | ✅     | `name`, `weekdays`, `months` and `ordinal`, the same as Day.js's.                            |
 | Locale-aware `startOf("week")` | same      | ✅     | Uses the locale's `weekStart`, also for `endOf`, `isSame`, `isBefore` and `isAfter`.         |
 
-Day.js ships a file per locale; antejs builds any BCP 47 tag out of `Intl` on first use (`ante().locale("fr")`), with no locale files: month and weekday names (long, short, minimal), the meridiem, `weekStart` (`Intl.Locale#getWeekInfo`) and `yearStart` (CLDR's territories whose first week needs 4 days, since Node.js 26's `getWeekInfo` has no `minimalDays`). Each list of names (and the meridiem) is built on its first use, so registering a locale is cheap.
+Day.js ships a file per locale; yuga builds any BCP 47 tag out of `Intl` on first use (`yuga().locale("fr")`), with no locale files: month and weekday names (long, short, minimal), the meridiem, `weekStart` (`Intl.Locale#getWeekInfo`) and `yearStart` (CLDR's territories whose first week needs 4 days, since Node.js 26's `getWeekInfo` has no `minimalDays`). Each list of names (and the meridiem) is built on its first use, so registering a locale is cheap.
 
-Like Day.js's `ru`, `uk` and `pl` files (`months.f` and `months.s`), `Intl` locales also have the month names used in a date where they differ (Russian's genitive `15 мая` next to `май`, read off `Intl` formatting a day with its month). `MMMM` and `MMM` use them when the template has a day before the month, with Day.js's own rule (`/D[oD]?(\[[^[\]]*\]|\s)+MMMM?/`, tested against the whole template), and parsing reads both forms (Day.js's `customParseFormat` reads December in a date as month 24, December of the next year; antejs reads it as December, the same as Moment.js). Custom locale objects only have the standalone names. `Intl` has no ordinal suffixes, so only English has them. A locale object (`ante.locale({ name, months, … })`) overrides `Intl`.
+Like Day.js's `ru`, `uk` and `pl` files (`months.f` and `months.s`), `Intl` locales also have the month names used in a date where they differ (Russian's genitive `15 мая` next to `май`, read off `Intl` formatting a day with its month). `MMMM` and `MMM` use them when the template has a day before the month, with Day.js's own rule (`/D[oD]?(\[[^[\]]*\]|\s)+MMMM?/`, tested against the whole template), and parsing reads both forms (Day.js's `customParseFormat` reads December in a date as month 24, December of the next year; yuga reads it as December, the same as Moment.js). Custom locale objects only have the standalone names. `Intl` has no ordinal suffixes, so only English has them. A locale object (`yuga.locale({ name, months, … })`) overrides `Intl`.
 
 ### Intl versus Day.js's locale files
 
@@ -158,7 +158,7 @@ Tested over every month, the first week of each month, and 3 times of day (`test
 
 | Locale  | Templates that differ                              | Why                                                                                                                                                                                                                                                                                                                                                             |
 | ------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `en`    | none                                               | `ante.en` is Day.js's `en`.                                                                                                                                                                                                                                                                                                                                     |
+| `en`    | none                                               | `yuga.en` is Day.js's `en`.                                                                                                                                                                                                                                                                                                                                     |
 | `en-gb` | `MMM`, `D MMM`                                     | Intl abbreviates September as "Sept".                                                                                                                                                                                                                                                                                                                           |
 | `fr`    | `Do`, `Do MMMM`                                    | Day.js's ordinal is "1er", Intl has no ordinals.                                                                                                                                                                                                                                                                                                                |
 | `de`    | `MMM`, `ddd`, `Do`, `Do MMMM`                      | Day.js's short names end with a period (`Jan.`, `So.`), its ordinal is "1.". In a date Intl's short months have the period too (`15. Jan.`, the same as Day.js).                                                                                                                                                                                                |
@@ -175,17 +175,17 @@ The same comparison against Moment.js's locale files is in the same test file.
 
 ## Plugin internals
 
-Day.js plugins reach into the instance and its prototype. To run Day.js-style plugins unchanged, antejs would need equivalents of:
+Day.js plugins reach into the instance and its prototype. To run Day.js-style plugins unchanged, yuga would need equivalents of:
 
-| Day.js     | Status | What plugins use it for                                                                                   |
-| ---------- | ------ | --------------------------------------------------------------------------------------------------------- |
-| `$utils()` | ❌     | Unit normalizing, padding, month-difference and other helpers.                                            |
-| `$g()`     | ❌     | Shared getter/setter used by the unit methods.                                                            |
-| `$set()`   | ❌     | Mutating setter used inside `set`, `startOf` and plugins.                                                 |
-| `init()`   | ❌     | Re-reads the fields from `$d`. antejs's equivalent is `ante.$.cascade`, which reads `$epoch` and `$zone`. |
-| `parse()`  | ❌     | Overridden by parsing plugins such as `customParseFormat` and `utc`.                                      |
+| Day.js     | Status | What plugins use it for                                                                                 |
+| ---------- | ------ | ------------------------------------------------------------------------------------------------------- |
+| `$utils()` | ❌     | Unit normalizing, padding, month-difference and other helpers.                                          |
+| `$g()`     | ❌     | Shared getter/setter used by the unit methods.                                                          |
+| `$set()`   | ❌     | Mutating setter used inside `set`, `startOf` and plugins.                                               |
+| `init()`   | ❌     | Re-reads the fields from `$d`. yuga's equivalent is `yuga.$.cascade`, which reads `$epoch` and `$zone`. |
+| `parse()`  | ❌     | Overridden by parsing plugins such as `customParseFormat` and `utc`.                                    |
 
-antejs exposes its internals through `ante.$` (`zone`, `parse`, `cascade`, `short`, `wall`, `tokensMap`, `format`) and `Ante.create(epoch, zone?, zoned?, locale?)` instead, so Day.js plugins would need porting rather than running as-is.
+yuga exposes its internals through `yuga.$` (`zone`, `parse`, `cascade`, `short`, `wall`, `tokensMap`, `format`) and `Yuga.create(epoch, zone?, zoned?, locale?)` instead, so Day.js plugins would need porting rather than running as-is.
 
 ## Intentional differences
 
@@ -200,14 +200,14 @@ antejs exposes its internals through `ante.$` (`zone`, `parse`, `cascade`, `shor
 9. `utcOffset()` of an invalid instance is `NaN` in every time zone (Day.js's `utc` plugin gives `0` in UTC).
 10. Meridiems (`A` / `a`) parse case-insensitively against the locale's own words, and any other word is invalid (Day.js's `en` is case-sensitive and ignores unknown words).
 
-## What antejs has that Day.js core doesn't
+## What yuga has that Day.js core doesn't
 
-- Custom format parsing in core (`ante(value, format, locale?)`), Day.js's `customParseFormat` plugin, plus `X` / `x`.
-- Time zones in core: `ante.tz(value, zone)`, `.tz(zone, keepLocalTime?)`, `.tz()`, `.utc()` and `.local()` (Day.js's `utc` and `timezone` plugins), without building `Intl` formatters on hot paths.
-- Native `Temporal` inputs and outputs: `ante(zonedDateTime)` keeps its time zone; `toTemporal()`, `toInstant()` and `toPlainDate()`.
+- Custom format parsing in core (`yuga(value, format, locale?)`), Day.js's `customParseFormat` plugin, plus `X` / `x`.
+- Time zones in core: `yuga.tz(value, zone)`, `.tz(zone, keepLocalTime?)`, `.tz()`, `.utc()` and `.local()` (Day.js's `utc` and `timezone` plugins), without building `Intl` formatters on hot paths.
+- Native `Temporal` inputs and outputs: `yuga(zonedDateTime)` keeps its time zone; `toTemporal()`, `toInstant()` and `toPlainDate()`.
 - Every `Intl` locale without locale files.
 - `week()` (ISO) and `quarter()` getters and setters, the `isoWeek` unit, and the `Do Q w ww W WW` format tokens (plugins in Day.js).
 - `isSameOrBefore` and `isSameOrAfter`, plugins in Day.js.
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
-- A readable `console.log` in Node.js (`Ante<2024-05-15T10:20:30.040-04:00 America/New_York>`).
+- A readable `console.log` in Node.js (`Yuga<2024-05-15T10:20:30.040-04:00 America/New_York>`).
 - Size: 6.15 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.

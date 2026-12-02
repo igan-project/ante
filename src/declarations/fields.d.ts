@@ -1,22 +1,22 @@
-import "@igan/ante";
+import "yuga";
 
-declare module "@igan/ante" {
-  export namespace ante {
+declare module "yuga" {
+  export namespace yuga {
     export namespace Fields {
       /**
-       * The marker of the class, made to check if a type provided is an instance of Ante.
+       * The marker of the class, made to check if a type provided is an instance of Yuga.
        *
        * @constant true
        */
-      export type Marker = "$isAnteClass";
+      export type Marker = "$isYugaClass";
 
       /*
-       * A boolean that marks the Ante class and valid (not "Invalid Date").
+       * A boolean that marks the Yuga class and valid (not "Invalid Date").
        */
       export type Valid = "$valid";
 
       /**
-       * Milliseconds since the Unix Epoch, `NaN` when invalid (`ante(null)`, "Invalid Date").
+       * Milliseconds since the Unix Epoch, `NaN` when invalid (`yuga(null)`, "Invalid Date").
        */
       export type Epoch = "$epoch";
 
@@ -38,7 +38,7 @@ declare module "@igan/ante" {
 
       export type Values = Record<Unit.Short, number>;
 
-      export type Mutators = Record<Unit.Long, (value: number) => Ante>;
+      export type Mutators = Record<Unit.Long, (value: number) => Yuga>;
 
       export type Accessors = Record<Unit.Long, () => number>;
     }
@@ -57,6 +57,6 @@ declare module "@igan/ante" {
         Fields.Accessors
     > {}
 
-    export interface Ante extends Fields {}
+    export interface Yuga extends Fields {}
   }
 }

@@ -24,12 +24,12 @@ const report = process.env["REPORT"]
         "default",
         vitestReport({
           outDir: "site",
-          subject: "antejs",
-          repository: "https://github.com/igan-project/ante",
-          footer: "antejs is part of igan, a set of libraries for calendars and scheduling.",
+          subject: "yuga",
+          repository: "https://github.com/igan-project/yuga",
+          footer: "yuga is part of igan, a set of libraries for calendars and scheduling.",
           descriptions: {
             tests:
-              "Every square is one test, grouped by file. Most compare antejs against Day.js and Moment directly; the rest check behavior neither library has.",
+              "Every square is one test, grouped by file. Most compare yuga against Day.js and Moment directly; the rest check behavior neither library has.",
           },
         }),
       ],

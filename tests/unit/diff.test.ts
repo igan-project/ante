@@ -1,4 +1,4 @@
-import { Ante, ante } from "@/index.js";
+import { Yuga, yuga } from "@/index.js";
 import dayjs from "dayjs";
 import moment from "moment";
 import { describe, expect, it } from "vitest";
@@ -6,11 +6,11 @@ import { samples, zoned } from "./helpers.js";
 
 const units = ["ms", "s", "m", "h", "d", "w", "M", "Q", "y"] as const;
 
-// NOTE: Day.js reads lowercase "q" as an unknown unit (milliseconds), antejs reads it as a quarter.
+// NOTE: Day.js reads lowercase "q" as an unknown unit (milliseconds), yuga reads it as a quarter.
 const dayjsUnit = (unit: string) => (unit === "q" ? "Q" : unit) as dayjs.OpUnitType;
 
-const exact = (a: string, b: string, unit?: ante.Unit, float?: boolean) =>
-  ante(a).diff(b, unit, { exact: true, float });
+const exact = (a: string, b: string, unit?: yuga.Unit, float?: boolean) =>
+  yuga(a).diff(b, unit, { exact: true, float });
 
 /**
  * Pairs of dates, both orders are tested. `TZ` is pinned to "America/New_York" (see
@@ -44,25 +44,25 @@ describe("diff", () => {
           [a, b],
           [b, a],
         ]) {
-          expect(ante(x).diff(y, unit)).toBe(dayjs(x).diff(y, unit));
-          expect(ante(x).diff(y, unit, true)).toBe(dayjs(x).diff(y, unit, true));
-          expect(ante(x).diff(y, unit, { float: true })).toBe(dayjs(x).diff(y, unit, true));
+          expect(yuga(x).diff(y, unit)).toBe(dayjs(x).diff(y, unit));
+          expect(yuga(x).diff(y, unit, true)).toBe(dayjs(x).diff(y, unit, true));
+          expect(yuga(x).diff(y, unit, { float: true })).toBe(dayjs(x).diff(y, unit, true));
         }
       });
     });
 
     it("should diff 2024-05-15 and 2024-01-31 by 3.48 months", () => {
-      expect(ante("2024-05-15").diff("2024-01-31", "M", true)).toBeCloseTo(3.48, 2);
-      expect(ante("2024-05-15").diff("2024-01-31", "M")).toBe(3);
-      expect(ante("2024-01-31").diff("2024-05-15", "M")).toBe(-3);
+      expect(yuga("2024-05-15").diff("2024-01-31", "M", true)).toBeCloseTo(3.48, 2);
+      expect(yuga("2024-05-15").diff("2024-01-31", "M")).toBe(3);
+      expect(yuga("2024-01-31").diff("2024-05-15", "M")).toBe(-3);
     });
 
     it("should default to milliseconds", () => {
       const [a, b] = ["2024-05-15 10:20", "2024-05-14 09:10:05"];
 
-      expect(ante(a).diff(b)).toBe(dayjs(a).diff(b));
+      expect(yuga(a).diff(b)).toBe(dayjs(a).diff(b));
       // NOTE: "D" (date) is not a diff unit in Day.js (nor Moment), it is milliseconds.
-      expect(ante(a).diff(b, "D")).toBe(dayjs(a).diff(b, "D"));
+      expect(yuga(a).diff(b, "D")).toBe(dayjs(a).diff(b, "D"));
     });
 
     it.each(["Year", "MONTHS", "quarters", "Q", "q", "Days", "WEEK", "hours", "Minute", "seconds"])(
@@ -70,21 +70,21 @@ describe("diff", () => {
       (unit) => {
         const [a, b] = ["2024-05-15 10:20", "2023-01-31 09:10:05"];
 
-        expect(ante(a).diff(b, unit as ante.Unit, true)).toBe(
+        expect(yuga(a).diff(b, unit as yuga.Unit, true)).toBe(
           dayjs(a).diff(b, dayjsUnit(unit), true)
         );
       }
     );
 
     it("should diff from now when the date is omitted", () => {
-      const instance = ante("2020-01-01");
+      const instance = yuga("2020-01-01");
 
       expect(instance.diff(undefined, "d")).toBe(dayjs("2020-01-01").diff(undefined, "d"));
       expect(instance.diff()).toBeLessThan(0);
     });
 
     it("should parse every kind of parsable", () => {
-      const instance = ante("2024-05-15 10:20");
+      const instance = yuga("2024-05-15 10:20");
       const expected = dayjs("2024-05-15 10:20");
       const date = new Date(2024, 0, 31, 8);
 
@@ -94,15 +94,15 @@ describe("diff", () => {
         );
         expect(instance.diff(date, unit, true)).toBe(expected.diff(date, unit, true));
         expect(instance.diff(+date, unit, true)).toBe(expected.diff(+date, unit, true));
-        expect(instance.diff(ante(date), unit, true)).toBe(expected.diff(dayjs(date), unit, true));
+        expect(instance.diff(yuga(date), unit, true)).toBe(expected.diff(dayjs(date), unit, true));
       }
     });
 
     it("should be NaN when invalid", () => {
       for (const unit of units) {
-        expect(ante(null).diff("2024-01-01", unit)).toBeNaN();
-        expect(ante("2024-01-01").diff(null, unit, true)).toBeNaN();
-        expect(ante("2024-01-01").diff("nope", unit, { exact: true })).toBeNaN();
+        expect(yuga(null).diff("2024-01-01", unit)).toBeNaN();
+        expect(yuga("2024-01-01").diff(null, unit, true)).toBeNaN();
+        expect(yuga("2024-01-01").diff("nope", unit, { exact: true })).toBeNaN();
       }
       // NOTE: Day.js gives `0` for months, quarters and years (its month difference ends in `|| 0`).
       expect(dayjs(null).diff("2024-01-01", "M")).toBe(0);
@@ -110,8 +110,8 @@ describe("diff", () => {
     });
 
     it("should never return -0", () => {
-      expect(Object.is(ante("2024-01-01").diff("2024-01-01 00:00:00.001", "s"), 0)).toBe(true);
-      expect(Object.is(ante("2024-01-15").diff("2024-01-15", "M", true), 0)).toBe(true);
+      expect(Object.is(yuga("2024-01-01").diff("2024-01-01 00:00:00.001", "s"), 0)).toBe(true);
+      expect(Object.is(yuga("2024-01-15").diff("2024-01-15", "M", true), 0)).toBe(true);
     });
   });
 
@@ -159,7 +159,7 @@ describe("diff", () => {
     it("should compare in the instance's time zone", () => {
       // NOTE: Jan 31 22:00 in New York is Feb 1 12:00 in Tokyo.
       const tokyo = zoned("2024-03-01T12:00", "Asia/Tokyo");
-      const newYork = ante("2024-01-31 22:00");
+      const newYork = yuga("2024-01-31 22:00");
 
       expect(tokyo.diff(newYork, "M", true)).toBe(1);
       expect(tokyo.diff(newYork, "d")).toBe(29);
@@ -174,7 +174,7 @@ describe("diff", () => {
       // NOTE: Feb 29 + 1 month is Mar 29, 2 days short of Mar 31. Day.js anchors on Mar 31 - 1
       // month (Feb 29) instead and gives exactly 1.
       expect(exact("2024-03-31", "2024-02-29", "M", true)).toBe(1 + 2 / 31);
-      expect(ante("2024-03-31").diff("2024-02-29", "M", true)).toBe(1);
+      expect(yuga("2024-03-31").diff("2024-02-29", "M", true)).toBe(1);
       expect(exact("2024-02-28", "2024-01-31", "M")).toBe(0);
       expect(exact("2024-05-15", "2024-01-31", "M")).toBe(3);
       expect(exact("2024-05-15", "2024-01-31", "M", true)).toBeCloseTo(3 + 15 / 31, 10);
@@ -212,7 +212,7 @@ describe("diff", () => {
     it("should diff instances in different time zones", () => {
       const tokyo = zoned("2024-03-01T12:00", "Asia/Tokyo");
 
-      expect(tokyo.diff(ante("2024-01-31 22:00"), "M", { exact: true })).toBe(1);
+      expect(tokyo.diff(yuga("2024-01-31 22:00"), "M", { exact: true })).toBe(1);
     });
   });
 
@@ -233,8 +233,8 @@ describe("diff", () => {
       const others = samples(8, 30);
 
       for (const [index, epoch] of samples(7, 30).entries()) {
-        const a = Ante.create(epoch, zone);
-        const b = Ante.create(others[index] as number, zone);
+        const a = Yuga.create(epoch, zone);
+        const b = Yuga.create(others[index] as number, zone);
         const start = b.$Temporal as Temporal.ZonedDateTime;
         const end = a.$Temporal as Temporal.ZonedDateTime;
 
@@ -243,8 +243,8 @@ describe("diff", () => {
             .until(end, { largestUnit: temporalUnit })
             .total({ unit: temporalUnit, relativeTo: start });
 
-          expect(a.diff(b, unit as ante.Unit, { exact: true, float: true })).toBe(total + 0);
-          expect(a.diff(b, unit as ante.Unit, { exact: true })).toBe(Math.trunc(total) + 0);
+          expect(a.diff(b, unit as yuga.Unit, { exact: true, float: true })).toBe(total + 0);
+          expect(a.diff(b, unit as yuga.Unit, { exact: true })).toBe(Math.trunc(total) + 0);
         }
 
         const months = start.until(end, { largestUnit: "month" }).total({
@@ -260,7 +260,7 @@ describe("diff", () => {
     it("should diff the instance's time zone against another one's", () => {
       // NOTE: `that` is moved into the instance's time zone first, the same as the default mode.
       const tokyo = zoned("2024-03-31T12:00", "Asia/Tokyo");
-      const newYork = ante("2024-02-29 22:00");
+      const newYork = yuga("2024-02-29 22:00");
       const start = Temporal.ZonedDateTime.from("2024-02-29T22:00[America/New_York]").withTimeZone(
         "Asia/Tokyo"
       );
@@ -278,7 +278,7 @@ describe("diff", () => {
       }
       // NOTE: Mar 1 12:00 to Mar 31 12:00 in Tokyo.
       expect(tokyo.diff(newYork, "d", { exact: true })).toBe(30);
-      expect(tokyo.diff(ante("2024-02-29 22:00").$epoch, "M", { exact: true, float: true })).toBe(
+      expect(tokyo.diff(yuga("2024-02-29 22:00").$epoch, "M", { exact: true, float: true })).toBe(
         30 / 31
       );
     });
@@ -287,16 +287,16 @@ describe("diff", () => {
       // NOTE: "D" (date) and unknown units aren't Temporal units, they fall back to milliseconds the
       // same as the default mode.
       expect(exact("2024-05-15", "2024-05-14", "D")).toBe(864e5);
-      expect(exact("2024-05-15", "2024-05-14", "foo" as ante.Unit)).toBe(864e5);
+      expect(exact("2024-05-15", "2024-05-14", "foo" as yuga.Unit)).toBe(864e5);
       expect(exact("2024-03-11", "2024-03-10", "D")).toBe(23 * 36e5);
       expect(exact("2024-05-15", "2024-05-14", undefined, true)).toBe(864e5);
     });
 
     it("should only read float and exact from the options", () => {
-      expect(ante("2024-05-15").diff("2024-05-14 12:00", "d", {})).toBe(0);
-      expect(ante("2024-05-15").diff("2024-05-14 12:00", "d", { float: true })).toBe(0.5);
-      expect(ante("2024-05-15").diff("2024-05-14 12:00", "d", false)).toBe(0);
-      expect(ante("2024-05-15").diff("2024-05-14 12:00", "d", { exact: false, float: true })).toBe(
+      expect(yuga("2024-05-15").diff("2024-05-14 12:00", "d", {})).toBe(0);
+      expect(yuga("2024-05-15").diff("2024-05-14 12:00", "d", { float: true })).toBe(0.5);
+      expect(yuga("2024-05-15").diff("2024-05-14 12:00", "d", false)).toBe(0);
+      expect(yuga("2024-05-15").diff("2024-05-14 12:00", "d", { exact: false, float: true })).toBe(
         0.5
       );
     });
@@ -308,26 +308,26 @@ describe("diff", () => {
       expect(dayjs("2024-05-15").diff("2024-01-31", "q" as dayjs.OpUnitType)).toBe(
         +dayjs("2024-05-15") - +dayjs("2024-01-31")
       );
-      expect(ante("2024-05-15").diff("2024-01-31", "q")).toBe(1);
+      expect(yuga("2024-05-15").diff("2024-01-31", "q")).toBe(1);
       // NOTE: 3 months from Jan 31 is Apr 30, plus 15 days of the 31 to May 31.
-      expect(ante("2024-05-15").diff("2024-01-31", "q", true)).toBeCloseTo((3 + 15 / 31) / 3, 12);
-      expect(ante("2024-01-31").diff("2024-05-15", "q")).toBe(-1);
-      expect(ante("2024-07-31").diff("2024-01-31", "q", { exact: true })).toBe(2);
+      expect(yuga("2024-05-15").diff("2024-01-31", "q", true)).toBeCloseTo((3 + 15 / 31) / 3, 12);
+      expect(yuga("2024-01-31").diff("2024-05-15", "q")).toBe(-1);
+      expect(yuga("2024-07-31").diff("2024-01-31", "q", { exact: true })).toBe(2);
     });
 
     it("should keep years 0-99 as written", () => {
       // NOTE: Day.js reads "0050" as 1950, so the same strings diff 1900 years apart there.
-      expect(ante("0050-01-01").diff("1950-01-01", "y")).toBe(-1900);
+      expect(yuga("0050-01-01").diff("1950-01-01", "y")).toBe(-1900);
       expect(dayjs("0050-01-01").diff("1950-01-01", "y")).toBe(0);
-      expect(ante("0050-03-01").diff("0049-03-01", "M")).toBe(12);
-      expect(ante("0050-03-01").diff("0049-03-01", "d")).toBe(365);
-      expect(ante("0004-03-01").diff("0004-02-01", "d")).toBe(29);
-      expect(ante("0100-01-01").diff("0099-12-31", "h")).toBe(24);
+      expect(yuga("0050-03-01").diff("0049-03-01", "M")).toBe(12);
+      expect(yuga("0050-03-01").diff("0049-03-01", "d")).toBe(365);
+      expect(yuga("0004-03-01").diff("0004-02-01", "d")).toBe(29);
+      expect(yuga("0100-01-01").diff("0099-12-31", "h")).toBe(24);
     });
 
     it("should be NaN for every unit and mode when invalid", () => {
-      // NOTE: Day.js gives `0` for invalid months, quarters and years, antejs (like Moment) `NaN`.
-      for (const unit of [undefined, ...units, "q", "D", "foo"] as (ante.Unit | undefined)[]) {
+      // NOTE: Day.js gives `0` for invalid months, quarters and years, yuga (like Moment) `NaN`.
+      for (const unit of [undefined, ...units, "q", "D", "foo"] as (yuga.Unit | undefined)[]) {
         for (const options of [
           undefined,
           false,
@@ -335,9 +335,9 @@ describe("diff", () => {
           { exact: true },
           { exact: true, float: true },
         ]) {
-          expect(ante(null).diff("2024-01-01", unit, options)).toBeNaN();
-          expect(ante("2024-01-01").diff(new Date(Number.NaN), unit, options)).toBeNaN();
-          expect(ante(Number.NaN).diff(Number.NaN, unit, options)).toBeNaN();
+          expect(yuga(null).diff("2024-01-01", unit, options)).toBeNaN();
+          expect(yuga("2024-01-01").diff(new Date(Number.NaN), unit, options)).toBeNaN();
+          expect(yuga(Number.NaN).diff(Number.NaN, unit, options)).toBeNaN();
         }
       }
       for (const unit of ["M", "Q", "y"] as const) {
@@ -355,10 +355,10 @@ describe("diff", () => {
     it.each(propertyUnits)("should diff an added amount of %s back to the amount", (unit) => {
       epochs.forEach((epoch, index) => {
         const amount = amounts[index % amounts.length] as number;
-        const instance = ante(epoch);
+        const instance = yuga(epoch);
         const added = instance.add(amount, unit);
         // NOTE: Day.js core doesn't add quarters, and its months move a time out of a DST gap on
-        // the 1st of the target month (see manipulate.test.ts), Moment adds them the same as antejs.
+        // the 1st of the target month (see manipulate.test.ts), Moment adds them the same as yuga.
         const expected =
           unit === "M" || unit === "q" || unit === "y"
             ? moment(epoch).add(amount, unit === "q" ? "Q" : unit)
@@ -383,8 +383,8 @@ describe("diff", () => {
         const b = others[index] as number;
 
         for (const unit of [...units, "q"] as const) {
-          expect(ante(a).diff(b, unit, true)).toBe(dayjs(a).diff(b, dayjsUnit(unit), true));
-          expect(ante(a).diff(b, unit)).toBe(dayjs(a).diff(b, dayjsUnit(unit)));
+          expect(yuga(a).diff(b, unit, true)).toBe(dayjs(a).diff(b, dayjsUnit(unit), true));
+          expect(yuga(a).diff(b, unit)).toBe(dayjs(a).diff(b, dayjsUnit(unit)));
         }
       }
     });
