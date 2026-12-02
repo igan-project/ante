@@ -111,6 +111,18 @@ yugajs also has `.week()` (the ISO week) and `.quarter()`, which Day.js only off
 | `.weekYear()`                      | same   | ⚠️     | The week year of the locale's `weekStart` and `yearStart`. Day.js's `week()` is 0 in the last millisecond before the first week, yugajs is exact. |
 | `.isoWeeksInYear()`                | same   | ✅     | 52 or 53, without Day.js's `isLeapYear` plugin.                                                                                                   |
 
+### Helper extensions
+
+Five small extensions, one each so apps load only what they use, compared against Day.js's plugins over leap and common years (centuries included), the year ends, DST days and five time zones (`tests/unit/helpers-extensions.test.ts`). They read the instance's cached fields in its time zone.
+
+| Day.js                           | yugajs                                  | Status | Notes                                                                                                                                                                                                                                       |
+| -------------------------------- | --------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.dayOfYear()` / `.dayOfYear(n)` | same, `yugajs/extension/day-of-year`    | ✅     | 1 to 366, the setter adds the difference in days. `NaN` when invalid.                                                                                                                                                                       |
+| `.isLeapYear()`                  | same, `yugajs/extension/is-leap-year`   | ✅     | `false` when invalid.                                                                                                                                                                                                                       |
+| `.toArray()`                     | same, `yugajs/extension/to-array`       | ✅     | `[year, month, date, hour, minute, second, millisecond]`, month 0-based.                                                                                                                                                                    |
+| `.toObject()`                    | same, `yugajs/extension/to-object`      | ✅     | `{ years, months, date, hours, minutes, seconds, milliseconds }`.                                                                                                                                                                           |
+| `.milliseconds()` … `.dates()`   | same, `yugajs/extension/plural-get-set` | ⚠️     | Aliases of the singular getters and setters. **Intentional:** `weeks()` and `isoWeeks()` are the ISO week (core's `week()`, so `isoWeeks()` doesn't need the weeks extension); Day.js's `weeks()` is its `weekOfYear` plugin's locale week. |
+
 ## Manipulate
 
 | Day.js                    | yugajs           | Status | Notes                                                                                                                                                                                                                   |
@@ -304,6 +316,7 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 13. `utcOffset(offset)` is exact across the DST changes of the system's time zone, and `"+05"` is `+05:00` (Day.js is an hour off, and gives an invalid date for `"+05"`).
 14. `tz.setDefault(zone)` is the time zone of every new instance that doesn't set one (Day.js only uses it for `dayjs.tz`).
 15. `offsetName()` is the name in the instance's time zone, `"UTC"` for UTC instances (Day.js gives the system's name for them), and throws a `RangeError` when invalid.
+16. `weeks()` and `isoWeeks()` of `yugajs/extension/plural-get-set` are the ISO week, aliases of `week()` (Day.js's `weeks()` is the locale's week from `weekOfYear`).
 
 ## What yugajs has that Day.js core doesn't
 
