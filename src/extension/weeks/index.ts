@@ -1,0 +1,109 @@
+import { yuga as core } from "yugajs";
+
+type Instance = core.Yuga;
+
+declare module "yugajs" {
+  export namespace yuga {
+    interface Yuga {
+      /**
+       * The day of the week by the locale's `weekStart`, 0 is the first day of the locale's week
+       * (Sunday in `en`, Monday in `en-gb`). The setter moves within the week the same as
+       * `day(n)`.
+       */
+      weekday(): number;
+      weekday(value: number): yuga.Yuga;
+
+      /**
+       * The ISO day of the week, Monday is 1 and Sunday is 7. The setter moves within the Monday to
+       * Sunday week.
+       */
+      isoWeekday(): number;
+      isoWeekday(value: number): yuga.Yuga;
+
+      /**
+       * The ISO week of the year, an alias of `week()` for Day.js code.
+       */
+      isoWeek(): number;
+      isoWeek(value: number): yuga.Yuga;
+
+      /**
+       * The year the ISO week belongs to (December 30th 2024 is in 2025).
+       */
+      isoWeekYear(): number;
+
+      /**
+       * The year the week belongs to by the locale's `weekStart` and `yearStart`.
+       */
+      weekYear(): number;
+
+      /**
+       * The number of ISO weeks in the year, 52 or 53.
+       */
+      isoWeeksInYear(): 52 | 53;
+    }
+  }
+}
+
+/**
+ * The year the week of an instance belongs to, for weeks starting on `weekStart` (0 is Sunday)
+ * whose first week of the year has at least `yearStart` days in it (the same arguments as
+ * `core.$.weekOfYear`, ISO weeks are 1 and 4). `NaN` when invalid.
+ *
+ * NOTE: Derived from the week number, so the week and its year can't disagree: the first week of
+ * January that is numbered 52 or 53 belongs to the previous year, and week 1 in December to the
+ * next.
+ */
+export const weekYear = (instance: Instance, weekStart: number, yearStart: number): number => {
+  const { y, M } = instance;
+  const week = core.$.weekOfYear(instance, weekStart, yearStart);
+
+  return M === 11 && week === 1 ? y + 1 : M === 0 && week > 51 ? y - 1 : y;
+};
+
+/**
+ * The first day of the week of an instance's locale (0 is Sunday).
+ */
+const weekStartOf = (instance: Instance): number =>
+  (core.locales[instance.locale()] ?? core.en).weekStart ?? 0;
+
+/**
+ * Week getters and setters from Day.js's `weekday`, `isoWeek`, `weekYear` and `isoWeeksInYear`
+ * plugins. `yugajs/extension/weeks`.
+ */
+export const weeks: core.Extension<undefined> = (_, Yuga) => {
+  const { prototype } = Yuga;
+
+  prototype.weekday = function (this: Instance, value?: number): number | Instance {
+    const weekday = (this.d - weekStartOf(this) + 7) % 7;
+
+    return value === undefined ? weekday : this.add(value - weekday, "day");
+  } as Instance["weekday"];
+
+  prototype.isoWeekday = function (this: Instance, value?: number): number | Instance {
+    // NOTE: Invalid is `NaN` (Day.js's `day() || 7` reads it as Sunday).
+    const weekday = this.d || (this.isValid() ? 7 : NaN);
+
+    return value === undefined ? weekday : this.add(value - weekday, "day");
+  } as Instance["isoWeekday"];
+
+  // NOTE: Core's `week()` is the ISO week and has the same setter.
+  prototype.isoWeek = prototype.week;
+
+  prototype.isoWeekYear = function (this: Instance): number {
+    return weekYear(this, 1, 4);
+  };
+
+  prototype.weekYear = function (this: Instance): number {
+    const { weekStart, yearStart } = core.locales[this.locale()] ?? core.en;
+
+    return weekYear(this, weekStart ?? 0, yearStart ?? 1);
+  };
+
+  prototype.isoWeeksInYear = function (this: Instance): 52 | 53 {
+    // NOTE: A year has 53 ISO weeks when it ends on a Thursday, or on a Friday in a leap year.
+    const { y } = this;
+    const last = this.endOf("year").d;
+
+    return last === 4 || (last === 5 && !(y % 4) && (y % 100 || !(y % 400))) ? 53 : 52;
+  };
+};
