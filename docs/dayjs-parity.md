@@ -254,6 +254,22 @@ The same comparison against Moment.js's locale files is in the same test file.
 
 `en` is Day.js's English ("a few seconds ago"). Other locales use `Intl.RelativeTimeFormat` with `numeric: "always"` ("il y a 2 heures"), and `withoutSuffix` uses `Intl.NumberFormat` long units ("2 heures"), since the relative format's parts can't drop the suffix. A custom locale `Intl` can't build uses the English strings. Differences from Day.js: invalid instances give the locale's `invalidDate` ("Invalid Date") rather than "NaN years ago", and Day.js's locales that ship their own `relativeTime` words (`en-gb`'s, "a few seconds ago") read from `Intl` here. `relativeWords(measure, locale, withoutSuffix?, config?)` is exported for reuse (a duration's `humanize`).
 
+## Array and object support extensions
+
+`yuga.extend(arraySupport)` from `yugajs/extension/array-support` and `yuga.extend(objectSupport)` from `yugajs/extension/object-support`, Day.js's `arraySupport` and `objectSupport` plugins. Both wrap `yuga.$.parse`, and objectSupport wraps `set`, `add` and `subtract`, delegating to the previous ones for anything that isn't theirs. Compared against Day.js's plugins (including `utc`).
+
+| Day.js                                               | yugajs     | Status | Notes                                                                                                                                                                                      |
+| ---------------------------------------------------- | ---------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `dayjs([2024, 4, 15, 10, 20, 30, 40])`               | same       | ✅     | The `Date` constructor's order, month 0-based. `[]` is now, `[2024]` is January 1st, missing parts are the start, overflow carries (`[2024, 13]`).                                         |
+| `dayjs.utc([…])`                                     | same       | ✅     | Also `yuga.tz([…], zone)` and `yuga([…], { zone })`: the wall clock is read in the instance's time zone.                                                                                   |
+| Years 0-99 in arrays and objects (read as 1900-1999) | as written | ⚠️     | See difference 16.                                                                                                                                                                         |
+| `dayjs({ year, month, date, hour, … })`              | same       | ✅     | Day.js's unit names (`y`, `years`, `Month`), only plain objects (`constructor.name === "Object"`). `{}` is now.                                                                            |
+| `day` / `d` in an object                             | same       | ✅     | The date of the month, as in Day.js (`set({ day })` is the weekday, as everywhere).                                                                                                        |
+| Defaults of an object                                | same       | ✅     | Missing parts are the start, except that the ones above the greatest unit given are now (`{ hour: 10 }` is today at 10:00). Falsy values count as missing (`year: 0` is the current year). |
+| `.set({ … })`, `.add({ … })`, `.subtract({ … })`     | same       | ✅     | Applied in the object's key order (`{ months: 1, days: 1 }` and `{ days: 1, months: 1 }` differ on January 30th).                                                                          |
+
+"Now" in an object is read in the instance's time zone (Day.js reads the system's, or UTC for `dayjs.utc`).
+
 ## Plugin internals
 
 Day.js plugins reach into the instance and its prototype. To run Day.js-style plugins unchanged, yugajs would need equivalents of:
@@ -304,6 +320,7 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 13. `utcOffset(offset)` is exact across the DST changes of the system's time zone, and `"+05"` is `+05:00` (Day.js is an hour off, and gives an invalid date for `"+05"`).
 14. `tz.setDefault(zone)` is the time zone of every new instance that doesn't set one (Day.js only uses it for `dayjs.tz`).
 15. `offsetName()` is the name in the instance's time zone, `"UTC"` for UTC instances (Day.js gives the system's name for them), and throws a `RangeError` when invalid.
+16. Years 0-99 in arrays and objects (the `yugajs/extension/array-support` and `yugajs/extension/object-support` extensions) stay as written, `[50, 0, 1]` is the year 50 (Day.js reads it as 1950, like the `Date` constructor). "Now" of an object is read in the instance's time zone.
 
 ## What yugajs has that Day.js core doesn't
 
