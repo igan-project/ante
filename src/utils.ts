@@ -392,7 +392,11 @@ export const utils: yuga.Utils = {
       // NOTE: Strings in UTC or with an offset skip the regex, it can't match a `+` or a `-` after
       // the time separator (and backtracks a lot to find out). The offset and the separator are
       // found apart, as one regex (`[t\s].*<offset>$`) is quadratic on long runs of whitespace.
-      const offset = /z$/i.test(parsable) ? undefined : /[+-]\d\d:?\d\d$/.exec(parsable);
+      // NOTE: perf, a trailing "z" or "Z" (`| 32` lowercases it) is checked without a regex.
+      const offset =
+        (parsable.charCodeAt(parsable.length - 1) | 32) === 122
+          ? undefined
+          : /[+-]\d\d:?\d\d$/.exec(parsable);
       const separator = offset ? parsable.search(/[t\s]/i) : -1;
       if (offset !== undefined && (separator < 0 || separator > offset!.index)) {
         const match = REGEX_PARSE.exec(parsable);

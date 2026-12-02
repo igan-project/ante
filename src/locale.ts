@@ -56,18 +56,101 @@ export type Formats = yuga.Locale & {
 };
 
 /**
+ * A part of a date as an `Intl` format writes it (the month name, the day period).
+ */
+const partOf = (format: Intl.DateTimeFormat, date: Date | number, type: string): string =>
+  format.formatToParts(date).find((part) => part.type === type)!.value;
+
+/**
+ * The getters of `Intl` locales, shared by all of them (they read the locale's `name`). By index:
+ * the long and short months, the long, short and narrow weekdays, the short and long months in a
+ * date (the month part of a date with its day), then `weekStart`, `yearStart` and `ordinal`.
+ *
+ * NOTE: perf, building formatters and `Intl.Locale`s is slow, each part is built on its first read
+ * (most locales are only used for a few tokens). It then replaces its getter, a plain property is
+ * as fast to read as the parts of other locales. The names in a date aren't enumerable, so
+ * spreading an `Intl` locale into a custom one doesn't keep them.
+ */
+const getters: PropertyDescriptorMap = {};
+
+[
+  "months",
+  "monthsShort",
+  "weekdays",
+  "weekdaysShort",
+  "weekdaysMin",
+  "$monthsShort",
+  "$months",
+  "weekStart",
+  "yearStart",
+  "ordinal",
+].forEach((key, index) => {
+  getters[key] = {
+    configurable: true,
+    enumerable: index < 5 || index > 6,
+    get(this: Formats) {
+      const { name } = this;
+      let value: unknown;
+
+      if (index > 6) {
+        const tag = <Intl.Locale & { getWeekInfo(): { firstDay: number } }>new Intl.Locale(name);
+
+        value =
+          index > 8
+            ? tag.language === "en"
+              ? ordinal
+              : String
+            : index > 7
+              ? // NOTE: Day.js's `yearStart`, the days of the new year the first week needs. Intl's
+                // `minimalDays` is gone in Node.js 26, so it is CLDR's territories whose first week
+                // needs 4 days, the rest need 1.
+                MIN_DAYS_4.includes(<string>tag.maximize().region)
+                ? 4
+                : 1
+              : // NOTE: Intl's `firstDay` is 1 (Monday) to 7 (Sunday), Day.js's `weekStart` is 0
+                // (Sunday) to 6.
+                tag.getWeekInfo().firstDay % 7;
+      } else {
+        // NOTE: Months of 2000 and the week starting on Sunday, January 2nd 2000.
+        const isMonth = index < 2 || index > 4;
+        const type = isMonth ? "month" : "weekday";
+        const format = new Intl.DateTimeFormat(name, {
+          [type]: index % 2 ? "short" : index === 4 ? "narrow" : "long",
+          day: index > 4 ? "numeric" : undefined,
+        });
+        const names = Array.from({ length: isMonth ? 12 : 7 }, (_, at) =>
+          partOf(format, isMonth ? new Date(2000, at) : new Date(2000, 0, at + 2), type)
+        );
+
+        value =
+          // NOTE: Narrow names are ambiguous in some languages ("S" is both Sunday and Saturday),
+          // those use the first 2 letters of the short names instead ("Su", "Sa"), the same as most
+          // Day.js locales.
+          index === 4 && new Set(names).size < 7
+            ? this.weekdaysShort!.map((short) => short.slice(0, 2))
+            : // NOTE: The names in a date are only kept when they differ from the standalone ones,
+              // and aren't numbers (Czech's short month in a date is "1", Japanese's long one too).
+              index > 4 &&
+                (/\d/.test(names.join()) ||
+                  names.join() === this[index > 5 ? "months" : "monthsShort"]!.join())
+              ? undefined
+              : names;
+      }
+
+      Object.defineProperty(this, key, { value, writable: true });
+
+      return value;
+    },
+  };
+});
+
+/**
  * Builds a locale out of `Intl`, `undefined` when the tag is invalid or unsupported.
  *
  * NOTE: Names are standalone forms (Russian's nominative "май"), plus the month names used in a
  * date where they differ (its genitive "мая", see `Formats`). There's no `Intl` API for ordinal
  * suffixes so only English has them.
  */
-/**
- * A part of a date as an `Intl` format writes it (the month name, the day period).
- */
-const partOf = (format: Intl.DateTimeFormat, date: Date | number, type: string): string =>
-  format.formatToParts(date).find((part) => part.type === type)!.value;
-
 const fromIntl = (name: string): yuga.Locale | undefined => {
   try {
     if (!Intl.DateTimeFormat.supportedLocalesOf(name).length) return undefined;
@@ -76,85 +159,22 @@ const fromIntl = (name: string): yuga.Locale | undefined => {
     return undefined;
   }
 
-  const tag = <Intl.Locale & { getWeekInfo(): { firstDay: number } }>new Intl.Locale(name);
-  // NOTE: Months of 2000 and the week starting on Sunday, January 2nd 2000. By index (see the getters
-  // below): the long and short months, the long, short and narrow weekdays, then the short and long
-  // months in a date (the month part of a date with its day).
-  const names = (index: number): string[] => {
-    const isMonth = index < 2 || index > 4;
-    const type = isMonth ? "month" : "weekday";
-    const format = new Intl.DateTimeFormat(name, {
-      [type]: index % 2 ? "short" : index === 4 ? "narrow" : "long",
-      day: index > 4 ? "numeric" : undefined,
-    });
-
-    return Array.from({ length: isMonth ? 12 : 7 }, (_, at) =>
-      partOf(format, isMonth ? new Date(2000, at) : new Date(2000, 0, at + 2), type)
-    );
-  };
   let periods: string[] | undefined;
-  const intl = <Formats>{
-    name,
-    // NOTE: Intl's `firstDay` is 1 (Monday) to 7 (Sunday), Day.js's `weekStart` is 0 (Sunday) to 6.
-    weekStart: tag.getWeekInfo().firstDay % 7,
-    // NOTE: Day.js's `yearStart`, the days of the new year the first week needs. Intl's
-    // `minimalDays` is gone in Node.js 26, so it is CLDR's territories whose first week needs 4 days,
-    // the rest need 1.
-    yearStart: MIN_DAYS_4.includes(<string>tag.maximize().region) ? 4 : 1,
-    meridiem: (hour, _, isLowercase) => {
-      const period = (periods ??= ((format) =>
-        [0, 12].map((at) => partOf(format, new Date(2000, 0, 1, at), "dayPeriod")))(
-        new Intl.DateTimeFormat(name, { hour: "numeric", hour12: true })
-      ))[hour < 12 ? 0 : 1]!;
 
-      return isLowercase ? period.toLowerCase() : period.toUpperCase();
-    },
-    ordinal: tag.language === "en" ? ordinal : String,
-  };
+  return Object.defineProperties(
+    <Formats>{
+      name,
+      meridiem: (hour, _, isLowercase) => {
+        const period = (periods ??= ((format) =>
+          [0, 12].map((at) => partOf(format, new Date(2000, 0, 1, at), "dayPeriod")))(
+          new Intl.DateTimeFormat(name, { hour: "numeric", hour12: true })
+        ))[hour < 12 ? 0 : 1]!;
 
-  // NOTE: perf, building formatters is slow, each list of names is built on its first read (most
-  // locales are only used for a few tokens). It then replaces its getter, a plain property is as fast
-  // to read as the names of other locales. The names in a date aren't enumerable, so spreading an
-  // `Intl` locale into a custom one doesn't keep them.
-  [
-    "months",
-    "monthsShort",
-    "weekdays",
-    "weekdaysShort",
-    "weekdaysMin",
-    "$monthsShort",
-    "$months",
-  ].forEach((key, index) =>
-    Object.defineProperty(intl, key, {
-      configurable: true,
-      enumerable: index < 5,
-      get(this: Formats) {
-        let value: string[] | undefined = names(index);
-
-        // NOTE: Narrow names are ambiguous in some languages ("S" is both Sunday and Saturday), those
-        // use the first 2 letters of the short names instead ("Su", "Sa"), the same as most Day.js
-        // locales.
-        if (index === 4 && new Set(value).size < 7) {
-          value = this.weekdaysShort!.map((short) => short.slice(0, 2));
-        }
-        // NOTE: The names in a date are only kept when they differ from the standalone ones, and
-        // aren't numbers (Czech's short month in a date is "1", Japanese's long one too).
-        if (
-          index > 4 &&
-          (/\d/.test(value.join()) ||
-            value.join() === this[index > 5 ? "months" : "monthsShort"]!.join())
-        ) {
-          value = undefined;
-        }
-
-        Object.defineProperty(this, key, { value, writable: true });
-
-        return value;
+        return isLowercase ? period.toLowerCase() : period.toUpperCase();
       },
-    })
+    },
+    getters
   );
-
-  return intl;
 };
 
 /**
