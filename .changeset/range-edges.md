@@ -8,4 +8,4 @@ Fixes at the ends of the range of dates (±8.64e15 ms), found by the fast-check 
 - `startOf` / `endOf` of hours, minutes and seconds past the range are invalid, the same as `add`, Day.js and Moment.js. `yuga(8.64e15).endOf("s")` was 8640000000000999 and valid (formatted `"0NaN-NaN-…"`).
 - `diff(…, { exact: true })` in days or longer no longer throws Temporal's `RangeError` from the ends of the range. It is still Temporal's `until` wherever Temporal can total it, and `NaN` where Temporal can't (the unit after the whole ones ends past the range).
 
-No speed change on the rest of the range, the edge handling only runs once a value is out of it. Core size: 7528 → 7598 B brotli (`pnpm size` 7.49 → 7.57 kB).
+No speed change on the rest of the range, the edge handling only runs once a value is out of it. Core size: 7600 → 7664 B brotli (`pnpm size` 7.58 → 7.64 kB).
