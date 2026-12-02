@@ -1,5 +1,5 @@
 {
-  "name": "yuga",
+  "name": "yugajs",
   "version": "0.1.0",
   "description": "Yuga is an immutable date / time / locale library built on Temporal and Intl, a modern ESM alternative to Day.js (and Moment.js) with the same API",
   "keywords": [
@@ -12,7 +12,8 @@
     "moment",
     "momentjs",
     "time",
-    "yuga"
+    "yuga",
+    "yugajs"
   ],
   "homepage": "https://vitest.igan.dev/yuga/",
   "bugs": {

@@ -1,4 +1,4 @@
-import { yuga } from "yuga";
+import { yuga } from "yugajs";
 import dayjs from "dayjs";
 import "dayjs/locale/fr.js";
 import advancedFormat from "dayjs/plugin/advancedFormat.js";
