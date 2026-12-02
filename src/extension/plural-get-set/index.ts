@@ -1,4 +1,5 @@
 import type { yuga as core } from "yugajs";
+import { weeks } from "yugajs/extension/weeks";
 
 declare module "yugajs" {
   export namespace yuga {
@@ -62,9 +63,7 @@ declare module "yugajs" {
   }
 }
 
-// NOTE: `isoWeeks` aliases `week`, core's ISO week, which is also what `isoWeek` of
-// `yugajs/extension/weeks` is. It then works without that extension, and without importing it (a
-// `yugajs/extension/*` import would load a second copy of core).
+// NOTE: `weeks` is core's `week()`, the ISO week (Day.js's is the locale week of `weekOfYear`).
 const aliases = {
   milliseconds: "millisecond",
   seconds: "second",
@@ -72,7 +71,7 @@ const aliases = {
   hours: "hour",
   days: "day",
   weeks: "week",
-  isoWeeks: "week",
+  isoWeeks: "isoWeek",
   months: "month",
   quarters: "quarter",
   years: "year",
@@ -84,6 +83,9 @@ const aliases = {
  * plugin). `yugajs/extension/plural-get-set`.
  */
 export const pluralGetSet: core.Extension<undefined> = (_, Yuga) => {
+  // NOTE: `isoWeeks` aliases `isoWeek`, installed here.
+  weeks(undefined, Yuga);
+
   const proto = Yuga.prototype as unknown as Record<string, unknown>;
 
   for (const [plural, singular] of Object.entries(aliases)) proto[plural] = proto[singular];
