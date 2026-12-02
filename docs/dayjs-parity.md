@@ -93,6 +93,19 @@ Setting a time that a DST transition skips moves forward, repeated times use the
 
 yugajs also has `.week()` (the ISO week) and `.quarter()`, which Day.js only offers through the `isoWeek` and `quarterOfYear` plugins. Day.js's `weekOfYear` plugin's `week()` is the locale week; in yugajs that is the `w` format token. `quarter(n)` keeps the month within the quarter and clamps the date like `month(n)` (May 31 `quarter(1)` is Feb 29 in 2024), and a fractional `week(n)` rounds its days the same as `isoWeek(n)` (`week(1.5)` is 3.5 days, rounded to 4; Moment.js rounds negative halves away from zero).
 
+### Weeks extension
+
+`yuga.extend(weeks)` from `yugajs/extension/weeks` adds Day.js's `weekday`, `isoWeek` and `isoWeekYear`, `weekYear` and `isoWeeksInYear` plugins' methods, compared against Day.js for every day around New Year over 12 years in `en`, `en-gb`, `de`, `fr`, `ar` and `he` (`tests/unit/weeks.test.ts`).
+
+| Day.js                             | yugajs | Status | Notes                                                                                                                                             |
+| ---------------------------------- | ------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.weekday()` / `.weekday(n)`       | same   | ✅     | 0 is the first day of the locale's `weekStart`.                                                                                                   |
+| `.isoWeekday()` / `.isoWeekday(n)` | same   | ⚠️     | Monday is 1 and Sunday 7. An invalid instance is `NaN` (Day.js reads it as 7).                                                                    |
+| `.isoWeek()` / `.isoWeek(n)`       | same   | ✅     | An alias of `week()`.                                                                                                                             |
+| `.isoWeekYear()`                   | same   | ✅     |                                                                                                                                                   |
+| `.weekYear()`                      | same   | ⚠️     | The week year of the locale's `weekStart` and `yearStart`. Day.js's `week()` is 0 in the last millisecond before the first week, yugajs is exact. |
+| `.isoWeeksInYear()`                | same   | ✅     | 52 or 53, without Day.js's `isLeapYear` plugin.                                                                                                   |
+
 ## Manipulate
 
 | Day.js                    | yugajs           | Status | Notes                                                                                                                                                                                                                   |

@@ -291,6 +291,28 @@ export const weekOfYear = (
 };
 
 /**
+ * The day of the year of a date (1 is January 1st), `NaN` when invalid.
+ */
+export const dayOfYear = ({ y, M, D }: yuga.Yuga): number =>
+  Math.floor((367 * M + 5) / 12) + (M > 1 ? daysInYear(y) - 367 : 0) + D;
+
+/**
+ * The year a week belongs to, for weeks starting on `weekStart` (0 is Sunday) whose first week of
+ * the year has at least `yearStart` days in it (the same arguments as `weekOfYear`, ISO weeks are 1
+ * and 4). `NaN` when invalid.
+ *
+ * NOTE: The week belongs to the year of its day `7 - yearStart` (the Thursday of ISO weeks), the
+ * same rule `weekOfYear` uses, so a date's week and week year always agree. Pure arithmetic on the
+ * fields, it doesn't depend on the time zone.
+ */
+export const weekYearOf = (instance: yuga.Yuga, weekStart: number, yearStart: number): number => {
+  const { y, d } = instance;
+  const day = dayOfYear(instance) + 7 - yearStart - ((d - weekStart + 7) % 7);
+
+  return day < 1 ? y - 1 : day > daysInYear(y) ? y + 1 : y;
+};
+
+/**
  * A whole number as a 32-bit integer (`-0` is `0`, `NaN` stays as is).
  *
  * NOTE: perf, a single non-integer value (`120` out of a division, `-0`) turns the fields cache
