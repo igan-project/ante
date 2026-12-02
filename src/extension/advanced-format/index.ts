@@ -1,27 +1,6 @@
 import { yuga } from "yugajs";
 
 /**
- * The formatters of each time zone's names (the system's is `""`), building one is slow.
- */
-const formatters: Record<string, Intl.DateTimeFormat> = Object.create(null);
-
-/**
- * The name of an instance's time zone in `en-US` (`EDT`, `Eastern Daylight Time`), the same as
- * Day.js's `offsetName`.
- *
- * NOTE: `Intl` falls back to the offset (`GMT+9`) for zones without a short name, as in Day.js.
- */
-// NOTE: This can switch to `instance.offsetName()` once #87 is merged. A formatter per zone and
-// length, the names are read for each instance (exact, not cached by offset).
-const zoneName = (instance: yuga.Yuga, style: "short" | "long"): string =>
-  (formatters[`${style}|${instance.$zone ?? ""}`] ??= new Intl.DateTimeFormat("en-US", {
-    timeZone: instance.$zone,
-    timeZoneName: style,
-  }))
-    .formatToParts(instance.$epoch)
-    .find(({ type }) => type === "timeZoneName")!.value;
-
-/**
  * The week of the year in the instance's locale (the core's `w`).
  */
 const localeWeek = (instance: yuga.Yuga, { weekStart, yearStart }: yuga.Locale): number =>
@@ -58,6 +37,7 @@ export const advancedFormat: yuga.Extension<void> = () => {
     weekYear(instance, localeWeek(instance, locale))
   );
   yuga.$.formatToken("GGGG", (instance) => weekYear(instance, yuga.$.weekOfYear(instance, 1, 4)));
-  yuga.$.formatToken("z", (instance) => zoneName(instance, "short"));
-  yuga.$.formatToken("zzz", (instance) => zoneName(instance, "long"));
+  // NOTE: The time zone's name in `en-US`, the same as Day.js (see `offsetName`).
+  yuga.$.formatToken("z", (instance) => instance.offsetName());
+  yuga.$.formatToken("zzz", (instance) => instance.offsetName("long"));
 };
