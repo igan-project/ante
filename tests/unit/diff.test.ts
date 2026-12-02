@@ -442,7 +442,7 @@ describe("diff", () => {
     });
 
     // NOTE: From the edges of the range (±8.64e15), Day.js (and Moment.js) give 0 months, quarters
-    // and years, which are out of the range of their anchors, see below.
+    // and years, which are out of the range of their anchors, yugajs `NaN` (see below).
     const inRange = arb.epoch({ edges: false });
 
     test.prop([inRange, inRange], { numRuns: 400 })("should match Day.js on any pair", (a, b) => {
@@ -452,42 +452,16 @@ describe("diff", () => {
       }
     });
 
-    // NOTE: The calendar repeats every 400 years (a cycle), moving both instants by a cycle keeps
-    // the difference in UTC. Day.js and Moment.js give 0 from the edges (#122), yugajs takes the
-    // anchors past the range a cycle toward the epoch, so the whole months are Temporal's.
-    const cycle = 12_622_780_800_000;
-
-    test.prop([arb.edge, arb.epoch(), arb.unit(["M", "Q", "y"] as const)], { numRuns: 200 })(
-      "should diff months, quarters and years from the edges of the range the same as a cycle toward the epoch",
-      (epoch, other, unit) => {
-        const shift = epoch > 0 ? -cycle : cycle;
-        const float = yuga.utc(epoch).diff(yuga.utc(other), unit, true);
-        const start = Temporal.Instant.fromEpochMilliseconds(other).toZonedDateTimeISO("UTC");
-        const end = Temporal.Instant.fromEpochMilliseconds(epoch).toZonedDateTimeISO("UTC");
-        const { months, years } = start.until(end, {
-          largestUnit: unit === "y" ? "year" : "month",
-        });
-
-        expect(Number.isFinite(float)).toBe(true);
-        expect(yuga.utc(epoch).diff(yuga.utc(other), unit)).toBe(
-          Math.trunc(unit === "y" ? years : unit === "Q" ? months / 3 : months) + 0
-        );
-
-        fc.pre(Math.abs(other + shift) <= 8.64e15);
-
-        expect(float).toBe(moment.utc(epoch + shift).diff(moment.utc(other + shift), unit, true));
-      }
-    );
-
     it("should diff months, quarters and years from the edges of the range", () => {
-      // NOTE: Day.js and Moment.js give 0.
+      // NOTE: A month anchor past the range is invalid, so the difference is `NaN` (#122), the same
+      // as an invalid date. Day.js and Moment.js give 0. Normal-range speed comes first: handling
+      // these anchors cost 5% on every month difference.
       expect(Math.abs(dayjs(8.64e15).diff(0, "M"))).toBe(0);
       expect(Math.abs(moment(0).diff(8.64e15, "y"))).toBe(0);
-      expect(yuga(8.64e15).diff(0, "M")).toBe(3_285_488);
-      expect(yuga(0).diff(8.64e15, "y")).toBe(-273_790);
-      expect(yuga(-8.64e15).diff(0, "Q")).toBe(-1_095_162);
-      expect(yuga(8.64e15).diff(-8.64e15, "y")).toBe(547_581);
-      expect(yuga(8.64e15 - 1).diff(8.64e15, "M", true)).toBeCloseTo(0, 9);
+      expect(yuga(8.64e15).diff(0, "M")).toBeNaN();
+      expect(yuga(0).diff(8.64e15, "y", true)).toBeNaN();
+      // NOTE: Anchors in the range have a number.
+      expect(yuga(8.64e15).diff(8.64e15 - 864e5, "M", true)).toBeGreaterThan(0);
     });
   });
 });

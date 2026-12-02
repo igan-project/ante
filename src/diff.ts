@@ -1,5 +1,5 @@
 import type { yuga } from "./index.js";
-import { cycle, lengths, shortUnit } from "./internal.js";
+import { lengths, shortUnit } from "./internal.js";
 import { valueOfAdd } from "./manipulate.js";
 
 /**
@@ -22,15 +22,7 @@ const monthDiff = (a: yuga.Yuga, b: yuga.Yuga): number => {
   if (a.D < b.D) return -monthDiff(b, a);
 
   const whole = (b.y - a.y) * 12 + (b.M - a.M);
-  const anchorOf = (months: number) => {
-    const anchor = valueOfAdd(a, months, "M");
-
-    // NOTE: Past the ends of the range, the anchor is the one 400 years (a cycle) toward `a`, moved
-    // back (the calendar and the time zone's rules repeat).
-    return anchor === anchor
-      ? anchor
-      : valueOfAdd(a, months - Math.sign(months) * 4800, "M") + Math.sign(months) * cycle;
-  };
+  const anchorOf = (months: number) => valueOfAdd(a, months, "M");
   const anchor = anchorOf(whole);
   const behind = b.$e < anchor;
   const anchor2 = anchorOf(whole + (behind ? -1 : 1));

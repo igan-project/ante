@@ -144,7 +144,7 @@ export const fromEpoch = (
  * The 400 years (146,097 days, a whole number of weeks) after which the calendar repeats itself, in
  * milliseconds. Moving by it gets around the ends of `Date`'s range and its reading of years 0-99.
  */
-export const cycle = 12_622_780_800_000;
+const cycle = 12_622_780_800_000;
 
 type OffsetWindow = [start: number, end: number, offset: number];
 
