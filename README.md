@@ -89,11 +89,30 @@ yuga().toInstant();
 yuga().toPlainDate();
 ```
 
+### Parsing strings
+
+Without a format, strings are read the same as Day.js: its loose `YYYY-MM-DD HH:mm:ss.SSS` in the instance's time zone (`2024-05-15`, `20240515`, `2024-05-15T10:20:30.123`, `20240515T102030`, expanded years such as `-000001-01-01`), then `Date` (ISO 8601 with `Z` or `+02:00`). Core also reads leap seconds (`23:59:60` is `23:59:59`) and lowercase `t` / `z` the same in every engine, and ordinal dates (`2024-136`) are invalid rather than month 13.
+
+`yugajs/extension/iso` reads the other ISO 8601 and RFC 9557 forms, the same as Temporal:
+
+- RFC 9557 annotations (Temporal's `toString`): `2024-05-15T10:20:30+02:00[Europe/Paris]` is in Europe/Paris, `2024-05-15T10:20:30[Europe/Paris]` is that wall clock there, `[u-ca=iso8601]` and other annotations are ignored. An offset the time zone doesn't have there is invalid.
+- the basic format with an offset (`20240515T102030+0200`), offsets `+02` and `+05:30:15`, comma fractions (`10:20:30,5`);
+- week and ordinal dates: `2024-W20-3`, `2024W203`, `2024-W20` (the Monday), `2024-136`, `2024136`.
+
+```ts
+import { iso } from "yugajs/extension/iso";
+
+yuga.extend(iso);
+yuga("2024-05-15T10:20:30+02:00[Europe/Paris]").tz(); // "Europe/Paris"
+yuga(instance.toTemporal().toString()); // The same instance, in the same time zone.
+yuga().toISOString(true); // "2024-05-15T06:20:30.040-04:00", at the instance's offset (core).
+```
+
 In Node.js, `console.log(yuga())` prints `Yuga<2024-05-15T10:20:30.040-04:00 America/New_York>`.
 
 ## Size
 
-7.4 kB minified and brotlied, everything included (parsing formats, time zones, Intl locales). Day.js core is 2.8 kB, and 6.2 kB with the 8 plugins that add the same features, before locale files.
+7.6 kB minified and brotlied, everything included (parsing formats, time zones, Intl locales). Day.js core is 2.8 kB, and 6.2 kB with the 8 plugins that add the same features, before locale files.
 
 ## Performance
 

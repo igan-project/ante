@@ -1,0 +1,134 @@
+import { yuga } from "@/index.js";
+import { test } from "@fast-check/vitest";
+import * as arb from "./arbitraries.js";
+import fc from "fast-check";
+import dayjs from "dayjs";
+import { describe, expect, it } from "vitest";
+
+/**
+ * Epoch milliseconds from 1000 to 9999 (4-digit years), DST transitions included.
+ */
+const epochs = fc.integer({ min: Date.UTC(1000, 0, 2), max: Date.UTC(9999, 11, 30) });
+
+// NOTE: Core alone, `iso-extension.test.ts` has the forms `yugajs/extension/iso` reads.
+describe("ISO 8601 in core", () => {
+  it.each([
+    // NOTE: Leap seconds, the same as Temporal (WebKit's `Date` reads the next minute).
+    ["2024-06-30T23:59:60Z", "2024-06-30T23:59:59.000Z"],
+    ["2024-06-30T23:59:60.5Z", "2024-06-30T23:59:59.500Z"],
+    ["2024-06-30T23:59:60+02:00", "2024-06-30T21:59:59.000Z"],
+    ["2024-06-30T23:59:60", "2024-07-01T03:59:59.000Z"],
+    ["2024-06-30 23:59:60", "2024-07-01T03:59:59.000Z"],
+    // NOTE: The same in every engine, Firefox's and WebKit's `Date` reject lowercase.
+    ["2024-05-15t10:20:30z", "2024-05-15T10:20:30.000Z"],
+    ["2024-05-15T10:20:30.040z", "2024-05-15T10:20:30.040Z"],
+    ["2024-05-15t10:20-12:00", "2024-05-15T22:20:00.000Z"],
+    ["2024-05-15t10:20:30+02:00", "2024-05-15T08:20:30.000Z"],
+  ])("should read %s", (input, iso) => {
+    expect(yuga(input).toISOString()).toBe(iso);
+  });
+
+  it.each([
+    // NOTE: Ordinal dates, Day.js reads them as month 13, day 6.
+    "2024-136",
+    "2024136",
+    "2024-136T10:20",
+    "2024136T10:20",
+    // NOTE: `yugajs/extension/iso` reads these.
+    "2024-W20-3",
+    "2024-05-15T10:20:30+02:00[Europe/Paris]",
+    "2024-05-15T10:20:30[Europe/Paris]",
+    "2024-05-15T10:20:30Z[u-ca=iso8601]",
+    "20240515T102030Z",
+    "20240515T102030+0200",
+    "2024-05-15T10:20:30+02",
+    "2024-05-15T10:20:30,5Z",
+    "2024-05-15T10:20:30+05:30:15",
+  ])("should be invalid for %s", (input) => {
+    expect(yuga(input).isValid()).toBe(false);
+    expect(yuga(input).tz()).toBe("America/New_York");
+  });
+
+  it("should keep the hot paths the same as Day.js", () => {
+    for (const input of [
+      "2024-05-15",
+      "2024-05-15T10:20:30",
+      "2024-05-15T10:20:30.123",
+      "2024-05-15T10:20:30Z",
+      "2024-05-15T10:20:30.123Z",
+      "2024-05-15T10:20:30+02:00",
+      "2024-05-15T10:20:30.5+0200",
+      "20240515",
+      "2024-5-15 10:20",
+      "2024-13-06",
+      "2024-1365",
+      "May 15, 2024 10:20",
+    ]) {
+      expect(yuga(input).valueOf()).toBe(dayjs(input).valueOf());
+    }
+  });
+
+  test.prop([
+    fc.string(),
+    fc.array(
+      fc.constantFrom(
+        "2024",
+        "-",
+        "W",
+        "T",
+        "t",
+        "10",
+        ":",
+        "60",
+        ",5",
+        ".5",
+        "Z",
+        "z",
+        "+02",
+        "-0530",
+        "[",
+        "]",
+        "Europe/Paris",
+        " "
+      )
+    ),
+  ])("should never throw on invalid strings", (text, parts) => {
+    for (const input of [text, parts.join(""), `2024-05-15T10:20${parts.join("")}`]) {
+      expect(() => yuga(input).valueOf()).not.toThrow();
+    }
+  });
+});
+
+describe("toISOString(keepOffset)", () => {
+  it("should keep the offset", () => {
+    expect(yuga.tz("2024-05-15T10:20:30.04", "Europe/Paris").toISOString(true)).toBe(
+      "2024-05-15T10:20:30.004+02:00"
+    );
+    expect(yuga("2024-05-15T10:20:30").toISOString(true)).toBe("2024-05-15T10:20:30.000-04:00");
+    expect(yuga.utc("2024-05-15T10:20:30").toISOString(true)).toBe("2024-05-15T10:20:30.000+00:00");
+    expect(yuga.tz("2024-05-15T10:20:30", "Asia/Kolkata").toISOString(true)).toBe(
+      "2024-05-15T10:20:30.000+05:30"
+    );
+    expect(yuga.utc("2024-05-15T10:20:30").toISOString(false)).toBe("2024-05-15T10:20:30.000Z");
+    expect(yuga.tz(Date.UTC(12345, 0, 1), "+02:00").toISOString(true)).toBe(
+      "+012345-01-01T02:00:00.000+02:00"
+    );
+    expect(() => yuga(null).toISOString(true)).toThrow(RangeError);
+  });
+
+  test.prop([epochs, arb.zone])(
+    "should be the same moment, at the offset of the Z token",
+    (epoch, zone) => {
+      const instance = yuga.tz(epoch, zone);
+      const output = instance.toISOString(true);
+
+      expect(yuga(output).valueOf()).toBe(epoch);
+      expect(Temporal.Instant.from(output).epochMilliseconds).toBe(epoch);
+      // NOTE: The `Z` token rounds offsets to 15 minutes (Day.js), `toISOString(true)` cuts them to
+      // the minute (seconds of LMT offsets) and the wall clock moves with them.
+      if (instance.toTemporal().offsetNanoseconds % 9e11 === 0) {
+        expect(output).toBe(instance.format("YYYY-MM-DDTHH:mm:ss.SSSZ"));
+      }
+    }
+  );
+});

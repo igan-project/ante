@@ -218,6 +218,26 @@ declare module "yugajs" {
       parseFormat?: (format: string, config: Config) => string;
 
       /**
+       * Reads a string `parse` can't read itself (`yugajs/extension/iso`'s RFC 9557 strings, week
+       * dates…), unset by default. Strings that don't match Day.js's loose regex get here before
+       * `Date` reads them, strings in UTC or with an offset only when `Date` finds them invalid. It
+       * returns the epoch milliseconds (`NaN` when invalid), or `undefined` to leave the string to
+       * `Date`, and can call `yuga.$.parse` with another parsable.
+       */
+      parseString?: (
+        input: string,
+        config: Config,
+        timeZone: string | undefined
+      ) => number | undefined;
+
+      /**
+       * The time zone of a parsable that isn't an object (`yugajs/extension/iso` reads the RFC 9557
+       * annotation of a string), unset by default. `zone` asks it only when the config has no
+       * `zone` and isn't `utc`, `undefined` is the default time zone.
+       */
+      zoneOf?: (config: Config) => string | undefined;
+
+      /**
        * Rewrites a string parsable before `parse` reads it (Day.js's `preparse`), unset by default.
        * The config keeps the string as given.
        */
