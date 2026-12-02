@@ -16,6 +16,14 @@ dayjs.extend(timezone);
 moment.locale("en");
 
 describe.concurrent("Parsing", () => {
+  it("should compile formats with unclosed brackets in linear time", () => {
+    const start = performance.now();
+
+    expect(yuga("2024", `YYYY${"[".repeat(2e4)}`).isValid()).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(yuga("2024 at 10", "YYYY [at] HH").hour()).toBe(10);
+  });
+
   beforeEach(() => {
     vi.useFakeTimers();
 

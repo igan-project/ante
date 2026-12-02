@@ -57,7 +57,7 @@ const compileFormat = (format: string, tokensMap: Record<string, string>): Parse
   let strict = "";
   // NOTE: Each bracket, token or other character in turn, tokens come before single characters.
   const source = format.replace(
-    new RegExp(`\\[([^\\]]*)]|${Object.keys(tokensMap).join("|")}|[^]`, "g"),
+    new RegExp(`\\[([^\\]]{0,256})]|${Object.keys(tokensMap).join("|")}|[^]`, "g"),
     (part, literal?: string) => {
       const pattern = isUndefined(literal) ? tokensMap[part] : undefined;
 
