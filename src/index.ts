@@ -1092,7 +1092,8 @@ declare namespace yuga {
        */
       guess(): string;
       /**
-       * The time zone of new instances that don't set one (`undefined` resets to the system's).
+       * The time zone of new instances that don't set one (`undefined` resets to the system's). A
+       * zone is kept even when it is the system's, it doesn't follow runtime changes to `TZ`.
        *
        * @throws { RangeError } When the time zone is unknown.
        */

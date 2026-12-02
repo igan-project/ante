@@ -16,6 +16,25 @@ describe("System time zone", () => {
   afterEach(() => {
     if (zone === undefined) delete env["TZ"];
     else env["TZ"] = zone;
+
+    yuga.tz.setDefault();
+  });
+
+  it("should keep a default time zone set to the system's when TZ changes", () => {
+    env["TZ"] = "America/New_York";
+    yuga.tz.setDefault("America/New_York");
+    env["TZ"] = "Asia/Tokyo";
+
+    const instance = yuga("2024-05-15 10:00");
+
+    expect(instance.tz()).toBe("America/New_York");
+    expect(instance.format()).toBe("2024-05-15T10:00:00-04:00");
+    expect(yuga(Date.UTC(2024, 4, 15, 14)).hour()).toBe(10);
+
+    // NOTE: No default follows the system's time zone.
+    yuga.tz.setDefault();
+
+    expect(yuga("2024-05-15 10:00").format()).toBe("2024-05-15T10:00:00+09:00");
   });
 
   it("should follow runtime changes to TZ", () => {
