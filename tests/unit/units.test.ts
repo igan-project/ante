@@ -5,8 +5,10 @@ import quarterOfYear from "dayjs/plugin/quarterOfYear.js";
 import timezone from "dayjs/plugin/timezone.js";
 import utc from "dayjs/plugin/utc.js";
 import moment from "moment";
+import { test } from "@fast-check/vitest";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { random } from "./helpers.js";
+import * as arb from "./arbitraries.js";
 
 dayjs.extend(isoWeek);
 dayjs.extend(quarterOfYear);
@@ -14,19 +16,11 @@ dayjs.extend(utc);
 dayjs.extend(timezone);
 
 /**
- * Epoch milliseconds between 1971 and 2037, every other one in the first hours of the last days of
- * a month (where DST transitions and month ends are).
+ * Epochs within the range of dates, without its edges (±8.64e15): Day.js's `tz` and Moment.js's ISO
+ * weeks are wrong there (the year 271822 for -271821, `NaN` weeks), and setting the 10th week of
+ * the first year leaves the range. `temporal.test.ts` checks the edges against Temporal.
  */
-const samples = (seed: number, count: number) => {
-  const next = random(seed);
-  const int = (max: number) => Math.floor(next() * max);
-
-  return Array.from({ length: count }, (_, index) =>
-    index % 2
-      ? Date.UTC(1971 + int(66), int(12), 28 + int(4), int(4), int(60), int(60), int(1000))
-      : Date.UTC(1971 + int(66), int(12), 1 + int(31), int(24), int(60), int(60), int(1000))
-  );
-};
+const epochs = arb.epoch({ edges: false });
 
 /**
  * The getters and setters Day.js core has, the same name in both libraries.
@@ -332,8 +326,7 @@ describe("Unit spellings", () => {
 });
 
 describe("Getters", () => {
-  const epochs = [
-    ...samples(1, 150),
+  const examples = [
     0,
     -1,
     Date.UTC(2024, 1, 29, 12),
@@ -350,24 +343,28 @@ describe("Getters", () => {
     Date.UTC(2024, 9, 27, 1) - 1,
   ];
 
-  it.each(zones)("should get every unit in %s the same as Day.js and Temporal", (zone) => {
-    for (const epoch of epochs) {
-      const [instance, expected] = pairAt(epoch, zone);
-      const zoned = new Temporal.ZonedDateTime(
-        BigInt(epoch) * 1_000_000n,
-        zone ?? "America/New_York"
-      );
+  test.prop([epochs, fc.constantFrom(...zones)], {
+    numRuns: 300,
+    examples: examples.flatMap((epoch) =>
+      zones.map((zone): [number, (typeof zones)[number]] => [epoch, zone])
+    ),
+  })("should get every unit in any time zone the same as Day.js and Temporal", (epoch, zone) => {
+    const [instance, expected] = pairAt(epoch, zone);
+    const zoned = new Temporal.ZonedDateTime(
+      BigInt(epoch) * 1_000_000n,
+      zone ?? "America/New_York"
+    );
 
-      for (const unit of units) {
-        expect(instance[unit]()).toBe(expected[unit]());
-        expect(instance.get(unit)).toBe(expected.get(unit));
-      }
-      expect(unitsOf(instance)).toEqual(temporalUnits(zoned));
+    for (const unit of units) {
+      expect(instance[unit]()).toBe(expected[unit]());
+      expect(instance.get(unit)).toBe(expected.get(unit));
     }
+    expect(unitsOf(instance)).toEqual(temporalUnits(zoned));
   });
 
-  it("should get the ISO week and the quarter the same as Moment.js", () => {
-    for (const epoch of epochs) {
+  test.prop([epochs], { numRuns: 150, examples: examples.map((epoch) => [epoch]) })(
+    "should get the ISO week and the quarter the same as Moment.js",
+    (epoch) => {
       const instance = yuga(epoch);
       const expected = moment(epoch);
 
@@ -376,7 +373,7 @@ describe("Getters", () => {
       expect(yuga(epoch, { utc: true }).week()).toBe(moment.utc(epoch).isoWeek());
       expect(yuga(epoch, { utc: true }).quarter()).toBe(moment.utc(epoch).quarter());
     }
-  });
+  );
 
   it("should get the ISO week around every new year the same as Moment.js", () => {
     for (let year = 1990; year <= 2040; year += 1) {
@@ -564,16 +561,13 @@ describe("Weekdays", () => {
 });
 
 describe("ISO weeks and quarters (Moment.js)", () => {
-  const epochs = samples(2, 120);
-
-  it("should set the ISO week the same as Moment.js", () => {
-    for (const epoch of epochs) {
-      for (const value of [-1, 0, 1, 2, 26, 52, 53, 54]) {
-        expect(+yuga(epoch).week(value)).toBe(+moment(epoch).isoWeek(value));
-        expect(+yuga(epoch, { utc: true }).week(value)).toBe(+moment.utc(epoch).isoWeek(value));
-      }
+  test.prop([epochs, fc.constantFrom(-1, 0, 1, 2, 26, 52, 53, 54)], { numRuns: 500 })(
+    "should set the ISO week the same as Moment.js",
+    (epoch, value) => {
+      expect(+yuga(epoch).week(value)).toBe(+moment(epoch).isoWeek(value));
+      expect(+yuga(epoch, { utc: true }).week(value)).toBe(+moment.utc(epoch).isoWeek(value));
     }
-  });
+  );
 
   it("should round the days of a fractional week the same as Day.js and Moment.js", () => {
     // NOTE: Week 1.5 of a date in week 1 is 3.5 days later, rounded to 4. Moment.js rounds negative
@@ -601,20 +595,18 @@ describe("ISO weeks and quarters (Moment.js)", () => {
     }
   });
 
-  it("should set the quarter the same as Moment.js when the date exists", () => {
-    for (const epoch of epochs) {
+  test.prop([epochs, fc.constantFrom(-1, 0, 1, 2, 3, 4, 5, 8)], { numRuns: 500 })(
+    "should set the quarter the same as Moment.js when the date exists",
+    (epoch, value) => {
       // NOTE: The 1st to the 28th exist in every month, see the clamping below.
       const instance = yuga(epoch).date(15);
+      // NOTE: Moment.js is mutable, every setter starts from a new object.
+      const expected = moment(epoch).date(15).quarter(value);
 
-      for (const value of [-1, 0, 1, 2, 3, 4, 5, 8]) {
-        // NOTE: Moment.js is mutable, every setter starts from a new object.
-        const expected = moment(epoch).date(15).quarter(value);
-
-        expect(+instance.quarter(value)).toBe(+expected);
-        expect(instance.quarter(value).quarter()).toBe(expected.quarter());
-      }
+      expect(+instance.quarter(value)).toBe(+expected);
+      expect(instance.quarter(value).quarter()).toBe(expected.quarter());
     }
-  });
+  );
 
   it("should clamp the date when setting the quarter the same as Day.js and Moment.js", () => {
     // NOTE: May 31st in the first quarter is February 31st, which is clamped to February 29th.
@@ -631,8 +623,9 @@ describe("ISO weeks and quarters (Moment.js)", () => {
     }
   });
 
-  it("should get the week and quarter in Berlin the same as Temporal", () => {
-    for (const epoch of epochs) {
+  test.prop([epochs], { numRuns: 120 })(
+    "should get the week and quarter in Berlin the same as Temporal",
+    (epoch) => {
       const zoned = new Temporal.ZonedDateTime(BigInt(epoch) * 1_000_000n, "Europe/Berlin");
       const instance = yuga(epoch, { zone: "Europe/Berlin" });
 
@@ -641,7 +634,7 @@ describe("ISO weeks and quarters (Moment.js)", () => {
       expect(instance.week(10).toTemporal().weekOfYear).toBe(10);
       expect(instance.week(10).day()).toBe(instance.day());
     }
-  });
+  );
 });
 
 describe("DST transition days", () => {

@@ -2,7 +2,9 @@ import { Yuga, yuga } from "@/index.js";
 import { en } from "@/locale.js";
 import dayjs from "dayjs";
 import moment from "moment";
+import { test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
+import * as arb from "./arbitraries.js";
 
 /**
  * Compares `format` against Day.js core, `TZ` is pinned to "America/New_York" (see
@@ -103,6 +105,15 @@ describe("format", () => {
       expect(yuga(date).format(template)).toBe(dayjs(date).format(template));
     }
   });
+
+  // NOTE: Years past 9999 differ from Day.js (ISO 8601 expanded years), the edges of the range
+  // (±8.64e15) are left out.
+  test.prop([arb.epoch({ edges: false }), arb.template], { numRuns: 300 })(
+    "should format any template the same as Day.js",
+    (epoch, template) => {
+      expect(yuga(epoch).format(template)).toBe(dayjs(epoch).format(template));
+    }
+  );
 
   it("should return the same output from a cached template", () => {
     const instance = yuga("2024-05-15 10:20:30.040");
