@@ -571,8 +571,16 @@ cachedFields.forEach((field, index) =>
 );
 
 for (const [unit, name] of unitEntries) {
+  const index = cachedFields.indexOf(<(typeof cachedFields)[number]>unit);
+
+  // NOTE: perf, the cached units read the fields cache by index. `this[unit]` is one keyed load
+  // shared by every unit's method, which turns megamorphic once a few units are read.
   prototype[name] = <yuga.Mutable[typeof name]>function (this: yuga.Yuga, value?: number) {
-    return isUndefined(value) ? this[unit] : this.set(unit, value);
+    return isUndefined(value)
+      ? index < 0
+        ? this[unit]
+        : fieldsOf(this)[index]
+      : this.set(unit, value);
   };
 }
 
