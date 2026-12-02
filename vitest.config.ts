@@ -1,4 +1,4 @@
-import { vitestReport } from "@igan/vitest-report";
+import { benchmarkProfiler, vitestReport } from "@igan/vitest-report";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
@@ -63,6 +63,9 @@ export default defineConfig({
           // NOTE: Benchmarks run against the built bundle, the same code consumers import.
           benchmark: {
             include: ["benchmarks/**/*.bench.ts"],
+            // NOTE: `VITEST_REPORT_PROFILE=1` profiles every benchmark (CPU and memory flame graphs in
+            // `profiles.json`) instead of measuring it, otherwise Vitest measures as usual.
+            provider: benchmarkProfiler(),
           },
         },
       },

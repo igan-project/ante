@@ -116,6 +116,12 @@ jobs:
           # NOTE: `|| true` so failed benchmarks are still published and listed on the page.
           command: REPORT=1 pnpm vitest bench --project="bundle (bench)" || true
       - run:
+          name: Benchmark Profiles 🔥
+          # NOTE: A pass of its own after the measured one (profiling slows the code down), it writes
+          # `site/profiles.json` and keeps `benchmarks.json`. The bundle is rebuilt with source maps so the
+          # flame graphs show yugajs's own names.
+          command: pnpm tsdown --sourcemap && VITEST_REPORT_PROFILE=1 REPORT=1 pnpm vitest bench --project="bundle (bench)" || true
+      - run:
           name: Size Map 📦
           # NOTE: The same tsdown config as the published build, with a source map in a separate folder.
           command: pnpm tsdown --sourcemap -d .size && pnpm vitest-report size .size/index.js --out site --fold tokens,tokenIndexes
