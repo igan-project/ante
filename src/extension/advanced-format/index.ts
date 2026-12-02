@@ -1,7 +1,7 @@
 import { yuga } from "yugajs";
 
 /**
- * The week of the year in the instance's locale (the core's `w`).
+ * The week of the year in the instance's locale (`w` of `yugajs/extension/weeks`).
  */
 const localeWeek = (instance: yuga.Yuga, { weekStart, yearStart }: yuga.Locale): number =>
   yuga.$.weekOfYear(instance, weekStart ?? 0, yearStart ?? 1);
@@ -15,8 +15,8 @@ const weekYear = ({ y, M }: yuga.Yuga, week: number): number =>
   M === 11 && week === 1 ? y + 1 : M === 0 && week > 51 ? y - 1 : y;
 
 /**
- * Day.js's `advancedFormat` tokens that the core doesn't format (`Q`, `Do`, `w`, `ww`, `W` and `WW`
- * are in the core):
+ * Day.js's `advancedFormat` tokens that the core doesn't format (`Q` and `Do` are in the core, `w`,
+ * `ww`, `W` and `WW` in `yugajs/extension/weeks`):
  *
  * - `X` Unix seconds, `x` Unix milliseconds.
  * - `k` `kk` the hour from 1 to 24.

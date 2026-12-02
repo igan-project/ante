@@ -2,18 +2,9 @@ import { Yuga, yuga } from "@/index.js";
 import { en } from "@/locale.js";
 import dayjs from "dayjs";
 import moment from "moment";
-import "moment/locale/ar.js";
-import "moment/locale/de.js";
-import "moment/locale/en-gb.js";
-import "moment/locale/fr.js";
-import "moment/locale/he.js";
-import "moment/locale/ja.js";
 import { test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 import * as arb from "./arbitraries.js";
-
-// NOTE: Loading a Moment.js locale makes it the global one.
-moment.locale("en");
 
 /**
  * Compares `format` against Day.js core, `TZ` is pinned to "America/New_York" (see
@@ -234,8 +225,15 @@ describe("format", () => {
       "2027-01-01",
     ];
 
-    it.each(extras)("should format Do, Q, W and WW of %s the same as Moment.js", (date) => {
-      expect(yuga(date).format("Do Q W WW")).toBe(moment(date).format("Do Q W WW"));
+    it.each(extras)("should format Do and Q of %s the same as Moment.js", (date) => {
+      expect(yuga(date).format("Do Q")).toBe(moment(date).format("Do Q"));
+    });
+
+    // NOTE: `yugajs/extension/weeks` adds them (see `weeks.test.ts`), the same as Day.js without its
+    // `weekOfYear` and `isoWeek` plugins.
+    it("should keep w, ww, W and WW as literal text", () => {
+      expect(yuga("2021-01-03").format("w ww W WW")).toBe("w ww W WW");
+      expect(dayjs("2021-01-03").format("w ww W WW")).toBe("w ww W WW");
     });
 
     it("should format Do for every date the same as Moment.js", () => {
@@ -258,52 +256,6 @@ describe("format", () => {
           .locale({ ...en, name: "brackets", ordinal: (number) => `[${number}er]` })
           .format("Do")
       ).toBe("1er");
-    });
-
-    // NOTE: `w` is the locale week (Moment.js's `w`), `W` the ISO week (the same as `week()`).
-    it("should format the locale week and the ISO week of 2021-01-03 the same as Moment.js", () => {
-      expect(yuga("2021-01-03").format("w ww W WW")).toBe("2 02 53 53");
-      expect(moment("2021-01-03").format("w ww W WW")).toBe("2 02 53 53");
-    });
-
-    /**
-     * Every day from December 20th to January 10th of 2015 to 2030, and the middle of each month.
-     */
-    const weekDates: string[] = [];
-
-    for (let year = 2015; year <= 2030; year += 1) {
-      for (let day = -12; day <= 10; day += 1) {
-        weekDates.push(
-          Temporal.PlainDate.from({ year, month: 1, day: 1 }).add({ days: day }).toString()
-        );
-      }
-      for (let month = 1; month <= 12; month += 1) {
-        weekDates.push(`${year}-${String(month).padStart(2, "0")}-15`);
-      }
-    }
-
-    it("should format w, ww, W and WW the same as Moment.js around every new year", () => {
-      for (const date of weekDates) {
-        expect(yuga(date).format("w ww W WW")).toBe(moment(date).format("w ww W WW"));
-        expect(yuga(date).week()).toBe(moment(date).isoWeek());
-      }
-    });
-
-    it.each(["en-gb", "fr", "de", "ar", "he", "ja"])(
-      "should format the locale week of %s the same as Moment.js",
-      (name) => {
-        for (const date of weekDates) {
-          expect(yuga(date).locale(name).format("w")).toBe(
-            String(moment(date).locale(name).week())
-          );
-        }
-      }
-    );
-
-    it("should format the week of the years 0-99 the same as Moment.js", () => {
-      for (const date of ["0050-01-01", "0004-12-31", "0001-01-01", "0099-12-28"]) {
-        expect(yuga(date).format("w W")).toBe(moment(date).format("w W"));
-      }
     });
   });
 });

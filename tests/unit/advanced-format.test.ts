@@ -1,4 +1,5 @@
 import { advancedFormat } from "@/extension/advanced-format/index.js";
+import { weeks } from "@/extension/weeks/index.js";
 import { yuga } from "@/index.js";
 import dayjs from "dayjs";
 import advancedFormatPlugin from "dayjs/plugin/advancedFormat.js";
@@ -17,6 +18,8 @@ dayjs.extend(weekOfYear);
 dayjs.extend(weekYear);
 dayjs.extend(advancedFormatPlugin);
 yuga.extend(advancedFormat);
+// NOTE: `w` and `W` (Day.js's `weekOfYear` and `isoWeek` plugins).
+yuga.extend(weeks);
 
 const DAY = 864e5;
 const zones = [

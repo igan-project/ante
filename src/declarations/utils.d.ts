@@ -88,6 +88,30 @@ declare module "yugajs" {
       readonly tokensMap: Readonly<Record<string, string>>;
 
       /**
+       * The format parsing tokens of extensions, unset until one adds a token (`yugajs/extension/
+       * weeks` adds `w` and `ww`). Each token has the regex of its single capturing group, and how
+       * the text it matched changes the parsed wall-clock values (`[y, M, D, h, m, s, ms]`, see
+       * `wall`), once the format's own fields and their defaults are read (before `A` / `a` moves
+       * the hour). They come before core's tokens (`tokensMap`) in the alternation, in the order
+       * they're added: a longer one must be added before a shorter one that shares its prefix. They
+       * don't replace core's tokens.
+       *
+       * ```ts
+       * // NOTE: The week of the year (`weekOf` stands for the extension's code).
+       * (yuga.$.parseTokens ??= {}).w = [
+       *   "(\\d{1,2})",
+       *   (wall, raw, locale) => (wall[2] += (+raw - weekOf(wall, locale)) * 7),
+       * ];
+       * ```
+       *
+       * NOTE: Formats are compiled once, tokens only apply to formats not used yet.
+       */
+      parseTokens?: Record<
+        string,
+        [pattern: string, apply: (wall: number[], raw: string, locale: Locale) => void]
+      >;
+
+      /**
        * The default display format, ISO 8601 with the local offset (the same as Day.js).
        *
        * @constant "YYYY-MM-DDTHH:mm:ssZ"
@@ -103,7 +127,7 @@ declare module "yugajs" {
        * ```
        *
        * Templates already used are compiled again, they may have read the token as literal text.
-       * Parsing doesn't read the token (see `tokensMap`).
+       * Parsing doesn't read the token (see `parseTokens`).
        *
        * A token that stands for a template in each locale (`LT` is `h:mm A` in `en`) formats it
        * with the `format` it's given (`instance.format` would apply `postformat` to the inner

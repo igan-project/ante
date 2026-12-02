@@ -67,11 +67,42 @@ const weekStartOf = (instance: Instance): number =>
   (core.locales[instance.locale()] ?? core.en).weekStart ?? 0;
 
 /**
+ * The week of the year of an instance in a locale's weeks (its `weekStart` and `yearStart`).
+ */
+const localeWeek = (instance: Instance, { weekStart, yearStart }: core.Locale): number =>
+  core.$.weekOfYear(instance, weekStart ?? 0, yearStart ?? 1);
+
+const pad = (value: number): string => String(value).padStart(2, "0");
+
+/**
+ * Parses `w` and `ww`: moves the date to that week of the year, within the year of the date, in the
+ * locale's weeks.
+ */
+const parseWeek = (wall: number[], raw: string, locale: core.Locale): void => {
+  // NOTE: `setUTCFullYear` keeps years 0-99 as written, and the date can overflow its month.
+  const date = new Date(0);
+
+  date.setUTCFullYear(wall[0]!, wall[1]!, wall[2]!);
+  wall[2] = wall[2]! + (+raw - localeWeek(core.utc(+date), locale)) * 7;
+};
+
+/**
  * Week getters and setters from Day.js's `weekday`, `isoWeek`, `weekYear` and `isoWeeksInYear`
- * plugins. `yugajs/extension/weeks`.
+ * plugins, and the week format tokens of its `weekOfYear` and `isoWeek` plugins: `w` and `ww` (the
+ * locale's week, Moment.js's `w`, also parsed) and `W` and `WW` (the ISO week, `week()`).
+ * `yugajs/extension/weeks`.
  */
 export const weeks: core.Extension<undefined> = (_, Yuga) => {
   const { prototype } = Yuga;
+  // NOTE: `ww` before `w`, it shares its prefix.
+  const parseTokens = (core.$.parseTokens ??= {});
+
+  core.$.formatToken("w", localeWeek);
+  core.$.formatToken("ww", (instance, locale) => pad(localeWeek(instance, locale)));
+  core.$.formatToken("W", ({ w }) => w);
+  core.$.formatToken("WW", ({ w }) => pad(w));
+  parseTokens["ww"] = ["(\\d{2})", parseWeek];
+  parseTokens["w"] = ["(\\d{1,2})", parseWeek];
 
   prototype.weekday = function (this: Instance, value?: number): number | Instance {
     const weekday = (this.d - weekStartOf(this) + 7) % 7;

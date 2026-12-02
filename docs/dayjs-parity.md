@@ -67,7 +67,7 @@ yuga(parsable, format | formats, strict);
 yuga(parsable, { format?, utc?, zone?, locale? });
 ```
 
-Day.js core ignores a format string unless the `customParseFormat` plugin is loaded. yugajs parses formats in core, with the same defaults: tokens `Y YYYY YY M MM MMM MMMM D DD Do d dd ddd dddd w ww H HH h hh m mm s ss S SS SSS A a Q Z ZZ X x` and `[literal text]`; `YYYY` also reads ISO 8601 expanded years (`-000001`, `+010000`); a format without a year uses the current year (and without a month, the current month and date), otherwise the 1st of the month; the time defaults to midnight; an offset (`Z`) makes the string a moment; strings that don't match are invalid, and text after the format is ignored. It also parses `Temporal.ZonedDateTime` (keeping its time zone), `Temporal.Instant`, `Temporal.PlainDateTime` and `Temporal.PlainDate` (in the instance's time zone).
+Day.js core ignores a format string unless the `customParseFormat` plugin is loaded. yugajs parses formats in core, with the same defaults: tokens `Y YYYY YY M MM MMM MMMM D DD Do d dd ddd dddd H HH h hh m mm s ss S SS SSS A a Q Z ZZ X x` and `[literal text]` (`w ww` with `yugajs/extension/weeks`); `YYYY` also reads ISO 8601 expanded years (`-000001`, `+010000`); a format without a year uses the current year (and without a month, the current month and date), otherwise the 1st of the month; the time defaults to midnight; an offset (`Z`) makes the string a moment; strings that don't match are invalid, and text after the format is ignored. It also parses `Temporal.ZonedDateTime` (keeping its time zone), `Temporal.Instant`, `Temporal.PlainDateTime` and `Temporal.PlainDate` (in the instance's time zone).
 
 Differences in edge cases:
 
@@ -76,7 +76,7 @@ Differences in edge cases:
 - ⚠️ **Intentional:** weekday names (`dd`, `ddd`, `dddd`) are read against the locale's names, case-insensitively, and an unknown one is invalid (Moment.js). Day.js has no weekday tokens and accepts any word. A name that doesn't match the date is valid unless parsing is strict (Day.js's leniency, Moment.js is invalid). A format with only weekdays is invalid.
 - Strict parsing (`yuga(value, format, strict)` or `yuga(value, format, locale, strict)`) is Day.js's check: the input must format back to itself (the text of the parse-only tokens `S SS Y X x` is kept as is, `format` can't write them, Day.js is always invalid with them), so overflowing values (`"2024-02-30"`) and mismatched weekdays are invalid. An array of formats tries each in order and keeps the first valid result.
 - `yuga.$.parseTwoDigitYear(input)` (default: `"69"` is 1969, `"68"` is 2068) is Day.js's `parseTwoDigitYear` option, set it on `yuga.$` rather than as a plugin option.
-- `w` and `ww` move to that week of the year in the locale's weeks (Day.js needs its `weekOfYear` plugin, otherwise they're invalid).
+- `w` and `ww` need `yugajs/extension/weeks` (see [Weeks extension](#weeks-extension)), the same as Day.js's `weekOfYear` plugin. Without it they are literal text.
 - Numbers outside of `Date`'s range (±8.64e15 ms) are invalid, the same as Day.js.
 
 ## Get & set
@@ -97,7 +97,7 @@ Differences in edge cases:
 
 Setting a time that a DST transition skips moves forward, the same as `Date` and Day.js. ⚠️ **Intentional:** a repeated time keeps the instance's offset when it is still valid, like Temporal's `with` (`offset: "prefer"`) and Luxon: `minute(0)` of the second 01:30 of a DST fall back is the second 01:00 (Day.js and Moment.js give the first one, through `Date`). Otherwise it is the earlier offset. `add` resolves repeated times the same as Temporal's `add` (the earlier offset), and adding no days or months is the same instant.
 
-yugajs also has `.week()` (the ISO week) and `.quarter()`, which Day.js only offers through the `isoWeek` and `quarterOfYear` plugins. Day.js's `weekOfYear` plugin's `week()` is the locale week; in yugajs that is the `w` format token. `quarter(n)` keeps the month within the quarter and clamps the date like `month(n)` (May 31 `quarter(1)` is Feb 29 in 2024), and a fractional `week(n)` rounds its days the same as `isoWeek(n)` (`week(1.5)` is 3.5 days, rounded to 4; Moment.js rounds negative halves away from zero).
+yugajs also has `.week()` (the ISO week) and `.quarter()`, which Day.js only offers through the `isoWeek` and `quarterOfYear` plugins. Day.js's `weekOfYear` plugin's `week()` is the locale week; in yugajs that is the `w` format token of `yugajs/extension/weeks`. `quarter(n)` keeps the month within the quarter and clamps the date like `month(n)` (May 31 `quarter(1)` is Feb 29 in 2024), and a fractional `week(n)` rounds its days the same as `isoWeek(n)` (`week(1.5)` is 3.5 days, rounded to 4; Moment.js rounds negative halves away from zero).
 
 ### Weeks extension
 
@@ -111,6 +111,15 @@ yugajs also has `.week()` (the ISO week) and `.quarter()`, which Day.js only off
 | `.isoWeekYear()`                   | same   | ✅     |                                                                                                                                                   |
 | `.weekYear()`                      | same   | ⚠️     | The week year of the locale's `weekStart` and `yearStart`. Day.js's `week()` is 0 in the last millisecond before the first week, yugajs is exact. |
 | `.isoWeeksInYear()`                | same   | ✅     | 52 or 53, without Day.js's `isLeapYear` plugin.                                                                                                   |
+
+It also adds the week format tokens of Day.js's `weekOfYear` and `isoWeek` plugins (with `advancedFormat`), compared against Moment.js every day around New Year from 2015 to 2030 in `en`, `en-gb`, `fr`, `de`, `ar`, `he` and `ja`, and in the years 0-99:
+
+| Token    | Formats                                                                                       | Parses                                                                                                                                       |
+| -------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `w` `ww` | The week of the year in the locale's weeks (its `weekStart` and `yearStart`, Moment.js's `w`) | Moves the date to that week of the year, within the year of the date, in the locale's weeks (Day.js's `customParseFormat` with `weekOfYear`) |
+| `W` `WW` | The ISO week, `week()`                                                                        | Not parsed, it is literal text in formats                                                                                                    |
+
+Without the extension they are literal text (`format("w")` is `"w"`), the same as Day.js without the plugins. Format parsing reads them through `yuga.$.parseTokens`, the hook for extensions' parsing tokens.
 
 ### Helper extensions
 
@@ -155,7 +164,7 @@ The differences:
 | `.format(template?)`          | same                            | ⚠️     | Every core token, `[escaped text]`, and the default ISO 8601 template (`"…Z"` in UTC, the same as the `utc` plugin). Names come from the instance's locale. **Intentional:** `YYYY` and `YY` of years outside 0-9999 and below 10, see below.                    |
 | `.diff(date?, unit?, float?)` | `.diff(date?, unit?, options?)` | ⚠️     | The same results for every unit (Moment.js's month difference for `M`, `Q`, `y`; offset changes discounted for `d` and `w`; truncated unless `float`). **Intentional:** invalid dates are `NaN` for every unit, Day.js gives `0` for months, quarters and years. |
 
-`format` also has the `advancedFormat` tokens `Do`, `Q`, `w` / `ww` (the locale's week: its `weekStart` and `yearStart`, Moment.js's `w`) and `W` / `WW` (the ISO week), compared against Moment.js. `diff`'s third argument can be `{ float, exact }`: `exact` uses Temporal's calendar arithmetic (`ZonedDateTime#until`), where Jan 31 to Feb 29 is exactly 1 month.
+`format` also has the `advancedFormat` tokens `Do` and `Q`, compared against Moment.js. The week tokens `w`, `ww`, `W` and `WW` are in `yugajs/extension/weeks` (see [Weeks extension](#weeks-extension)); without it they are literal text, the same as Day.js without its `weekOfYear` and `isoWeek` plugins. `diff`'s third argument can be `{ float, exact }`: `exact` uses Temporal's calendar arithmetic (`ZonedDateTime#until`), where Jan 31 to Feb 29 is exactly 1 month.
 
 Year tokens of years outside 0-9999 are ISO 8601 expanded years, the same as `toISOString()` and Temporal's `toString()`:
 
@@ -352,19 +361,20 @@ Day.js plugins reach into the instance and its prototype. To run Day.js-style pl
 | `init()`   | ❌     | Re-reads the fields from `$d`. yugajs's equivalent is `yuga.$.cascade`, which reads `$e` and `$z`. |
 | `parse()`  | ❌     | Overridden by parsing plugins such as `customParseFormat` and `utc`.                               |
 
-yugajs exposes its internals through `yuga.$` (`zone`, `parse`, `handlers`, `preparse`, `parseFormat`, `postformat`, `cascade`, `short`, `wall`, `tokensMap`, `format`, `formatToken`) and `Yuga.create(epoch, zone?, locale?, temporal?)` instead, so Day.js plugins would need porting rather than running as-is.
+yugajs exposes its internals through `yuga.$` (`zone`, `parse`, `handlers`, `preparse`, `parseFormat`, `postformat`, `cascade`, `short`, `wall`, `tokensMap`, `parseTokens`, `format`, `formatToken`) and `Yuga.create(epoch, zone?, locale?, temporal?)` instead, so Day.js plugins would need porting rather than running as-is.
 
 Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale) => …)`: Day.js plugins do it by wrapping `format`. A token that stands for a template in each locale (`LT`) formats it with the formatter it gets as its third argument, `format(instance, template, locale)` (`instance.format` would apply `postformat` to the inner result too).
 
 Day.js plugins also wrap `parse`, `add` and `format` to take new inputs, each delegating to the one installed before it. yugajs extensions register on hooks that core calls instead, so the order they are installed in never changes a result and the inputs core reads itself skip them:
 
-| Hook                                               | Called by          | Called for                                                                                                                                                                                                      |
-| -------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `yuga.$.handlers.set(constructor, { parse })`      | `yuga.$.parse`     | Parsables core doesn't read, by constructor (`Array` for any array, `Object` for plain objects), right before reading the rest as `new Date(…)` would. `array-support` and `object-support` use it.             |
-| `yuga.$.handlers.set(constructor, { add })`        | `add` / `subtract` | Objects, by constructor (`Object` for plain objects, a duration's class). `sign` is `-1` for `subtract`. Objects without one are read as numbers, as before. `object-support` and the `duration` plugin use it. |
-| `yuga.$.preparse = (input, config) => string`      | `yuga.$.parse`     | String parsables, before they are read. `pre-parse-post-format` uses it.                                                                                                                                        |
-| `yuga.$.parseFormat = (format, config) => string`  | `yuga.$.parse`     | The format of a string parsable, before it's compiled. `localized-format` uses it to expand `L`, `LT`…                                                                                                          |
-| `yuga.$.postformat = (output, instance) => string` | `format`           | The result of `format`. `pre-parse-post-format` uses it. Tokens that format again (`LT`, `L`…) use the formatter `formatToken` hands them, so only the outermost result goes through it.                        |
+| Hook                                                    | Called by          | Called for                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yuga.$.handlers.set(constructor, { parse })`           | `yuga.$.parse`     | Parsables core doesn't read, by constructor (`Array` for any array, `Object` for plain objects), right before reading the rest as `new Date(…)` would. `array-support` and `object-support` use it.                                                                                   |
+| `yuga.$.handlers.set(constructor, { add })`             | `add` / `subtract` | Objects, by constructor (`Object` for plain objects, a duration's class). `sign` is `-1` for `subtract`. Objects without one are read as numbers, as before. `object-support` and the `duration` plugin use it.                                                                       |
+| `yuga.$.preparse = (input, config) => string`           | `yuga.$.parse`     | String parsables, before they are read. `pre-parse-post-format` uses it.                                                                                                                                                                                                              |
+| `yuga.$.parseFormat = (format, config) => string`       | `yuga.$.parse`     | The format of a string parsable, before it's compiled. `localized-format` uses it to expand `L`, `LT`…                                                                                                                                                                                |
+| `yuga.$.postformat = (output, instance) => string`      | `format`           | The result of `format`. `pre-parse-post-format` uses it. Tokens that format again (`LT`, `L`…) use the formatter `formatToken` hands them, so only the outermost result goes through it.                                                                                              |
+| `(yuga.$.parseTokens ??= {})[token] = [pattern, apply]` | Format parsing     | The format parsing tokens of extensions, unset until one adds a token. They come before core's tokens in the formats compiled after, and `apply(wall, raw, locale)` changes the parsed wall-clock values once the date is known (before `A` / `a`). `weeks` uses it for `w` and `ww`. |
 
 A constructor has one handler, setting one replaces it. Strings, numbers, dates, instances, `Temporal` values and `bigint`s never reach `handlers`, and numbers never reach `add`.
 
@@ -437,9 +447,9 @@ A constructor has one handler, setting one replaces it. Strings, numbers, dates,
 - UTC and time zones in core (Day.js's `utc` and `timezone` plugins, see [UTC & time zones](#utc--time-zones)), without building `Intl` formatters on hot paths.
 - Native `Temporal` inputs and outputs: `yuga(zonedDateTime)` keeps its time zone; `toTemporal()`, `toInstant()` and `toPlainDate()`.
 - Every `Intl` locale without locale files.
-- `week()` (ISO) and `quarter()` getters and setters, the `isoWeek` unit, and the `Do Q w ww W WW` format tokens (plugins in Day.js).
+- `week()` (ISO) and `quarter()` getters and setters, the `isoWeek` unit, and the `Do` and `Q` format tokens (plugins in Day.js).
 - `isSameOrBefore` and `isSameOrAfter`, plugins in Day.js.
 - `.isToday()`, `.isTomorrow()` and `.isYesterday()` in one extension, `yugajs/extension/is-today` (three plugins in Day.js, in the system's time zone, see the intentional differences).
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
 - A readable `console.log` in Node.js (`Yuga<2024-05-15T10:20:30.040-04:00 America/New_York>`).
-- Size: 7.5 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
+- Size: 7.4 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.2 kB for Day.js core with the 8 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.

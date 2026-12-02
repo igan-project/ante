@@ -43,7 +43,8 @@ const PARSE_ONLY = /^(?:S|SS|Y|X|x)$/;
 /**
  * Compiled formats, the prototype is `null` so formats such as "constructor" are safe to use.
  *
- * NOTE: Formats are compiled once, changes to `tokensMap` don't apply to formats already used.
+ * NOTE: Formats are compiled once, changes to `tokensMap` and `parseTokens` don't apply to formats
+ * already used.
  */
 const parsers: Record<string, Parser> = Object.create(null);
 
@@ -56,10 +57,16 @@ const compileFormat = (format: string, tokensMap: Record<string, string>): Parse
   const tokens: string[] = [];
   let strict = "";
   // NOTE: Each bracket, token or other character in turn, tokens come before single characters.
+  // The extensions' tokens (see `parseTokens`) come first, they may share a prefix with core's.
   const source = format.replace(
-    new RegExp(`\\[([^\\]]{0,256})]|${Object.keys(tokensMap).join("|")}|[^]`, "g"),
+    new RegExp(
+      `\\[([^\\]]{0,256})]|${Object.keys({ ...utils.parseTokens, ...tokensMap }).join("|")}|[^]`,
+      "g"
+    ),
     (part, literal?: string) => {
-      const pattern = isUndefined(literal) ? tokensMap[part] : undefined;
+      const pattern = isUndefined(literal)
+        ? (tokensMap[part] ?? utils.parseTokens?.[part]?.[0])
+        : undefined;
 
       // NOTE: The format for the strict check, the tokens `format` can't write are placeholders.
       strict += PARSE_ONLY.test(part) ? "[\0]" : part;
@@ -184,7 +191,6 @@ const fromMatch = (
   const wall: (number | undefined)[] = [];
   let pm: boolean | undefined;
   let offset: number | undefined;
-  let week: number | undefined;
 
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]!;
@@ -211,8 +217,6 @@ const fromMatch = (
     } else if (token[0] === "d") {
       // NOTE: The weekday doesn't set the date, strict parsing checks it against the date.
       if (token[1] && !isWeekday(raw, localeOf())) return NaN;
-    } else if (token === "w" || token === "ww") {
-      week = value;
     } else if (token === "S" || token === "SS") {
       // NOTE: "5" is 500ms and "05" is 50ms.
       wall[6] = value * (token === "S" ? 100 : 10);
@@ -238,15 +242,10 @@ const fromMatch = (
 
   // NOTE: A weekday name alone doesn't say which date.
   if (tokens[0] && tokens.every((token) => token[0] === "d")) return NaN;
-  // NOTE: Moves to the week of the year within the year of the date, in the weeks of the locale.
-  if (!isUndefined(week)) {
-    // NOTE: `fromWall` keeps years 0-99 as written.
-    const [y, M, D, d] = fieldsAt(fromWall(values, "UTC"), "UTC");
-    const { weekStart = 0, yearStart = 1 } = localeOf();
-    const found = weekOfYear(<yuga.Yuga>(<unknown>{ y, M, D, d }), weekStart, yearStart);
-
-    values[2] += (week - found) * 7;
-  }
+  // NOTE: The extensions' tokens, once the date is known (core's tokens skip them above).
+  tokens.forEach((token, index) =>
+    utils.parseTokens?.[token]?.[1](values, match[index + 1]!, localeOf())
+  );
   // NOTE: 12 AM is midnight and 12 PM is noon, hours past 12 are already 24-hour (Day.js, Moment.js).
   if (!isUndefined(pm) && values[3] < 13) values[3] = (values[3] % 12) + (pm ? 12 : 0);
 
@@ -325,8 +324,6 @@ export const utils: yuga.Utils = {
     ddd: words,
     dd: words,
     d: "([0-6])",
-    ww: "(\\d{2})",
-    w: "(\\d{1,2})",
     HH: "(\\d{2})",
     H: "(\\d{1,2})",
     hh: "(\\d{2})",
