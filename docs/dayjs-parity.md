@@ -209,6 +209,19 @@ The same comparison against Moment.js's locale files is in the same test file.
 - Any invalid input makes the result invalid (the last invalid one, as in Day.js and Moment.js), and no input returns `null` (Day.js).
 - Any parsable is accepted and read with `yuga(…)` (`yuga.max("2024-01-01", new Date())`), Day.js throws on non-instances. `undefined` is now and `null` is invalid, Day.js's `minMax` drops falsy inputs instead.
 
+## Relative time extension
+
+`yuga.extend(relativeTime, config?)` from `yugajs/extension/relative-time`, Day.js's `relativeTime` plugin.
+
+| Day.js                                    | yugajs | Status | Notes                                                                                        |
+| ----------------------------------------- | ------ | ------ | -------------------------------------------------------------------------------------------- |
+| `.fromNow(withoutSuffix?)`, `.from(…)`    | same   | ✅     | Tested against Day.js at every threshold boundary, past and future, with and without suffix. |
+| `.toNow(withoutSuffix?)`, `.to(…)`        | same   | ✅     | Same.                                                                                        |
+| `{ thresholds, rounding }` plugin options | same   | ✅     | `thresholds` is `{ l, r, d }[]` (`d` is any unit); defaults and `Math.round` are Day.js's.   |
+| Locale `relativeTime` object              | same   | ✅     | Strings with `%d` / `%s`, or functions; used instead of `Intl` when a locale has it.         |
+
+`en` is Day.js's English ("a few seconds ago"). Other locales use `Intl.RelativeTimeFormat` with `numeric: "always"` ("il y a 2 heures"), and `withoutSuffix` uses `Intl.NumberFormat` long units ("2 heures"), since the relative format's parts can't drop the suffix. A custom locale `Intl` can't build uses the English strings. Differences from Day.js: invalid instances give the locale's `invalidDate` ("Invalid Date") rather than "NaN years ago", and Day.js's locales that ship their own `relativeTime` words (`en-gb`'s, "a few seconds ago") read from `Intl` here. `relativeWords(measure, locale, withoutSuffix?, config?)` is exported for reuse (a duration's `humanize`).
+
 ## Plugin internals
 
 Day.js plugins reach into the instance and its prototype. To run Day.js-style plugins unchanged, yugajs would need equivalents of:
