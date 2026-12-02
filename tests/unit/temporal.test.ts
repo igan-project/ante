@@ -605,12 +605,10 @@ describe("Conversions", () => {
     roundTrips
   );
 
-  // FIXME: Two bugs at the edges of the range. `YYYY` writes years past 9999 without the sign of an
-  // ISO 8601 expanded year (#102, fixed by #116). Shrunk counterexample: `[8640000000000000, "UTC"]`
-  // (seed 20261202, path "0:1") formats "275760-09-13", Temporal "+275760-09-13". And a wall clock
-  // past the last UTC day (275760-09-13) is invalid in every time zone east of UTC, though Temporal
-  // has its instant (`fromWall` builds `Date.UTC` of the wall clock first): `yuga.tz(wall, zone)` of
-  // `[8639999999999999, "Pacific/Kiritimati"]` is `NaN`, Temporal 8639999999999999.
+  // FIXME: A wall clock past the last UTC day (275760-09-13) is invalid in every time zone east of
+  // UTC, though Temporal has its instant (`fromWall` builds `Date.UTC` of the wall clock first).
+  // Shrunk counterexample: `[8640000000000000, "Europe/Berlin"]` (seed 20261202, path "0"),
+  // `yuga.tz(wall, zone)` is `NaN` instead of 8640000000000000.
   test.fails.prop([arb.edge, arb.zone], { numRuns: 40 })(
     "should round trip the edges of the range through Temporal in any time zone",
     roundTrips
@@ -663,16 +661,8 @@ describe("Time zone conversions", () => {
     Date.UTC(2024, 8, 28, 14),
   ].flatMap((epoch) => arb.zones.map((zone): [number, string] => [epoch, zone]));
 
-  test.prop([arb.epoch({ edges: false }), arb.zone], { numRuns: 400, examples })(
+  test.prop([arb.epoch(), arb.zone], { numRuns: 400, examples })(
     "should convert to any time zone the same as Temporal",
-    convertsTo
-  );
-
-  // FIXME: `YYYY` writes years past 9999 without the sign of an ISO 8601 expanded year, Temporal
-  // writes "+275760-09-13T00:00:00.000" (#102, fixed by #116). Shrunk counterexample:
-  // `[8640000000000000, "UTC"]` (seed 20261202, path "0:1"), "275760-09-13T00:00:00.000".
-  test.fails.prop([arb.edge, arb.zone], { numRuns: 40 })(
-    "should convert the edges of the range to any time zone the same as Temporal",
     convertsTo
   );
 
@@ -690,17 +680,8 @@ describe("Time zone conversions", () => {
     keepsTheLocalTime
   );
 
-  test.prop([arb.epoch({ edges: false }), arb.zone], { numRuns: 400, examples })(
+  test.prop([arb.epoch(), arb.zone], { numRuns: 400, examples })(
     "should create wall clocks in any time zone the same as Temporal",
-    createsIn
-  );
-
-  // FIXME: Strings with an expanded year ("-271821-04-20 00:00:00.000") are read by `Date.parse` in
-  // the system's time zone, even for `yuga.tz` (off by New York's local mean time, 4:56:02), and
-  // `YYYY` doesn't parse them (#102, fixed by #116). Shrunk counterexample: `[-8640000000000000,
-  // "UTC"]` (seed 20261202, path "0:0:0"), -8639999982238000 instead of -8640000000000000.
-  test.fails.prop([arb.edge, arb.zone], { numRuns: 40 })(
-    "should create the wall clocks of the edges of the range in any time zone the same as Temporal",
     createsIn
   );
 
