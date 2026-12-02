@@ -1,0 +1,140 @@
+import { yuga } from "@/index.js";
+import { minMax } from "@/plugin/min-max/index.js";
+import dayjs from "dayjs";
+import dayjsMinMax from "dayjs/plugin/minMax.js";
+import moment from "moment";
+import { describe, expect, it } from "vitest";
+
+yuga.plug(minMax);
+dayjs.extend(dayjsMinMax);
+
+const values = [
+  "2024-03-10 12:00",
+  "2023-01-01 00:00",
+  "2025-07-04 09:30",
+  "2024-03-10 12:00",
+  "2022-12-31 23:59",
+];
+const invalid = "invalid";
+
+const toYuga = (list: string[]) => list.map((value) => yuga(value));
+const toDayjs = (list: string[]) => list.map((value) => dayjs(value));
+const time = (instance: { valueOf(): number } | null) => instance?.valueOf() ?? null;
+
+describe("min / max against Day.js minMax", () => {
+  const lists = [
+    values,
+    values.slice(0, 1),
+    values.slice(0, 2),
+    [...values, invalid],
+    [invalid, ...values],
+    [values[0]!, invalid, values[1]!, invalid, values[2]!],
+    [invalid],
+    [invalid, invalid],
+  ];
+
+  for (const method of ["min", "max"] as const) {
+    describe(`${method}`, () => {
+      it.each(lists.map((list) => [list.join(" | "), list] as const))(
+        "spread and array: %s",
+        (_, list) => {
+          expect(time(yuga[method](...toYuga(list)))).toBe(time(dayjs[method](...toDayjs(list))));
+          expect(time(yuga[method](toYuga(list)))).toBe(time(dayjs[method](toDayjs(list))));
+        }
+      );
+
+      it("should return null with no input", () => {
+        expect(yuga[method]()).toBeNull();
+        expect(yuga[method]([])).toBeNull();
+        expect(dayjs[method]()).toBeNull();
+        expect(dayjs[method]([])).toBeNull();
+      });
+
+      it("should return the same object, the first one on ties", () => {
+        const [a, b, c, d] = toYuga(values);
+
+        expect(yuga[method](a!, b!, c!, d!)).toBe(method === "min" ? b : c);
+        expect(yuga[method](a!, d!)).toBe(a);
+        expect(yuga[method]([d!, a!])).toBe(d);
+        expect(yuga[method](a!)).toBe(a);
+      });
+
+      it("should return an invalid instance when any input is invalid", () => {
+        const bad = yuga(invalid);
+        const [a, b] = toYuga(values);
+
+        expect(yuga[method](a!, bad, b!)).toBe(bad);
+        expect(yuga[method](bad, a!, b!)).toBe(bad);
+        expect(yuga[method](a!, b!, bad)).toBe(bad);
+        expect(yuga[method]([a!, bad, b!])!.isValid()).toBe(false);
+        expect(yuga[method](null)!.isValid()).toBe(false);
+      });
+    });
+  }
+
+  it("should match Moment.js", () => {
+    const list = values.slice(0, 3);
+    const moments = list.map((value) => moment(value));
+
+    expect(yuga.min(...toYuga(list))!.valueOf()).toBe(moment.min(moments).valueOf());
+    expect(yuga.max(...toYuga(list))!.valueOf()).toBe(moment.max(moments).valueOf());
+    expect(yuga.max(toYuga([...list, invalid]))!.isValid()).toBe(
+      moment.max([...moments, moment(invalid)]).isValid()
+    );
+  });
+
+  it("should accept parsables like the same instances", () => {
+    const date = new Date(2024, 5, 1);
+    const parsables = ["2024-01-01", date, 1_000_000_000_000, yuga("2023-05-05")];
+    const instances = parsables.map((value) => yuga(value));
+
+    expect(yuga.min(...parsables)!.valueOf()).toBe(yuga.min(...instances)!.valueOf());
+    expect(yuga.max(parsables)!.valueOf()).toBe(yuga.max(instances)!.valueOf());
+    expect(yuga.median(...parsables)!.valueOf()).toBe(yuga.median(instances)!.valueOf());
+    expect(yuga.max("2024-01-01", date)!.valueOf()).toBe(+date);
+  });
+});
+
+describe("median", () => {
+  const sorted = ["2020-01-01", "2021-01-01", "2022-01-01", "2023-01-01", "2024-01-01"];
+
+  it("should return the middle one of an odd count, whatever the order", () => {
+    const list = toYuga([sorted[3]!, sorted[0]!, sorted[4]!, sorted[2]!, sorted[1]!]);
+
+    expect(yuga.median(...list)).toBe(list[3]);
+    expect(yuga.median(list)).toBe(list[3]);
+    expect(yuga.median(list[0]!)).toBe(list[0]);
+  });
+
+  it("should return the earlier middle one of an even count", () => {
+    const list = toYuga([sorted[3]!, sorted[0]!, sorted[2]!, sorted[1]!]);
+
+    expect(yuga.median(...list)).toBe(list[3]);
+    expect(yuga.median(list[0]!, list[1]!)).toBe(list[1]);
+  });
+
+  it("should keep the first one on ties", () => {
+    const [a, b, c] = toYuga(["2020-01-01", "2020-01-01", "2020-01-01"]);
+
+    expect(yuga.median(a!, b!, c!)).toBe(b);
+    expect(yuga.median(a!, b!)).toBe(a);
+  });
+
+  it("should handle no input and invalid input", () => {
+    const bad = yuga(invalid);
+
+    expect(yuga.median()).toBeNull();
+    expect(yuga.median([])).toBeNull();
+    expect(yuga.median(...toYuga(sorted), bad)).toBe(bad);
+    expect(yuga.median([bad, yuga(sorted[0])])).toBe(bad);
+  });
+
+  it("should not reorder the input array", () => {
+    const list = toYuga([sorted[2]!, sorted[0]!, sorted[1]!]);
+    const copy = [...list];
+
+    yuga.median(list);
+
+    expect(list).toEqual(copy);
+  });
+});
