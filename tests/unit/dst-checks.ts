@@ -428,12 +428,12 @@ const checkParse = (
 
 /**
  * Defines the DST suite: every transition at fixed distances, then properties over instants close
- * to transitions, units and amounts (fast-check, seeded so CI is deterministic).
+ * to transitions, units and amounts (fast-check, with the shared seed of `setup.ts`).
  *
  * @param enter - Called with the time zone before each check (the system's switches to it).
  */
 export const defineDstSuite = (context: Context, enter: (zone: Zone) => void): void => {
-  const params = { seed: 20_151_101, numRuns: 200 };
+  const params = { numRuns: 200 };
 
   describe("every transition", () => {
     it.each(zones)("%s", (zone) => {

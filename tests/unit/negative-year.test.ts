@@ -137,7 +137,8 @@ describe("negativeYear", () => {
     .map((fields) => Temporal.PlainDateTime.from(fields));
   const offset = fc.integer({ min: -14 * 60, max: 14 * 60 });
   const fractionDigits = fc.constantFrom(1, 2, 3, 4, 5, 6, 7, 8, 9);
-  const options = { seed: 102, numRuns: 200 };
+  // NOTE: The seed is the shared one (see `setup.ts`).
+  const options = { numRuns: 200 };
 
   // NOTE: With an offset, the fraction (1 to 9 digits) is read as ISO 8601 and truncated to
   // milliseconds, the same as Temporal. 4-digit years go through `Date.parse`, and WebKit's rounds

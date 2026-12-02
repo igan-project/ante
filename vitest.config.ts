@@ -53,6 +53,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: unitTests,
+          setupFiles: ["tests/unit/setup.ts"],
           env: { TZ: timeZone },
         },
       },
@@ -92,7 +93,7 @@ export default defineConfig({
             "tests/unit/system-zone.test.ts",
             "tests/unit/dst-system.test.ts",
           ],
-          setupFiles: ["tests/browser/setup.ts"],
+          setupFiles: ["tests/browser/setup.ts", "tests/unit/setup.ts"],
           browser: {
             enabled: true,
             headless: true,

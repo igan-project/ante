@@ -3,7 +3,10 @@ import { yuga } from "@/index.js";
 import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat.js";
 import dayjsLocalizedFormat from "dayjs/plugin/localizedFormat.js";
+import { test } from "@fast-check/vitest";
+import fc from "fast-check";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import * as arb from "./arbitraries.js";
 
 dayjs.extend(customParseFormat);
 dayjs.extend(dayjsLocalizedFormat);
@@ -149,6 +152,15 @@ describe("localized formats in other locales", () => {
       expect(yuga(text, token, name).format(token)).toBe(text);
     }
   });
+
+  test.prop([arb.epoch({ edges: false }), arb.locale, fc.constantFrom(...long)], { numRuns: 300 })(
+    "should parse what any locale formats",
+    (epoch, name, token) => {
+      const text = yuga(epoch).locale(name).format(token);
+
+      expect(yuga(text, token, name).format(token)).toBe(text);
+    }
+  );
 
   it("should use the locale of the instance and the global one", () => {
     yuga.locale("de");

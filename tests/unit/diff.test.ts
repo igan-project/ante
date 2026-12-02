@@ -1,8 +1,11 @@
 import { Yuga, yuga } from "@/index.js";
 import dayjs from "dayjs";
 import moment from "moment";
+import { test } from "@fast-check/vitest";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { samples, zoned } from "./helpers.js";
+import * as arb from "./arbitraries.js";
+import { zoned } from "./helpers.js";
 
 const units = ["ms", "s", "m", "h", "d", "w", "M", "Q", "y"] as const;
 
@@ -229,12 +232,15 @@ describe("diff", () => {
       y: "year",
     } as const;
 
-    it.each(zones)("should be Temporal's `until` totaled in the unit in %s", (zone) => {
-      const others = samples(8, 30);
+    // NOTE: Temporal can't total the units of days and longer from the edges of the range
+    // (±8.64e15), see below.
+    const inRange = arb.epoch({ edges: false });
 
-      for (const [index, epoch] of samples(7, 30).entries()) {
+    test.prop([inRange, inRange, fc.constantFrom(...zones)], { numRuns: 150 })(
+      "should be Temporal's `until` totaled in the unit in any time zone",
+      (epoch, other, zone) => {
         const a = Yuga.create(epoch, zone);
-        const b = Yuga.create(others[index] as number, zone);
+        const b = Yuga.create(other, zone);
         const start = b.$T as Temporal.ZonedDateTime;
         const end = a.$T as Temporal.ZonedDateTime;
 
@@ -255,7 +261,20 @@ describe("diff", () => {
         expect(a.diff(b, "Q", { exact: true, float: true })).toBe(months / 3 + 0);
         expect(a.diff(b, "q", { exact: true })).toBe(Math.trunc(months / 3) + 0);
       }
-    });
+    );
+
+    // FIXME: An exact difference in days or longer from an instance at the edges of the range
+    // throws Temporal's RangeError instead of giving the number (or `NaN`), the instant it adds the
+    // whole units to is out of Temporal's range. Shrunk counterexample: `[8640000000000000,
+    // -8640000000000000, "w"]` (seed 20261202, path "0") throws "epoch days exceed maximum range".
+    // `yuga(-8.64e15).diff(0, "d", { exact: true })` throws too, `yuga(0).diff(-8.64e15, …)` doesn't.
+    test.fails.prop([arb.edge, arb.epoch(), arb.unit(units)], { numRuns: 40 })(
+      "should diff exactly from the edges of the range without throwing",
+      (epoch, other, unit) => {
+        expect(() => yuga(epoch).diff(other, unit, { exact: true })).not.toThrow();
+        expect(() => yuga(epoch).diff(other, unit, { exact: true, float: true })).not.toThrow();
+      }
+    );
 
     it("should diff the instance's time zone against another one's", () => {
       // NOTE: `that` is moved into the instance's time zone first, the same as the default mode.
@@ -347,45 +366,42 @@ describe("diff", () => {
   });
 
   describe("Properties", () => {
-    const epochs = samples(42, 400);
-    const others = samples(43, 400);
-    const amounts = [1, -1, 2, -3, 5, 12, -13, 40];
     const propertyUnits = ["ms", "s", "m", "h", "d", "w", "M", "q", "y"] as const;
 
-    it.each(propertyUnits)("should diff an added amount of %s back to the amount", (unit) => {
-      epochs.forEach((epoch, index) => {
-        const amount = amounts[index % amounts.length] as number;
-        const instance = yuga(epoch);
-        const added = instance.add(amount, unit);
-        // NOTE: Day.js core doesn't add quarters, and its months move a time out of a DST gap on
-        // the 1st of the target month (see manipulate.test.ts), Moment adds them the same as yuga.
-        const expected =
-          unit === "M" || unit === "q" || unit === "y"
-            ? moment(epoch).add(amount, unit === "q" ? "Q" : unit)
-            : dayjs(epoch).add(amount, unit);
+    // NOTE: Adding moves the edges of the range (±8.64e15) out of it.
+    test.prop([arb.epoch({ edges: false }), arb.amount, arb.unit(propertyUnits)], {
+      numRuns: 1500,
+    })("should diff an added amount of any unit back to the amount", (epoch, amount, unit) => {
+      const instance = yuga(epoch);
+      const added = instance.add(amount, unit);
+      // NOTE: Day.js core doesn't add quarters, and its months move a time out of a DST gap on
+      // the 1st of the target month (see manipulate.test.ts), Moment adds them the same as yuga.
+      const expected =
+        unit === "M" || unit === "q" || unit === "y"
+          ? moment(epoch).add(amount, unit === "q" ? "Q" : unit)
+          : dayjs(epoch).add(amount, unit);
 
-        // NOTE: Day.js's month difference anchors on its own `add`, so it inherits the DST gap too.
-        const reference = (a: number, b: number) =>
-          unit === "M" || unit === "q" || unit === "y"
-            ? moment(a).diff(b, unit === "q" ? "Q" : unit)
-            : dayjs(a).diff(b, unit);
+      // NOTE: Day.js's month difference anchors on its own `add`, so it inherits the DST gap too.
+      const reference = (a: number, b: number) =>
+        unit === "M" || unit === "q" || unit === "y"
+          ? moment(a).diff(b, unit === "q" ? "Q" : unit)
+          : dayjs(a).diff(b, unit);
 
-        expect(+added).toBe(+expected);
-        expect(added.diff(instance, unit)).toBe(amount);
-        expect(added.diff(instance, unit)).toBe(reference(+added, epoch));
-        expect(instance.diff(added, unit)).toBe(reference(epoch, +added));
-        expect(instance.diff(added, unit)).toBe(-amount);
-      });
+      expect(+added).toBe(+expected);
+      expect(added.diff(instance, unit)).toBe(amount);
+      expect(added.diff(instance, unit)).toBe(reference(+added, epoch));
+      expect(instance.diff(added, unit)).toBe(reference(epoch, +added));
+      expect(instance.diff(added, unit)).toBe(-amount);
     });
 
-    it("should match Day.js on random pairs", () => {
-      for (const [index, a] of epochs.entries()) {
-        const b = others[index] as number;
+    // NOTE: From the edges of the range (±8.64e15), Day.js (and Moment.js) give 0 months, quarters
+    // and years, which are out of the range of their anchors, yugajs gives `NaN`.
+    const inRange = arb.epoch({ edges: false });
 
-        for (const unit of [...units, "q"] as const) {
-          expect(yuga(a).diff(b, unit, true)).toBe(dayjs(a).diff(b, dayjsUnit(unit), true));
-          expect(yuga(a).diff(b, unit)).toBe(dayjs(a).diff(b, dayjsUnit(unit)));
-        }
+    test.prop([inRange, inRange], { numRuns: 400 })("should match Day.js on any pair", (a, b) => {
+      for (const unit of [...units, "q"] as const) {
+        expect(yuga(a).diff(b, unit, true)).toBe(dayjs(a).diff(b, dayjsUnit(unit), true));
+        expect(yuga(a).diff(b, unit)).toBe(dayjs(a).diff(b, dayjsUnit(unit)));
       }
     });
   });

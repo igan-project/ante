@@ -7,6 +7,8 @@ import customParseFormat from "dayjs/plugin/customParseFormat.js";
 import utc from "dayjs/plugin/utc.js";
 import moment from "moment";
 import "moment/locale/fr.js";
+import { test } from "@fast-check/vitest";
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { temporalCache as cache } from "./helpers.js";
 
@@ -411,32 +413,31 @@ describe("Comparisons", () => {
     }
   });
 
-  it("should bound isSame by startOf and endOf, across DST and local mean time", () => {
-    // NOTE: Every hour of 2024's DST days in New York, and dates before 1883 (an offset in seconds).
-    const epochs = [
-      ...Array.from({ length: 48 }, (_, hour) => +new Date(2024, 2, 9, hour, 30)),
-      ...Array.from({ length: 48 }, (_, hour) => +new Date(2024, 10, 2, hour, 30)),
-      ...Array.from({ length: 200 }, (_, index) => Math.floor(-3e12 + index * 3.1e10)),
-      +new Date(1883, 10, 18, 11),
-      +new Date(1883, 10, 18, 13),
-    ];
+  // NOTE: 1874 to 2070, before 1883 New York's offset is in seconds (local mean time). The examples
+  // are every hour of 2024's DST days in New York, and the day New York left local mean time.
+  test.prop([fc.integer({ min: -3e12, max: 3.17e12 })], {
+    numRuns: 200,
+    examples: [
+      ...Array.from({ length: 48 }, (_, hour) => [+new Date(2024, 2, 9, hour, 30)] as [number]),
+      ...Array.from({ length: 48 }, (_, hour) => [+new Date(2024, 10, 2, hour, 30)] as [number]),
+      [+new Date(1883, 10, 18, 11)],
+      [+new Date(1883, 10, 18, 13)],
+    ],
+  })("should bound isSame by startOf and endOf, across DST and local mean time", (epoch) => {
+    for (const unit of ["y", "Q", "M", "w", "isoWeek", "d", "h"] as const) {
+      const instance = yuga(epoch);
+      const start = +instance.startOf(unit);
+      const end = +instance.endOf(unit);
 
-    for (const epoch of epochs) {
-      for (const unit of ["y", "Q", "M", "w", "isoWeek", "d", "h"] as const) {
-        const instance = yuga(epoch);
-        const start = +instance.startOf(unit);
-        const end = +instance.endOf(unit);
+      expect([instance.isSame(start, unit), instance.isSame(end, unit)]).toEqual([true, true]);
+      expect([instance.isSame(start - 1, unit), instance.isSame(end + 1, unit)]).toEqual([
+        false,
+        false,
+      ]);
+      // NOTE: Moment.js truncates hours with the local mean time offset rounded to minutes.
+      const lmtHour = unit === "h" && epoch < Date.UTC(1884, 0);
 
-        expect([instance.isSame(start, unit), instance.isSame(end, unit)]).toEqual([true, true]);
-        expect([instance.isSame(start - 1, unit), instance.isSame(end + 1, unit)]).toEqual([
-          false,
-          false,
-        ]);
-        // NOTE: Moment.js truncates hours with the local mean time offset rounded to minutes.
-        const lmtHour = unit === "h" && epoch < Date.UTC(1884, 0);
-
-        expect(instance.isSame(end, unit)).toBe(lmtHour || moment(epoch).isSame(end, unit));
-      }
+      expect(instance.isSame(end, unit)).toBe(lmtHour || moment(epoch).isSame(end, unit));
     }
   });
 
