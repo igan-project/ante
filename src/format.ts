@@ -14,6 +14,19 @@ export const pad = (value: number, length = 2): string =>
   (length < 3 && digits[value]) || String(value).padStart(length, "0");
 
 /**
+ * A year as ISO 8601 writes it (and `Date#toISOString`, Temporal's `toString`): 4 digits for
+ * 0-9999, otherwise a sign and at least 6 digits (`-000001`, `+010000`).
+ */
+export const isoYear = (year: number): string =>
+  year < 0
+    ? "-" + pad(-year, 6)
+    : year < 1e3
+      ? pad(year, 4)
+      : year < 1e4
+        ? "" + year
+        : "+" + pad(year, 6);
+
+/**
  * An offset from UTC in minutes as `+05:30` (with a `separator`), seconds are truncated.
  */
 export const offsetString = (minutes: number, separator: string): string => {
@@ -57,8 +70,9 @@ const meridiem = (instance: yuga.Yuga, locale: yuga.Locale, isLowercase: boolean
  * `advancedFormat` and `weekOfYear` plugins).
  */
 const tokens: Record<string, Token> = {
-  YY: ({ y }) => String(y).slice(-2),
-  YYYY: ({ y }) => pad(y, 4),
+  // NOTE: The last 2 digits, without the sign of a negative year (`-000001` is `01`).
+  YY: ({ y }) => isoYear(y).slice(-2),
+  YYYY: ({ y }) => isoYear(y),
   M: ({ M }) => M + 1,
   MM: ({ M }) => pad(M + 1),
   MMM: ({ M }, { monthsShort, months }) => short(monthsShort, months, M, 3),
@@ -170,7 +184,7 @@ export const format = (instance: yuga.Yuga, template: string, locale: yuga.Local
   if (template === "YYYY-MM-DDTHH:mm:ssZ" || template === "YYYY-MM-DDTHH:mm:ss[Z]") {
     const { y, M, D, h, m, s } = instance;
 
-    return `${pad(y, 4)}-${pad(M + 1)}-${pad(D)}T${pad(h)}:${pad(m)}:${pad(s)}${template[19] === "Z" ? offset(instance, ":") : "Z"}`;
+    return `${isoYear(y)}-${pad(M + 1)}-${pad(D)}T${pad(h)}:${pad(m)}:${pad(s)}${template[19] === "Z" ? offset(instance, ":") : "Z"}`;
   }
 
   const parts = (templates[template] ??= compile(template));

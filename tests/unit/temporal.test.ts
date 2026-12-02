@@ -283,13 +283,18 @@ describe("Temporal", () => {
         "Mon Apr 19 -271821 19:03:58 GMT-0456",
         "-271821-04-19T19:03:58-05:00",
       ],
-      [8.64e15, "UTC", "Sat Sep 13 275760 00:00:00 GMT+0000", "275760-09-13T00:00:00Z"],
-      [8.64e15, "Asia/Tokyo", "Sat Sep 13 275760 09:00:00 GMT+0900", "275760-09-13T09:00:00+09:00"],
+      [8.64e15, "UTC", "Sat Sep 13 275760 00:00:00 GMT+0000", "+275760-09-13T00:00:00Z"],
+      [
+        8.64e15,
+        "Asia/Tokyo",
+        "Sat Sep 13 275760 09:00:00 GMT+0900",
+        "+275760-09-13T09:00:00+09:00",
+      ],
       [
         8.64e15,
         "America/New_York",
         "Fri Sep 12 275760 20:00:00 GMT-0400",
-        "275760-09-12T20:00:00-04:00",
+        "+275760-09-12T20:00:00-04:00",
       ],
     ])("should format the end of the range %d in %s", (epoch, zone, string, formatted) => {
       const instance = yuga.tz(epoch, zone);
