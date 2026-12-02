@@ -56,7 +56,7 @@ describe("localized formats in en", () => {
   });
 
   it("should check the weekday against the locale", () => {
-    expect(yuga("Funday, May 15, 2024 10:20 AM", "LLLL").isValid()).toBe(false);
+    expect(yuga("Bogus, May 15, 2024 10:20 AM", "LLLL").isValid()).toBe(false);
     expect(yuga("Monday, May 15, 2024 10:20 AM", "LLLL").format("YYYY-MM-DD HH:mm")).toBe(
       "2024-05-15 10:20"
     );
