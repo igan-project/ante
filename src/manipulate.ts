@@ -114,14 +114,17 @@ export const boundsOf = (
     let window;
 
     // NOTE: Close to a transition (Lord Howe's 30-minute DST, LMT offsets in seconds) they are
-    // wall-clock units, see `wallBoundsOf`.
+    // wall-clock units, see `wallBoundsOf`. At the ends of the range, a bound past it is invalid,
+    // the same as `add`.
     return size > 1 &&
       ($z
         ? (<Writable>instance).$c![9]
         : epoch === epoch &&
           ((window = systemWindowOf(instance)), start < window[0] || next >= window[1]))
       ? wallBoundsOf(epoch, $z, size > 6e4 ? "hour" : size > 1e3 ? "minute" : "second")
-      : [start, next - 1];
+      : start < -8.64e15 || next > 8.64e15
+        ? [timeClip(start), timeClip(next - 1)]
+        : [start, next - 1];
   }
 
   if (!unit) {

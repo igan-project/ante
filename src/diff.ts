@@ -1,5 +1,5 @@
 import type { yuga } from "./index.js";
-import { lengths, shortUnit } from "./internal.js";
+import { cycle, lengths, shortUnit } from "./internal.js";
 import { valueOfAdd } from "./manipulate.js";
 
 /**
@@ -22,7 +22,15 @@ const monthDiff = (a: yuga.Yuga, b: yuga.Yuga): number => {
   if (a.D < b.D) return -monthDiff(b, a);
 
   const whole = (b.y - a.y) * 12 + (b.M - a.M);
-  const anchorOf = (months: number) => valueOfAdd(a, months, "M");
+  const anchorOf = (months: number) => {
+    const anchor = valueOfAdd(a, months, "M");
+
+    // NOTE: Past the ends of the range, the anchor is the one 400 years (a cycle) toward `a`, moved
+    // back (the calendar and the time zone's rules repeat).
+    return anchor === anchor
+      ? anchor
+      : valueOfAdd(a, months - Math.sign(months) * 4800, "M") + Math.sign(months) * cycle;
+  };
   const anchor = anchorOf(whole);
   const behind = b.$e < anchor;
   const anchor2 = anchorOf(whole + (behind ? -1 : 1));
@@ -53,9 +61,28 @@ export const diff = (
     const start = <Temporal.ZonedDateTime>other.$T;
     const end = <Temporal.ZonedDateTime>instance.$T;
 
-    // NOTE: perf, whole units are rounded by `until` itself, `total` would do the calendar math again.
-    result =
-      start.until(end).total({ unit: temporalUnit, relativeTo: start }) / (unit === "q" ? 3 : 1);
+    try {
+      // NOTE: perf, whole units are rounded by `until` itself, `total` would do the calendar math again.
+      result = start.until(end).total({ unit: temporalUnit, relativeTo: start });
+    } catch {
+      // NOTE: At the ends of the range, the unit after the whole ones ends past it and Temporal
+      // throws. The whole units are `until`'s, the rest is a fraction of the same unit 400 years (a
+      // cycle) toward the epoch (the calendar and the time zone's rules repeat), its months and years
+      // end on the day of `start` (clamped) the same as `total`.
+      const units = `${temporalUnit}s` as const;
+      const duration = start.until(end, { largestUnit: temporalUnit });
+      const anchor = start.add({ [units]: (result = duration[units]) });
+      const moved = anchor.add({ milliseconds: anchor.epochMilliseconds > 0 ? -cycle : cycle });
+      let next = moved.add({ [units]: duration.sign || 1 });
+
+      if (!lengths[unit]) next = next.with({ day: start.day });
+      // NOTE: Whole units only when truncated, a fraction close to 1 can round up.
+      if (float)
+        result +=
+          (end.epochMilliseconds - anchor.epochMilliseconds) /
+          Math.abs(next.epochMilliseconds - moved.epochMilliseconds);
+    }
+    result /= unit === "q" ? 3 : 1;
   } else if (exact) {
     // NOTE: Time units (and a missing or unknown unit, milliseconds) are exact time, no Temporal needed.
     result = (instance.$e - other.$e) / ((unit && lengths[unit]) || 1);

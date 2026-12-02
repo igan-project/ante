@@ -263,18 +263,99 @@ describe("diff", () => {
       }
     );
 
-    // FIXME: An exact difference in days or longer from an instance at the edges of the range
-    // throws Temporal's RangeError instead of giving the number (or `NaN`), the instant it adds the
-    // whole units to is out of Temporal's range. Shrunk counterexample: `[8640000000000000,
-    // -8640000000000000, "w"]` (seed 20261202, path "0") throws "epoch days exceed maximum range".
-    // `yuga(-8.64e15).diff(0, "d", { exact: true })` throws too, `yuga(0).diff(-8.64e15, …)` doesn't.
-    test.fails.prop([arb.edge, arb.epoch(), arb.unit(units)], { numRuns: 40 })(
+    // NOTE: From the edges of the range, the unit after the whole ones can end past it and
+    // Temporal's `total` throws (#122). The whole units are still `until`'s, the rest is a fraction
+    // of the same unit a cycle (400 years) toward the epoch.
+    test.prop([arb.edge, arb.epoch(), arb.unit(units), fc.constantFrom(...zones)], {
+      numRuns: 200,
+      examples: [
+        // NOTE: The shrunk counterexample (seed 20261202, path "0"), it threw "epoch days exceed
+        // maximum range".
+        [8.64e15, -8.64e15, "w", undefined],
+        [-8.64e15, 0, "d", undefined],
+      ],
+    })(
       "should diff exactly from the edges of the range without throwing",
-      (epoch, other, unit) => {
-        expect(() => yuga(epoch).diff(other, unit, { exact: true })).not.toThrow();
-        expect(() => yuga(epoch).diff(other, unit, { exact: true, float: true })).not.toThrow();
+      (epoch, other, unit, zone) => {
+        const a = Yuga.create(epoch, zone);
+        const b = Yuga.create(other, zone);
+        const start = b.$T as Temporal.ZonedDateTime;
+        const end = a.$T as Temporal.ZonedDateTime;
+        const temporalUnit = temporalUnits[unit === "Q" ? "M" : unit];
+        const whole = start.until(end, { largestUnit: temporalUnit })[`${temporalUnit}s`];
+        const float = a.diff(b, unit, { exact: true, float: true });
+
+        let total: number | undefined;
+
+        try {
+          total = start.until(end).total({ unit: temporalUnit, relativeTo: start });
+        } catch {
+          // NOTE: Past the range of Temporal.
+        }
+
+        // NOTE: Time units are exact time, not compared (their milliseconds round differently).
+        if (["ms", "s", "m", "h"].includes(unit)) return;
+        if (total === undefined) {
+          expect(a.diff(b, unit, { exact: true })).toBe(
+            Math.trunc(unit === "Q" ? whole / 3 : whole) + 0
+          );
+          expect(Math.abs(float - a.diff(b, unit, { exact: true }))).toBeLessThan(1);
+        } else {
+          // NOTE: Temporal's own total (a fraction close to 1 can round up past 1e8 days).
+          expect(float).toBe((unit === "Q" ? total / 3 : total) + 0);
+          expect(a.diff(b, unit, { exact: true })).toBe(Math.trunc(float) + 0);
+        }
       }
     );
+
+    // NOTE: The calendar repeats every 400 years (a cycle), moving both instants by a cycle keeps
+    // the difference in UTC. Temporal can total the moved pair.
+    const cycle = 12_622_780_800_000;
+
+    test.prop([arb.edge, arb.epoch(), arb.unit(["d", "w", "M", "Q", "y"])], { numRuns: 200 })(
+      "should diff exactly from the edges of the range the same as Temporal a cycle toward the epoch",
+      (epoch, other, unit) => {
+        const shift = epoch > 0 ? -cycle : cycle;
+
+        fc.pre(Math.abs(other + shift) <= 8.64e15);
+
+        const start = Temporal.Instant.fromEpochMilliseconds(other + shift).toZonedDateTimeISO(
+          "UTC"
+        );
+        const end = Temporal.Instant.fromEpochMilliseconds(epoch + shift).toZonedDateTimeISO("UTC");
+        const temporalUnit = temporalUnits[unit === "Q" ? "M" : unit];
+        const total = start.until(end).total({ unit: temporalUnit, relativeTo: start });
+
+        expect(
+          yuga.utc(epoch).diff(yuga.utc(other), unit, { exact: true, float: true })
+        ).toBeCloseTo(unit === "Q" ? total / 3 : total, 6);
+      }
+    );
+
+    it("should diff exactly from the edges of the range", () => {
+      // NOTE: 200,000,000 days and 56:02 (New York's offset is -04:56:02 at the start, -04:00 at the
+      // end), 28,571,428 weeks, 4 days and 56:02.
+      expect(yuga(8.64e15).diff(-8.64e15, "d", { exact: true })).toBe(200_000_000);
+      expect(yuga(8.64e15).diff(-8.64e15, "d", { exact: true, float: true })).toBeCloseTo(
+        200_000_000 + 3362 / 86_400,
+        6
+      );
+      expect(yuga(8.64e15).diff(-8.64e15, "w", { exact: true })).toBe(28_571_428);
+      expect(yuga(-8.64e15).diff(0, "d", { exact: true })).toBe(-99_999_999);
+      expect(yuga(-8.64e15).diff(0, "d", { exact: true, float: true })).toBeCloseTo(
+        -(99_999_999 + 86_162 / 86_400),
+        6
+      );
+      // NOTE: From the edge to the epoch, Temporal's own total.
+      expect(yuga(0).diff(-8.64e15, "d", { exact: true, float: true })).toBeCloseTo(
+        99_999_999 + 86_162 / 86_400,
+        6
+      );
+      expect(yuga.utc(8.64e15).diff(yuga.utc(0), "M", { exact: true })).toBe(3_285_488);
+      expect(yuga.utc(8.64e15).diff(yuga.utc(0), "y", { exact: true })).toBe(273_790);
+      expect(yuga.utc(8.64e15).diff(yuga.utc(-8.64e15), "M", { exact: true })).toBe(6_570_976);
+      expect(yuga(8.64e15).diff(8.64e15, "y", { exact: true, float: true })).toBe(0);
+    });
 
     it("should diff the instance's time zone against another one's", () => {
       // NOTE: `that` is moved into the instance's time zone first, the same as the default mode.
@@ -395,7 +476,7 @@ describe("diff", () => {
     });
 
     // NOTE: From the edges of the range (±8.64e15), Day.js (and Moment.js) give 0 months, quarters
-    // and years, which are out of the range of their anchors, yugajs gives `NaN`.
+    // and years, which are out of the range of their anchors, see below.
     const inRange = arb.epoch({ edges: false });
 
     test.prop([inRange, inRange], { numRuns: 400 })("should match Day.js on any pair", (a, b) => {
@@ -403,6 +484,44 @@ describe("diff", () => {
         expect(yuga(a).diff(b, unit, true)).toBe(dayjs(a).diff(b, dayjsUnit(unit), true));
         expect(yuga(a).diff(b, unit)).toBe(dayjs(a).diff(b, dayjsUnit(unit)));
       }
+    });
+
+    // NOTE: The calendar repeats every 400 years (a cycle), moving both instants by a cycle keeps
+    // the difference in UTC. Day.js and Moment.js give 0 from the edges (#122), yugajs takes the
+    // anchors past the range a cycle toward the epoch, so the whole months are Temporal's.
+    const cycle = 12_622_780_800_000;
+
+    test.prop([arb.edge, arb.epoch(), arb.unit(["M", "Q", "y"] as const)], { numRuns: 200 })(
+      "should diff months, quarters and years from the edges of the range the same as a cycle toward the epoch",
+      (epoch, other, unit) => {
+        const shift = epoch > 0 ? -cycle : cycle;
+        const float = yuga.utc(epoch).diff(yuga.utc(other), unit, true);
+        const start = Temporal.Instant.fromEpochMilliseconds(other).toZonedDateTimeISO("UTC");
+        const end = Temporal.Instant.fromEpochMilliseconds(epoch).toZonedDateTimeISO("UTC");
+        const { months, years } = start.until(end, {
+          largestUnit: unit === "y" ? "year" : "month",
+        });
+
+        expect(Number.isFinite(float)).toBe(true);
+        expect(yuga.utc(epoch).diff(yuga.utc(other), unit)).toBe(
+          Math.trunc(unit === "y" ? years : unit === "Q" ? months / 3 : months) + 0
+        );
+
+        fc.pre(Math.abs(other + shift) <= 8.64e15);
+
+        expect(float).toBe(moment.utc(epoch + shift).diff(moment.utc(other + shift), unit, true));
+      }
+    );
+
+    it("should diff months, quarters and years from the edges of the range", () => {
+      // NOTE: Day.js and Moment.js give 0.
+      expect(Math.abs(dayjs(8.64e15).diff(0, "M"))).toBe(0);
+      expect(Math.abs(moment(0).diff(8.64e15, "y"))).toBe(0);
+      expect(yuga(8.64e15).diff(0, "M")).toBe(3_285_488);
+      expect(yuga(0).diff(8.64e15, "y")).toBe(-273_790);
+      expect(yuga(-8.64e15).diff(0, "Q")).toBe(-1_095_162);
+      expect(yuga(8.64e15).diff(-8.64e15, "y")).toBe(547_581);
+      expect(yuga(8.64e15 - 1).diff(8.64e15, "M", true)).toBeCloseTo(0, 9);
     });
   });
 });

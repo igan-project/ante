@@ -144,7 +144,7 @@ export const fromEpoch = (
  * The 400 years (146,097 days, a whole number of weeks) after which the calendar repeats itself, in
  * milliseconds. Moving by it gets around the ends of `Date`'s range and its reading of years 0-99.
  */
-const cycle = 12_622_780_800_000;
+export const cycle = 12_622_780_800_000;
 
 type OffsetWindow = [start: number, end: number, offset: number];
 
@@ -287,7 +287,19 @@ export const fromWall = (wall: Wall, timeZone: string | undefined, prefer?: yuga
       millisecond
     ) - (short ? cycle : 0);
 
-  if (timeZone === "UTC" || epoch !== epoch) return epoch;
+  if (epoch !== epoch) {
+    // NOTE: A wall clock past the ends of `Date`'s range (±8.64e15) can be in it once the offset is
+    // applied, it moves by a cycle toward the epoch and back (the calendar and the time zone's rules
+    // repeat). `NaN` when the moved wall clock is out of range too (or not a number).
+    const cycles = year > 0 ? 1 : -1;
+    const moved: Wall = [year - cycles * 400, month, date, hour, minute, second, millisecond];
+
+    return Number.isNaN(Date.UTC(...moved))
+      ? NaN
+      : timeClip(fromWall(moved, timeZone) + cycles * cycle);
+  }
+
+  if (timeZone === "UTC") return epoch;
 
   if (timeZone) {
     // NOTE: Two days away from any transition (more than any offset) the wall clock has one epoch.

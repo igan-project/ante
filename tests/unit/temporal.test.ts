@@ -605,11 +605,9 @@ describe("Conversions", () => {
     roundTrips
   );
 
-  // FIXME: A wall clock past the last UTC day (275760-09-13) is invalid in every time zone east of
-  // UTC, though Temporal has its instant (`fromWall` builds `Date.UTC` of the wall clock first).
-  // Shrunk counterexample: `[8640000000000000, "Europe/Berlin"]` (seed 20261202, path "0"),
-  // `yuga.tz(wall, zone)` is `NaN` instead of 8640000000000000.
-  test.fails.prop([arb.edge, arb.zone], { numRuns: 40 })(
+  // NOTE: A wall clock past the last UTC day (275760-09-13) east of UTC has an instant once the
+  // offset is applied (#122), `[8640000000000000, "Europe/Berlin"]` was `NaN`.
+  test.prop([arb.edge, arb.zone], { numRuns: 40 })(
     "should round trip the edges of the range through Temporal in any time zone",
     roundTrips
   );
@@ -671,14 +669,35 @@ describe("Time zone conversions", () => {
     keepsTheLocalTime
   );
 
-  // FIXME: A wall clock past the last UTC day (275760-09-13) is invalid in every time zone east of
-  // UTC, though Temporal has its instant (`fromWall` builds `Date.UTC` of the wall clock first, the
-  // same before the first UTC day west of UTC). Shrunk counterexample: `[8640000000000000,
-  // "Pacific/Chatham"]` (seed 20261202, path "1"), `NaN` instead of 8639999986500000.
-  test.fails.prop([arb.edge, arb.zone], { numRuns: 40 })(
+  // NOTE: A wall clock past the last UTC day (275760-09-13) east of UTC, or before the first one
+  // (-271821-04-20) west of UTC, has an instant once the offset is applied (#122).
+  test.prop([arb.edge, arb.zone], { numRuns: 40 })(
     "should keep the local time of the edges of the range converting to any time zone",
     keepsTheLocalTime
   );
+
+  it("should keep the local time of the edges of the range past the last or first UTC day", () => {
+    // NOTE: The shrunk counterexample of the property above (seed 20261202, path "1").
+    expect(+yuga(8.64e15, { zone: "Asia/Tokyo" }).tz("Pacific/Chatham", true)).toBe(
+      8_639_999_986_500_000
+    );
+    // NOTE: 275760-09-13 09:00 in Tokyo, a day past the range in UTC, is in it in Kiritimati (+14:00).
+    expect(+yuga.tz(Temporal.PlainDateTime.from("+275760-09-13T09:00"), "Pacific/Kiritimati")).toBe(
+      8.64e15 - 5 * 36e5
+    );
+    // NOTE: -271821-04-19 20:00 in New York (-04:56:02) is after the first UTC day.
+    expect(+yuga.tz(Temporal.PlainDateTime.from("-271821-04-19T20:00"), "America/New_York")).toBe(
+      -8.64e15 + 3_362_000
+    );
+    expect(
+      +yuga.tz(Temporal.PlainDateTime.from("-271821-04-19T19:00"), "America/New_York")
+    ).toBeNaN();
+    expect(+yuga(-8.64e15, { zone: "Etc/GMT+12" }).set("hour", 13)).toBe(-8.64e15 + 36e5);
+    expect(+yuga(8.64e15, { zone: "Asia/Tokyo" }).add(1, "d")).toBeNaN();
+    expect(+yuga(8.64e15 - 864e5, { zone: "Asia/Tokyo" }).add(1, "d")).toBe(8.64e15);
+    expect(+yuga(8.64e15, { zone: "Asia/Tokyo" }).startOf("d")).toBe(8.64e15 - 9 * 36e5);
+    expect(+yuga(8.64e15, { zone: "Asia/Tokyo" }).endOf("d")).toBeNaN();
+  });
 
   test.prop([arb.epoch(), arb.zone], { numRuns: 400, examples })(
     "should create wall clocks in any time zone the same as Temporal",

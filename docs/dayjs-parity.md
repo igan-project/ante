@@ -77,7 +77,7 @@ Differences in edge cases:
 - Strict parsing (`yuga(value, format, strict)` or `yuga(value, format, locale, strict)`) is Day.js's check: the input must format back to itself (the text of the parse-only tokens `S SS Y X x` is kept as is, `format` can't write them, Day.js is always invalid with them), so overflowing values (`"2024-02-30"`) and mismatched weekdays are invalid. An array of formats tries each in order and keeps the first valid result.
 - `yuga.$.parseTwoDigitYear(input)` (default: `"69"` is 1969, `"68"` is 2068) is Day.js's `parseTwoDigitYear` option, set it on `yuga.$` rather than as a plugin option.
 - `w` and `ww` need `yugajs/extension/weeks` (see [Weeks extension](#weeks-extension)), the same as Day.js's `weekOfYear` plugin. Without it they are literal text.
-- Numbers outside of `Date`'s range (±8.64e15 ms) are invalid, the same as Day.js.
+- Numbers outside of `Date`'s range (±8.64e15 ms) are invalid, the same as Day.js. A wall clock in a time zone is valid when its instant is in the range, even past the last UTC day east of UTC (`+275760-09-13T09:00` in Tokyo) or before the first one west of UTC, the same as Temporal.
 
 ISO 8601 strings in core, beyond Day.js (see the intentional differences 28 to 32, `tests/unit/iso.test.ts`):
 
@@ -167,6 +167,7 @@ The differences:
 - ⚠️ **Intentional:** lowercase `q` is a quarter for `add`, `startOf`, `diff` and comparisons. Day.js core reads it as an unknown unit (milliseconds), and has no `Q` either (`quarterOfYear` plugin); Moment.js has `Q` only. Fractional quarters are truncated like months (Moment.js rounds them).
 - ⚠️ **Day.js bug:** `dayjs("1990-03-30 02:30").add(1, "M")` (New York) is `1990-04-30 03:30`. Day.js's month setter passes through the 1st of the target month, a DST gap on 1990-04-01, and keeps the moved hour. yugajs gives `02:30`, the same as Moment.js.
 - yugajs also has `"isoWeek"` for `startOf` / `endOf` (Monday weeks, the `isoWeek` plugin).
+- At the ends of the range (±8.64e15 ms), a result past it is invalid, the same as Day.js: `add`, `set`, and a `startOf` / `endOf` of any unit (`yuga(8.64e15).endOf("s")`, so `isSame(…, "s")` is `false` there too). A wall clock in a time zone keeps its instant while that is in the range (`yuga(8.64e15, { zone: "Asia/Tokyo" }).tz("Pacific/Chatham", true)`, the same as Temporal).
 
 ## Display
 
@@ -433,7 +434,7 @@ A constructor has one handler, setting one replaces it. Strings, numbers, dates,
 
 1. `toString()` returns the local string in the instance's time zone (Day.js's is `toUTCString()`).
 2. Years `0000`–`0099` stay as written when parsing and setting (Day.js reads them as 1900–1999).
-3. `diff` with an invalid date is `NaN` for every unit (Day.js gives `0` for months, quarters and years).
+3. `diff` with an invalid date is `NaN` for every unit (Day.js gives `0` for months, quarters and years). From the ends of the range, months, quarters and years are counted the same as elsewhere, the whole ones are Temporal's (Day.js and Moment.js give `0`, their anchors are past the range).
 4. Lowercase `q` is a quarter (Day.js core treats it as milliseconds).
 5. The literal text of a parsing format must match (Day.js and Moment.js skip separators).
 6. In the repeated hour of a DST fall back, `startOf` / `endOf` of `h`, `m` and `s` keep the instance's offset (Moment.js); Day.js moves to the first occurrence. They are Temporal's `round` with `"floor"`: across a 30-minute offset change (Lord Howe) the hour starts at the top of the wall-clock hour (01:30+10:30 starts at 01:00+11:00).
