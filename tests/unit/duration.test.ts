@@ -1,10 +1,12 @@
 // cspell:ignore heures dans
 import { relativeTime } from "@/extension/relative-time/index.js";
-import { yuga } from "@/index.js";
+import { Yuga, yuga } from "@/index.js";
+import { lengths } from "@/internal.js";
 import { duration } from "@/plugin/duration/index.js";
 import dayjs from "dayjs";
 import dayjsDuration from "dayjs/plugin/duration.js";
 import dayjsRelativeTime from "dayjs/plugin/relativeTime.js";
+import { random as seeded } from "./helpers.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 yuga.plug(duration);
@@ -50,8 +52,8 @@ const cases: [Input?, Unit?][] = [
   [1500],
   [90_061_001],
   [-90_061_001],
-  [86_400_000 * 365 + 1],
-  [86_400_000 * 400.5],
+  [lengths.d! * 365 + 1],
+  [lengths.d! * 400.5],
   [123.456],
   [-0.5],
   [90, "minutes"],
@@ -113,8 +115,7 @@ describe("duration constructors, getters and totals (against Day.js)", () => {
   }
 
   it("Should match Day.js for random numbers, objects and ISO strings", () => {
-    let seed = 7;
-    const random = () => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647;
+    const random = seeded(7);
     const int = (max: number) => Math.floor(random() * max);
 
     for (let run = 0; run < 400; run++) {
@@ -166,7 +167,7 @@ describe("duration constructors, getters and totals (against Day.js)", () => {
     const temporal = yuga.duration(Temporal.Duration.from({ days: 1, hours: 36, milliseconds: 5 }));
     expect(temporal.days()).toBe(1);
     expect(temporal.hours()).toBe(36);
-    expect(temporal.asMilliseconds()).toBe(86_400_000 + 36 * 36e5 + 5);
+    expect(temporal.asMilliseconds()).toBe(lengths.d! + 36 * lengths.h! + 5);
 
     expect(yuga.isDuration(one)).toBe(true);
     expect(yuga.isDuration(dj(1))).toBe(false);
@@ -244,7 +245,7 @@ describe("duration format and toISOString (against Day.js)", () => {
     1500,
     90_061_001,
     -90_061_001,
-    86_400_000 * 800 + 5,
+    lengths.d! * 800 + 5,
     "P1Y2M3W4DT5H6M7S",
     "P1D",
     "PT0.5S",
@@ -391,6 +392,33 @@ describe("duration humanize (against Day.js)", () => {
     });
   }
 
+  it("Should use the thresholds relativeTime was installed with", () => {
+    const thresholds = [
+      { l: "s", r: 44, d: "second" },
+      { l: "m", r: 89 },
+      { l: "mm", r: 59, d: "minute" },
+      { l: "h", r: 89 },
+      { l: "hh", r: 21, d: "hour" },
+      { l: "d", r: 35 },
+      { l: "dd", r: 25, d: "day" },
+      { l: "M", r: 45 },
+      { l: "MM", r: 10, d: "month" },
+      { l: "y", r: 17 },
+      { l: "yy", d: "year" },
+    ] as const;
+    const value = yuga.duration(50, "minutes");
+
+    expect(value.humanize()).toBe("an hour");
+
+    relativeTime({ thresholds: [...thresholds] }, Yuga);
+
+    try {
+      expect(value.humanize()).toBe("50 minutes");
+    } finally {
+      relativeTime(undefined, Yuga);
+    }
+  });
+
   it("Should use the locale of the duration", () => {
     expect(yuga.duration(2, "hours").locale("fr").humanize().replace(/\s/g, " ")).toBe("2 heures");
     expect(yuga.duration(2, "hours").locale("fr").humanize(true)).toBe("dans 2 heures");
@@ -413,6 +441,21 @@ describe("duration locale and clone", () => {
     expect(one.clone().locale()).toBe("en");
     expect(french.clone().locale()).toBe("fr");
     expect(french.add(1, "minute").locale()).toBe("fr");
+  });
+
+  it("Should rebalance from the milliseconds on clone and locale (the same as Day.js)", () => {
+    for (const item of cases) {
+      const one = yd(...item);
+      const other = dj(...item);
+
+      // NOTE: Day.js's clone of an invalid duration is a zero one, here it stays invalid.
+      if (Number.isNaN(one.valueOf())) continue;
+
+      expect(snapshot(<never>one.clone())).toEqual(snapshot(other.clone()));
+      expect(snapshot(<never>one.locale("fr"))).toEqual(snapshot(other.locale("fr")));
+    }
+
+    expect(yd({ minutes: 90 }).clone().hours()).toBe(1);
   });
 
   it("Should keep the global locale when it is registered later", () => {
@@ -472,8 +515,7 @@ describe("instance add / subtract with a duration (against Day.js)", () => {
   }
 
   it("Should match Day.js for random durations", () => {
-    let seed = 11;
-    const random = () => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647;
+    const random = seeded(11);
     const int = (max: number) => Math.floor(random() * max);
 
     for (let run = 0; run < 300; run++) {

@@ -322,6 +322,10 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 13. `utcOffset(offset)` is exact across the DST changes of the system's time zone, and `"+05"` is `+05:00` (Day.js is an hour off, and gives an invalid date for `"+05"`).
 14. `tz.setDefault(zone)` is the time zone of every new instance that doesn't set one (Day.js only uses it for `dayjs.tz`).
 15. `offsetName()` is the name in the instance's time zone, `"UTC"` for UTC instances (Day.js gives the system's name for them), and throws a `RangeError` when invalid.
+16. `yuga.duration(duration)` is a copy of it, rebalanced from its milliseconds like Day.js's `clone` (Day.js gives `NaN`), `clone()` of an invalid duration stays invalid (Day.js gives a zero one), and `yuga.duration(temporal)` takes a `Temporal.Duration`.
+17. `duration.format()` prints `0` for a part the duration doesn't have (Day.js prints "undefined", `duration({ minutes: 90 }).format("HH:mm")` is `"undefined:90"`).
+18. `instance.add(duration)` and `subtract` add the duration's weeks (Day.js adds nothing for `duration({ weeks: 1 })`) and every part once (Day.js adds the total's milliseconds modulo 1000 on top of the seconds, `{ seconds: 0.5 }` adds a second).
+19. `duration("-P1D")` is negative (Day.js ignores the sign), and `duration.humanize()` (with `relativeTime`'s thresholds) uses the fixed lengths of a month and a year, and gives "Invalid Date" for an invalid duration.
 
 ## What yugajs has that Day.js core doesn't
 
@@ -335,8 +339,3 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
 - A readable `console.log` in Node.js (`Yuga<2024-05-15T10:20:30.040-04:00 America/New_York>`).
 - Size: 6.93 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
-
-16. `yuga.duration(duration)` is a copy of it (Day.js gives `NaN`), and `yuga.duration(temporal)` takes a `Temporal.Duration`.
-17. `duration.format()` prints `0` for a part the duration doesn't have (Day.js prints "undefined", `duration({ minutes: 90 }).format("HH:mm")` is `"undefined:90"`).
-18. `instance.add(duration)` and `subtract` add the duration's weeks (Day.js adds nothing for `duration({ weeks: 1 })`) and every part once (Day.js adds the total's milliseconds modulo 1000 on top of the seconds, `{ seconds: 0.5 }` adds a second).
-19. `duration("-P1D")` is negative (Day.js ignores the sign), and `duration.humanize()` uses the fixed lengths of a month and a year, and gives "Invalid Date" for an invalid duration.

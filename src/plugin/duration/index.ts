@@ -140,71 +140,68 @@ declare module "yugajs" {
 }
 
 const day = 864e5;
-const lengths: Record<string, number> = {
-  year: day * 365,
-  month: (day * 365) / 12,
-  week: day * 7,
-  day,
-  hour: 36e5,
-  minute: 6e4,
-  second: 1e3,
-  millisecond: 1,
-};
-const short: Record<string, string> = {
-  M: "month",
-  y: "year",
-  w: "week",
-  d: "day",
-  h: "hour",
-  m: "minute",
-  s: "second",
-  ms: "millisecond",
-};
+// NOTE: The short unit, the plural (the getters), the long one (`relativeWords`) and the length.
+const units = <const>[
+  ["y", "years", "year", day * 365],
+  ["M", "months", "month", (day * 365) / 12],
+  ["w", "weeks", "week", day * 7],
+  ["d", "days", "day", day],
+  ["h", "hours", "hour", 36e5],
+  ["m", "minutes", "minute", 6e4],
+  ["s", "seconds", "second", 1e3],
+  ["ms", "milliseconds", "millisecond", 1],
+];
+const lengths: Record<string, number> = {};
+const longLengths: Record<string, number> = {};
+// NOTE: The width of each format token, `YYYY` and `SSS` are the longer ones.
+const tokens: Record<string, [string, number]> = { YYYY: ["y", 4], SSS: ["ms", 3] };
+
+for (const [key, , name, length] of units) {
+  lengths[key] = length;
+  longLengths[name] = length;
+}
+
+for (const [key, letter] of <const>[
+  ["y", "Y"],
+  ["M", "M"],
+  ["d", "D"],
+  ["h", "H"],
+  ["m", "m"],
+  ["s", "s"],
+]) {
+  tokens[letter] = [key, 0];
+  tokens[letter + letter] = [key, 2];
+}
+
 // NOTE: The same as Day.js's pattern, `P1Y2M3W4DT5H6M7S` with decimals and signs.
 const isoPattern =
   /^(-|\+)?P(?:([-+]?[0-9,.]*)Y)?(?:([-+]?[0-9,.]*)M)?(?:([-+]?[0-9,.]*)W)?(?:([-+]?[0-9,.]*)D)?(?:T(?:([-+]?[0-9,.]*)H)?(?:([-+]?[0-9,.]*)M)?(?:([-+]?[0-9,.]*)S)?)?$/;
 const formatPattern = /\[([^\]]+)]|YYYY|YY|Y|M{1,2}|D{1,2}|H{1,2}|m{1,2}|s{1,2}|SSS/g;
 // NOTE: The parts of an ISO string in order (the regex's groups).
-const isoParts = ["year", "month", "week", "day", "hour", "minute", "second"];
-const balanced = ["year", "month", "day", "hour", "minute", "second"];
-// NOTE: The part and the width of each format token.
-const tokens: Record<string, [string, number]> = {
-  Y: ["year", 0],
-  YY: ["year", 2],
-  YYYY: ["year", 4],
-  M: ["month", 0],
-  MM: ["month", 2],
-  D: ["day", 0],
-  DD: ["day", 2],
-  H: ["hour", 0],
-  HH: ["hour", 2],
-  m: ["minute", 0],
-  mm: ["minute", 2],
-  s: ["second", 0],
-  ss: ["second", 2],
-  SSS: ["millisecond", 3],
-};
-
-// NOTE: perf, the names of the spellings seen so far, the getters would run a regex on each call.
-const names: Record<string, string> = Object.create(null);
-
-/**
- * The name of a unit in any spelling (`"hours"`, `"h"`, `"Hour"` are `"hour"`), the same as Day.js.
- */
-const unitOf = (unit: string): string =>
-  (names[unit] ??=
-    short[unit] ??
-    String(unit || "")
-      .toLowerCase()
-      .replace(/s$/, ""));
+const isoParts = ["y", "M", "w", "d", "h", "m", "s"];
 
 /**
  * Rounds toward zero, `0` for `-0.5` (not `-0`).
  */
 const truncate = (value: number): number => Math.trunc(value) + 0;
 
+/**
+ * A part of an ISO 8601 string (`"5H"`), nothing for zero.
+ */
+const isoPart = (value: number, suffix: string): string =>
+  value ? `${value < 0 ? -value : value}${suffix}` : "";
+
+// NOTE: Parts by short unit (`y M w d h m s ms`).
 type Parts = Partial<Record<string, number>>;
 
+let factory: yugaType.Factory;
+
+// NOTE: The length of any spelling of a unit, normalized the same as the methods' (`"Days"`).
+const lengthOf = (unit: string): number => lengths[<string>factory.$.unit(unit)]!;
+
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
+interface Duration extends yugaType.Duration {}
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 class Duration {
   $ms = 0;
   $d: Parts = {};
@@ -214,30 +211,29 @@ class Duration {
     this.$locale = locale;
 
     // NOTE: A number of a unit is a number of milliseconds.
-    if (unit) input = <number>input * <number>lengths[unitOf(unit)];
+    if (unit) input = <number>input * lengthOf(unit);
+    // NOTE: A duration is rebalanced from its milliseconds, the same as Day.js's `clone`.
+    else if (input instanceof Duration) input = input.$ms;
 
     if (input === undefined || typeof input === "number") {
       this.balance(input === undefined ? 0 : <number>input);
-    } else if (input instanceof Duration) {
-      this.$ms = input.$ms;
-      this.$d = { ...input.$d };
     } else if (input instanceof Temporal.Duration) {
       this.assign({
-        year: input.years,
-        month: input.months,
-        week: input.weeks,
-        day: input.days,
-        hour: input.hours,
-        minute: input.minutes,
-        second: input.seconds,
+        y: input.years,
+        M: input.months,
+        w: input.weeks,
+        d: input.days,
+        h: input.hours,
+        m: input.minutes,
+        s: input.seconds,
         // NOTE: Sub-millisecond parts are a fraction of a millisecond.
-        millisecond: input.milliseconds + input.microseconds / 1e3 + input.nanoseconds / 1e6,
+        ms: input.milliseconds + input.microseconds / 1e3 + input.nanoseconds / 1e6,
       });
     } else if (typeof input === "object" && input) {
       const parts: Parts = {};
 
       for (const key of Object.keys(input)) {
-        parts[unitOf(key)] = (<Parts>input)[key]!;
+        parts[factory.$.unit(key) ?? key] = (<Parts>input)[key]!;
       }
 
       this.assign(parts);
@@ -264,8 +260,8 @@ class Duration {
     let total = 0;
     this.$d = parts;
 
-    for (const unit of Object.keys(parts)) {
-      total += (parts[unit] || 0) * <number>lengths[unit];
+    for (const key of Object.keys(parts)) {
+      total += (parts[key] || 0) * <number>lengths[key];
     }
 
     this.$ms = total;
@@ -274,88 +270,33 @@ class Duration {
   /**
    * Splits milliseconds into years, months, days, hours, minutes, seconds and milliseconds, each
    * rounded toward zero.
+   *
+   * NOTE: perf, unrolled with one object shape.
    */
   private balance(ms: number): void {
-    const parts: Parts = {};
-
     this.$ms = ms;
 
-    for (const unit of balanced) {
-      const size = <number>lengths[unit];
+    const y = truncate(ms / <number>lengths["y"]);
+    ms %= <number>lengths["y"];
+    const M = truncate(ms / <number>lengths["M"]);
+    ms %= <number>lengths["M"];
+    const d = truncate(ms / day);
+    ms %= day;
+    const h = truncate(ms / 36e5);
+    ms %= 36e5;
+    const m = truncate(ms / 6e4);
+    ms %= 6e4;
+    const s = truncate(ms / 1e3);
 
-      parts[unit] = truncate(ms / size);
-      ms %= size;
-    }
-
-    parts["millisecond"] = ms;
-    this.$d = parts;
+    this.$d = { y, M, d, h, m, s, ms: ms % 1e3 };
   }
 
   get(unit: yugaType.Unit): number {
-    const name = unitOf(unit);
-    const value =
-      name === "millisecond"
-        ? this.$ms % 1e3
-        : name === "week"
-          ? truncate(this.$ms / <number>lengths["week"])
-          : this.$d[name];
-
-    // NOTE: `||` turns `NaN` and `-0` into `0`.
-    return value || 0;
+    return part(this, <string>factory.$.unit(unit));
   }
 
   as(unit: yugaType.Unit): number {
-    return this.$ms / <number>lengths[unitOf(unit)];
-  }
-
-  milliseconds(): number {
-    return this.get("milliseconds");
-  }
-  seconds(): number {
-    return this.get("seconds");
-  }
-  minutes(): number {
-    return this.get("minutes");
-  }
-  hours(): number {
-    return this.get("hours");
-  }
-  days(): number {
-    return this.get("days");
-  }
-  weeks(): number {
-    return this.get("weeks");
-  }
-  months(): number {
-    return this.get("months");
-  }
-  years(): number {
-    return this.get("years");
-  }
-
-  asMilliseconds(): number {
-    return this.as("milliseconds");
-  }
-  asSeconds(): number {
-    return this.as("seconds");
-  }
-  asMinutes(): number {
-    return this.as("minutes");
-  }
-  asHours(): number {
-    return this.as("hours");
-  }
-  asDays(): number {
-    return this.as("days");
-  }
-  asWeeks(): number {
-    return this.as("weeks");
-  }
-  asMonths(): number {
-    return this.as("months");
-  }
-  asYears(): number {
-    return this.as("years");
+    return this.$ms / lengthOf(unit);
   }
 
   valueOf(): number {
@@ -364,7 +305,7 @@ class Duration {
 
   add(input: yugaType.DurationInput, unit?: yugaType.Unit, isSubtract?: boolean): Duration {
     const another = unit
-      ? <number>input * <number>lengths[unitOf(unit)]
+      ? <number>input * lengthOf(unit)
       : new Duration(input, undefined, this.$locale).$ms;
 
     return new Duration(this.$ms + another * (isSubtract ? -1 : 1), undefined, this.$locale);
@@ -378,38 +319,23 @@ class Duration {
     return (template || "YYYY-MM-DDTHH:mm:ss").replace(formatPattern, (match, escaped) => {
       if (escaped) return <string>escaped;
 
-      const [unit, width] = tokens[match]!;
+      const [key, width] = tokens[match]!;
 
-      return String(this.$d[unit] ?? 0).padStart(width, "0");
+      return String(this.$d[key] ?? 0).padStart(width, "0");
     });
   }
 
   toISOString(): string {
-    const { $d: d } = this;
+    const { y = 0, M = 0, w = 0, h = 0, m = 0, ms = 0 } = this.$d;
     // NOTE: Day.js's rules: weeks are days, zero parts are left out, milliseconds are decimals of
     // the seconds, and a negative part makes the whole string negative.
-    let seconds = d["second"] || 0;
+    const d = (+this.$d["d"]! || 0) + w * 7;
+    let s = this.$d["s"] || 0;
 
-    if (d["millisecond"]) {
-      seconds += d["millisecond"] / 1e3;
-      seconds = Math.round(seconds * 1e3) / 1e3;
-    }
+    if (ms) s = Math.round((s + ms / 1e3) * 1e3) / 1e3;
 
-    const values = [
-      d["year"],
-      d["month"],
-      (+d["day"]! || 0) + (d["week"] ? d["week"] * 7 : 0),
-      d["hour"],
-      d["minute"],
-      seconds,
-    ];
-    const text = values.map((value, index) =>
-      value ? `${Math.abs(value)}${"YMDHMS"[index]}` : ""
-    );
-    const time = text.slice(3).join("");
-    const result = `${values.some((value) => value! < 0) ? "-" : ""}P${text.slice(0, 3).join("")}${
-      time && "T"
-    }${time}`;
+    const time = isoPart(h, "H") + isoPart(m, "M") + isoPart(s, "S");
+    const result = `${y < 0 || M < 0 || d < 0 || h < 0 || m < 0 || s < 0 ? "-" : ""}P${isoPart(y, "Y")}${isoPart(M, "M")}${isoPart(d, "D")}${time && "T"}${time}`;
 
     return result === "P" || result === "-P" ? "P0D" : result;
   }
@@ -421,8 +347,9 @@ class Duration {
   humanize(withSuffix?: boolean): string {
     const ms = this.$ms;
 
-    // NOTE: perf, the duration is the difference, fixed lengths need no instances.
-    return relativeWords((unit) => ms / <number>lengths[unit], this.$locale, !withSuffix);
+    // NOTE: perf, the duration is the difference, fixed lengths need no instances. The thresholds
+    // are `relativeTime`'s.
+    return relativeWords((unit) => ms / <number>longLengths[unit], this.$locale, !withSuffix);
   }
 
   locale(): string;
@@ -430,19 +357,21 @@ class Duration {
   locale(preset?: string | yugaType.Locale): string | Duration {
     if (!preset) return this.$locale;
 
-    const that = this.clone();
-    that.$locale = factory.locale(preset, undefined, true) ?? this.$locale;
-
-    return that;
+    // NOTE: Rebalanced from the milliseconds, the same as Day.js.
+    return new Duration(
+      this.$ms,
+      undefined,
+      factory.locale(preset, undefined, true) ?? this.$locale
+    );
   }
 
   clone(): Duration {
-    return new Duration(this, undefined, this.$locale);
+    return new Duration(this.$ms, undefined, this.$locale);
   }
 
   toTemporal(): Temporal.Duration {
     const { $d: d } = this;
-    const time = ["hour", "minute", "second", "millisecond"].map((unit) => d[unit] || 0);
+    const time = [d["h"], d["m"], d["s"], d["ms"]].map((value) => value || 0);
     // NOTE: A fraction of hours, minutes, seconds or milliseconds spills into the next smaller part
     // (a microsecond, then a nanosecond), rounded to kill floating point noise.
     const factors = [60, 60, 1e3, 1e3, 1e3];
@@ -458,10 +387,10 @@ class Duration {
     }
 
     return Temporal.Duration.from({
-      years: d["year"] || 0,
-      months: d["month"] || 0,
-      weeks: d["week"] || 0,
-      days: d["day"] || 0,
+      years: d["y"] || 0,
+      months: d["M"] || 0,
+      weeks: d["w"] || 0,
+      days: d["d"] || 0,
       hours: result[0]!,
       minutes: result[1]!,
       seconds: result[2]!,
@@ -472,7 +401,28 @@ class Duration {
   }
 }
 
-let factory: yugaType.Factory;
+/**
+ * A part of a duration by short unit: `ms` is the total modulo 1000 and `w` the total's weeks
+ * (truncated), `0` for a missing, `NaN` or unknown one.
+ */
+const part = (duration: Duration, key: string): number =>
+  (key === "ms"
+    ? duration.$ms % 1e3
+    : key === "w"
+      ? truncate(duration.$ms / <number>lengths["w"])
+      : duration.$d[key]) || 0;
+
+// NOTE: The getters (`hours()`) and totals (`asHours()`) come from the list of units.
+for (const [key, plural] of units) {
+  const prototype = <Record<string, unknown>>(<unknown>Duration.prototype);
+
+  prototype[plural] = function (this: Duration) {
+    return part(this, key);
+  };
+  prototype[`as${plural[0]!.toUpperCase()}${plural.slice(1)}`] = function (this: Duration) {
+    return this.$ms / <number>lengths[key];
+  };
+}
 
 /**
  * Durations, Day.js's `duration` plugin: `yuga.duration()`, `yuga.isDuration()` and
@@ -483,7 +433,8 @@ let factory: yugaType.Factory;
  * yuga.plug(duration);
  * ```
  *
- * NOTE: `humanize` uses the words of `relativeTime` (`yugajs/extension/relative-time`).
+ * NOTE: `humanize` uses the words and thresholds of `relativeTime`
+ * (`yugajs/extension/relative-time`).
  */
 export const duration: yugaType.Plugin<undefined> = (_, yuga) => {
   factory = yuga;
@@ -502,27 +453,19 @@ export const duration: yugaType.Plugin<undefined> = (_, yuga) => {
    * clock), then the time as one absolute amount.
    *
    * NOTE: Raw parts rather than the getters, `weeks()` is the total's weeks (a duration of 10 days
-   * has 1) and `milliseconds()` is the total modulo 1000.
+   * has 1) and `milliseconds()` is the total modulo 1000. perf, no temporary arrays.
    */
   const shift = ({ $d: d }: Duration, instance: yugaType.Yuga, sign: 1 | -1): yugaType.Yuga => {
     let result = instance;
 
-    for (const [part, unit] of <const>[
-      ["year", "y"],
-      ["month", "M"],
-      ["week", "w"],
-      ["day", "d"],
-    ]) {
-      if (d[part]) result = previousAdd.call(result, d[part] * sign, unit);
-    }
+    if (d["y"]) result = previousAdd.call(result, d["y"] * sign, "y");
+    if (d["M"]) result = previousAdd.call(result, d["M"] * sign, "M");
+    if (d["w"]) result = previousAdd.call(result, d["w"] * sign, "w");
+    if (d["d"]) result = previousAdd.call(result, d["d"] * sign, "d");
 
     return previousAdd.call(
       result,
-      ((d["hour"] || 0) * 36e5 +
-        (d["minute"] || 0) * 6e4 +
-        (d["second"] || 0) * 1e3 +
-        (d["millisecond"] || 0)) *
-        sign
+      ((d["h"] || 0) * 36e5 + (d["m"] || 0) * 6e4 + (d["s"] || 0) * 1e3 + (d["ms"] || 0)) * sign
     );
   };
 
