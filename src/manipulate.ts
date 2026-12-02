@@ -2,12 +2,15 @@ import type { yuga } from "./index.js";
 import {
   daysInMonth,
   daysInYear,
+  fromEpoch,
   fromWall,
   isUndefined,
   lengths,
   shortUnit,
   timeClip,
   wallOf,
+  systemWindowOf,
+  type Writable,
 } from "./internal.js";
 
 /**
@@ -18,8 +21,19 @@ import {
  *   is Feb 29 in 2024), fractions of the resulting month or year are truncated.
  * - `w` and `d` (or `D`) move the wall clock by whole days (rounded), keeping the time across DST.
  * - `h`, `m`, `s` and `ms` (or a missing or unknown unit) are absolute time.
+ *
+ * Adding no days is the instance itself, the same as Temporal (the second 01:30 of a DST fall back
+ * isn't the first one).
+ *
+ * @param prefer - Keeps the instance's offset when it's valid for the new wall clock (`set`, see
+ *   `fromWall`), `add` is `"compatible"` the same as Temporal's.
  */
-export const valueOfAdd = (instance: yuga.Yuga, value: number, uglyUnit?: yuga.Unit): number => {
+export const valueOfAdd = (
+  instance: yuga.Yuga,
+  value: number,
+  uglyUnit?: yuga.Unit,
+  prefer?: boolean
+): number => {
   const number = Number(value);
   const unit = shortUnit(<yuga.Unit>uglyUnit);
   // NOTE: Hours, minutes, seconds and milliseconds (or a missing or unknown unit) are absolute time,
@@ -30,6 +44,7 @@ export const valueOfAdd = (instance: yuga.Yuga, value: number, uglyUnit?: yuga.U
     return timeClip(instance.$e + number * (lengths[unit] ?? 1));
 
   const wall = wallOf(instance);
+  const [year, month, date] = wall;
 
   if (isDays) {
     wall[2] += Math.round(number * (unit === "w" ? 7 : 1));
@@ -42,7 +57,28 @@ export const valueOfAdd = (instance: yuga.Yuga, value: number, uglyUnit?: yuga.U
     wall[2] = Math.min(wall[2], daysInMonth(wall[0], wall[1]));
   }
 
-  return fromWall(wall, instance.$z);
+  return wall[0] === year && wall[1] === month && wall[2] === date
+    ? instance.$e
+    : fromWall(wall, instance.$z, prefer ? instance : undefined);
+};
+
+/**
+ * The `[start, end]` of a unit shorter than a day as wall-clock units: Temporal's `round` with
+ * `"floor"` (the instance's offset when it's valid), and the end is before the first instant after
+ * the epoch that is its own floor (the next wall-clock unit, or a repeated one before it).
+ */
+const wallBoundsOf = (
+  epoch: number,
+  timeZone: string | undefined,
+  smallestUnit: "hour" | "minute" | "second"
+): [number, number] => {
+  const round = (at: number, roundingMode: "floor" | "ceil") =>
+    fromEpoch(at, timeZone)!.round({ smallestUnit, roundingMode }).epochMilliseconds;
+  let next = round(epoch + 1, "ceil");
+
+  for (let floor; (floor = round(next - 1, "floor")) > epoch;) next = floor;
+
+  return [round(epoch, "floor"), next - 1];
 };
 
 /**
@@ -52,8 +88,9 @@ export const valueOfAdd = (instance: yuga.Yuga, value: number, uglyUnit?: yuga.U
  *
  * - `y`, `q`, `M`, `w` and `d` (or `D`) are wall-clock midnights, a midnight the time zone skips
  *   moves forward.
- * - `h`, `m` and `s` keep the offset of the instance (the second 01:30 of a DST fall back starts its
- *   hour at the second 01:00).
+ * - `h`, `m` and `s` are absolute time, except close to a transition where they are wall-clock units
+ *   (see `wallBoundsOf`): they keep the offset of the instance (the second 01:30 of a DST fall back
+ *   starts its hour at the second 01:00), and 01:30+10:30 on Lord Howe starts at 01:00+11:00.
  *
  * @param weekStart - The first day of the week for `w` (0 is Sunday). `isoWeek` starts on Monday.
  *
@@ -69,12 +106,22 @@ export const boundsOf = (
   const epoch = instance.$e;
   const size = lengths[unit]!;
 
-  // NOTE: Units shorter than a day keep the offset of the instance.
+  // NOTE: Units shorter than a day are absolute time while the offset doesn't change.
   if (size < 864e5) {
-    const { h, m, s, ms } = instance;
-    const start = epoch - ((((h * 60 + m) * 60 + s) * 1e3 + ms) % size);
+    const { h, m, s, ms, $z } = instance;
+    let start = epoch - ((((h * 60 + m) * 60 + s) * 1e3 + ms) % size);
+    let next = start + size;
+    let window;
 
-    return [start, start + size - 1];
+    // NOTE: Close to a transition (Lord Howe's 30-minute DST, LMT offsets in seconds) they are
+    // wall-clock units, see `wallBoundsOf`.
+    return size > 1 &&
+      ($z
+        ? (<Writable>instance).$c![9]
+        : epoch === epoch &&
+          ((window = systemWindowOf(instance)), start < window[0] || next >= window[1]))
+      ? wallBoundsOf(epoch, $z, size > 6e4 ? "hour" : size > 1e3 ? "minute" : "second")
+      : [start, next - 1];
   }
 
   if (!unit) {
