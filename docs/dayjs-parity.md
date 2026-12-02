@@ -77,7 +77,7 @@ Differences in edge cases:
 - Strict parsing (`yuga(value, format, strict)` or `yuga(value, format, locale, strict)`) is Day.js's check: the input must format back to itself (the text of the parse-only tokens `S SS Y X x` is kept as is, `format` can't write them, Day.js is always invalid with them), so overflowing values (`"2024-02-30"`) and mismatched weekdays are invalid. An array of formats tries each in order and keeps the first valid result.
 - `yuga.$.parseTwoDigitYear(input)` (default: `"69"` is 1969, `"68"` is 2068) is Day.js's `parseTwoDigitYear` option, set it on `yuga.$` rather than as a plugin option.
 - `w` and `ww` need `yugajs/extension/weeks` (see [Weeks extension](#weeks-extension)), the same as Day.js's `weekOfYear` plugin. Without it they are literal text.
-- Numbers outside of `Date`'s range (±8.64e15 ms) are invalid, the same as Day.js.
+- Numbers outside of `Date`'s range (±8.64e15 ms) are invalid, the same as Day.js. A wall clock in a time zone is valid when its instant is in the range, even past the last UTC day east of UTC (`+275760-09-13T09:00` in Tokyo) or before the first one west of UTC, the same as Temporal.
 
 ISO 8601 strings in core, beyond Day.js (see the intentional differences 28 to 32, `tests/unit/iso.test.ts`):
 
@@ -167,6 +167,7 @@ The differences:
 - ⚠️ **Intentional:** lowercase `q` is a quarter for `add`, `startOf`, `diff` and comparisons. Day.js core reads it as an unknown unit (milliseconds), and has no `Q` either (`quarterOfYear` plugin); Moment.js has `Q` only. Fractional quarters are truncated like months (Moment.js rounds them).
 - ⚠️ **Day.js bug:** `dayjs("1990-03-30 02:30").add(1, "M")` (New York) is `1990-04-30 03:30`. Day.js's month setter passes through the 1st of the target month, a DST gap on 1990-04-01, and keeps the moved hour. yugajs gives `02:30`, the same as Moment.js.
 - yugajs also has `"isoWeek"` for `startOf` / `endOf` (Monday weeks, the `isoWeek` plugin).
+- At the ends of the range (±8.64e15 ms), a result past it is invalid, the same as Day.js: `add`, `set`, and a `startOf` / `endOf` of any unit (`yuga(8.64e15).endOf("s")`, so `isSame(…, "s")` is `false` there too). A wall clock in a time zone keeps its instant while that is in the range (`yuga(8.64e15, { zone: "Asia/Tokyo" }).tz("Pacific/Chatham", true)`, the same as Temporal).
 
 ## Display
 
@@ -184,7 +185,7 @@ The differences:
 | `.format(template?)`          | same                            | ⚠️     | Every core token, `[escaped text]`, and the default ISO 8601 template (`"…Z"` in UTC, the same as the `utc` plugin). Names come from the instance's locale. **Intentional:** `YYYY` and `YY` of years outside 0-9999 and below 10, see below.                                                                                                                                                                                                                                                            |
 | `.diff(date?, unit?, float?)` | `.diff(date?, unit?, options?)` | ⚠️     | The same results for every unit (Moment.js's month difference for `M`, `Q`, `y`; offset changes discounted for `d` and `w`; truncated unless `float`). **Intentional:** invalid dates are `NaN` for every unit, Day.js gives `0` for months, quarters and years.                                                                                                                                                                                                                                         |
 
-`format` also has the `advancedFormat` tokens `Do` and `Q`, compared against Moment.js. The week tokens `w`, `ww`, `W` and `WW` are in `yugajs/extension/weeks` (see [Weeks extension](#weeks-extension)); without it they are literal text, the same as Day.js without its `weekOfYear` and `isoWeek` plugins. `diff`'s third argument can be `{ float, exact }`: `exact` uses Temporal's calendar arithmetic (`ZonedDateTime#until`), where Jan 31 to Feb 29 is exactly 1 month.
+`format` also has the `advancedFormat` tokens `Do` and `Q`, compared against Moment.js. The week tokens `w`, `ww`, `W` and `WW` are in `yugajs/extension/weeks` (see [Weeks extension](#weeks-extension)); without it they are literal text, the same as Day.js without its `weekOfYear` and `isoWeek` plugins. `diff`'s third argument can be `{ float, exact }`: `exact` uses Temporal's calendar arithmetic (`ZonedDateTime#until`), where Jan 31 to Feb 29 is exactly 1 month. It never throws. **Limitation:** at the very ends of the range (±8.64e15 ms), where the unit after the whole ones ends past it and Temporal can't total the difference in days or longer, it is `NaN` (`yuga(8.64e15).diff(0, "d", { exact: true })`). Time units always have a number. The default mode's months, quarters and years are `NaN` there too when an anchor (the date plus whole months) is past the range (`yuga(8.64e15).diff(0, "M")`), Day.js and Moment.js give `0`.
 
 Year tokens of years outside 0-9999 are ISO 8601 expanded years, the same as `toISOString()` and Temporal's `toString()`:
 

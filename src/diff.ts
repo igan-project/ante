@@ -53,9 +53,15 @@ export const diff = (
     const start = <Temporal.ZonedDateTime>other.$T;
     const end = <Temporal.ZonedDateTime>instance.$T;
 
-    // NOTE: perf, whole units are rounded by `until` itself, `total` would do the calendar math again.
-    result =
-      start.until(end).total({ unit: temporalUnit, relativeTo: start }) / (unit === "q" ? 3 : 1);
+    try {
+      // NOTE: perf, whole units are rounded by `until` itself, `total` would do the calendar math again.
+      result =
+        start.until(end).total({ unit: temporalUnit, relativeTo: start }) / (unit === "q" ? 3 : 1);
+    } catch {
+      // NOTE: At the very ends of the range, the unit after the whole ones can end past it and
+      // Temporal throws, the difference is `NaN` instead.
+      return NaN;
+    }
   } else if (exact) {
     // NOTE: Time units (and a missing or unknown unit, milliseconds) are exact time, no Temporal needed.
     result = (instance.$e - other.$e) / ((unit && lengths[unit]) || 1);

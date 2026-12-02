@@ -9,6 +9,8 @@ import { zoned } from "./helpers.js";
 
 const units = ["ms", "s", "m", "h", "d", "w", "M", "Q", "y"] as const;
 
+const lengthOf: Record<string, number> = { ms: 1, s: 1e3, m: 6e4, h: 36e5 };
+
 // NOTE: Day.js reads lowercase "q" as an unknown unit (milliseconds), yuga reads it as a quarter.
 const dayjsUnit = (unit: string) => (unit === "q" ? "Q" : unit) as dayjs.OpUnitType;
 
@@ -263,18 +265,63 @@ describe("diff", () => {
       }
     );
 
-    // FIXME: An exact difference in days or longer from an instance at the edges of the range
-    // throws Temporal's RangeError instead of giving the number (or `NaN`), the instant it adds the
-    // whole units to is out of Temporal's range. Shrunk counterexample: `[8640000000000000,
-    // -8640000000000000, "w"]` (seed 20261202, path "0") throws "epoch days exceed maximum range".
-    // `yuga(-8.64e15).diff(0, "d", { exact: true })` throws too, `yuga(0).diff(-8.64e15, …)` doesn't.
-    test.fails.prop([arb.edge, arb.epoch(), arb.unit(units)], { numRuns: 40 })(
-      "should diff exactly from the edges of the range without throwing",
-      (epoch, other, unit) => {
-        expect(() => yuga(epoch).diff(other, unit, { exact: true })).not.toThrow();
-        expect(() => yuga(epoch).diff(other, unit, { exact: true, float: true })).not.toThrow();
+    // NOTE: From the edges of the range, the unit after the whole ones can end past it and
+    // Temporal's `total` throws, the exact difference is `NaN` there (#122), never a throw.
+    test.prop([arb.edge, arb.epoch(), arb.unit(units), fc.constantFrom(...zones)], {
+      numRuns: 200,
+      examples: [
+        // NOTE: The shrunk counterexample (seed 20261202, path "0"), it threw "epoch days exceed
+        // maximum range".
+        [8.64e15, -8.64e15, "w", undefined],
+        [-8.64e15, 0, "d", undefined],
+      ],
+    })(
+      "should diff exactly from the edges of the range as Temporal, or NaN where it throws",
+      (epoch, other, unit, zone) => {
+        const a = Yuga.create(epoch, zone);
+        const b = Yuga.create(other, zone);
+        const start = b.$T as Temporal.ZonedDateTime;
+        const end = a.$T as Temporal.ZonedDateTime;
+        const temporalUnit = temporalUnits[unit === "Q" ? "M" : unit];
+
+        // NOTE: Time units are exact time, they never use Temporal (and always have a number).
+        if (["ms", "s", "m", "h"].includes(unit)) {
+          expect(a.diff(b, unit, { exact: true, float: true })).toBe(
+            (epoch - other) / lengthOf[unit]!
+          );
+
+          return;
+        }
+
+        let total = Number.NaN;
+
+        try {
+          total = start.until(end).total({ unit: temporalUnit, relativeTo: start });
+        } catch {
+          // NOTE: Past the range of Temporal, `NaN`.
+        }
+
+        const expected = (unit === "Q" ? total / 3 : total) + 0;
+
+        expect(a.diff(b, unit, { exact: true, float: true })).toBe(expected);
+        expect(a.diff(b, unit, { exact: true })).toBe(Math.trunc(expected) + 0);
       }
     );
+
+    it("should diff exactly from the edges of the range", () => {
+      // NOTE: The counterexamples, Temporal can't total them.
+      expect(yuga(8.64e15).diff(-8.64e15, "w", { exact: true })).toBeNaN();
+      expect(yuga(-8.64e15).diff(0, "d", { exact: true, float: true })).toBeNaN();
+      expect(yuga.utc(8.64e15).diff(yuga.utc(0), "M", { exact: true })).toBeNaN();
+      // NOTE: From the edge back to the epoch, Temporal's own total.
+      expect(yuga(0).diff(-8.64e15, "d", { exact: true, float: true })).toBeCloseTo(
+        99_999_999 + 86_162 / 86_400,
+        6
+      );
+      expect(yuga.utc(0).diff(yuga.utc(8.64e15), "M", { exact: true })).toBe(-3_285_488);
+      // NOTE: Time units are exact time.
+      expect(yuga(8.64e15).diff(-8.64e15, "h", { exact: true })).toBe(4_800_000_000);
+    });
 
     it("should diff the instance's time zone against another one's", () => {
       // NOTE: `that` is moved into the instance's time zone first, the same as the default mode.
@@ -395,7 +442,7 @@ describe("diff", () => {
     });
 
     // NOTE: From the edges of the range (±8.64e15), Day.js (and Moment.js) give 0 months, quarters
-    // and years, which are out of the range of their anchors, yugajs gives `NaN`.
+    // and years, which are out of the range of their anchors, yugajs `NaN` (see below).
     const inRange = arb.epoch({ edges: false });
 
     test.prop([inRange, inRange], { numRuns: 400 })("should match Day.js on any pair", (a, b) => {
@@ -403,6 +450,18 @@ describe("diff", () => {
         expect(yuga(a).diff(b, unit, true)).toBe(dayjs(a).diff(b, dayjsUnit(unit), true));
         expect(yuga(a).diff(b, unit)).toBe(dayjs(a).diff(b, dayjsUnit(unit)));
       }
+    });
+
+    it("should diff months, quarters and years from the edges of the range", () => {
+      // NOTE: A month anchor past the range is invalid, so the difference is `NaN` (#122), the same
+      // as an invalid date. Day.js and Moment.js give 0. Normal-range speed comes first: handling
+      // these anchors cost 5% on every month difference.
+      expect(Math.abs(dayjs(8.64e15).diff(0, "M"))).toBe(0);
+      expect(Math.abs(moment(0).diff(8.64e15, "y"))).toBe(0);
+      expect(yuga(8.64e15).diff(0, "M")).toBeNaN();
+      expect(yuga(0).diff(8.64e15, "y", true)).toBeNaN();
+      // NOTE: Anchors in the range have a number.
+      expect(yuga(8.64e15).diff(8.64e15 - 864e5, "M", true)).toBeGreaterThan(0);
     });
   });
 });

@@ -541,12 +541,9 @@ describe("Manipulate", () => {
       }
     );
 
-    // FIXME: At the edges of the range, the start and end of the hours, minutes and seconds (the
-    // units without a calendar) leave the range of dates but stay valid, Day.js and Moment.js give
-    // `NaN`. Shrunk counterexample: `[8640000000000000, "s"]` (seed 20261202, path "0"), `endOf("s")` is
-    // 8640000000000999 and valid (formatted "0NaN-NaN-NaNTNaN:NaN:NaN+NaN:NaN"),
-    // `yuga(-8.64e15).startOf("m")` is -8640000000058000.
-    test.fails.prop([arb.edge, arb.unit(startUnits)], { numRuns: 40 })(
+    // NOTE: At the edges of the range, a start or end past it is invalid, the same as Day.js and
+    // Moment.js (#122).
+    test.prop([arb.edge, arb.unit(startUnits)], { numRuns: 40 })(
       "should start and end any unit at the edges of the range in the range, or be invalid",
       (epoch, unit) => {
         for (const bound of [yuga(epoch).startOf(unit), yuga(epoch).endOf(unit)]) {
@@ -555,5 +552,20 @@ describe("Manipulate", () => {
         }
       }
     );
+
+    it("should start and end the hours, minutes and seconds at the edges of the range", () => {
+      // NOTE: The shrunk counterexample of the property above (seed 20261202, path "0").
+      expect(+yuga(8.64e15).endOf("s")).toBeNaN();
+      expect(yuga(8.64e15).endOf("s").isValid()).toBe(false);
+      expect(+yuga(8.64e15).startOf("s")).toBe(8.64e15);
+      // NOTE: New York's offset is -04:56:02 at the start of the range, its minute starts before it.
+      expect(+yuga(-8.64e15).startOf("m")).toBeNaN();
+      expect(+yuga(-8.64e15).endOf("m")).toBe(-8.64e15 + 1999);
+      expect(+yuga(-8.64e15, { utc: true }).startOf("h")).toBe(-8.64e15);
+      expect(+yuga(8.64e15, { utc: true }).endOf("h")).toBeNaN();
+      // NOTE: The second has no end in the range, the same as Day.js and Moment.js (and `"d"`).
+      expect(yuga(8.64e15).isSame(8.64e15, "s")).toBe(false);
+      expect(yuga(8.64e15).isSameOrBefore(8.64e15, "s")).toBe(true);
+    });
   });
 });
