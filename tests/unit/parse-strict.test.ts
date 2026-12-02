@@ -256,26 +256,12 @@ describe("added tokens", () => {
     expect(yuga("12345-05-15", "Y-MM-DD").year()).toBe(12345);
   });
 
-  it("should parse the week of the year (w, ww)", () => {
-    for (const [value, format] of [
-      ["2024 20", "YYYY w"],
-      ["2024 05", "YYYY ww"],
-      ["2024 1", "YYYY w"],
-      ["2024 52", "YYYY ww"],
-      ["2023 30", "YYYY ww"],
-    ] as const) {
-      expect(yuga(value, format).isValid()).toBe(true);
-      expect(+yuga(value, format)).toBe(day(value, format));
-    }
-  });
-
-  it("should move to the week in years 0-99, which stay as written", () => {
-    const value = yuga("0050 10", "YYYY ww");
-
-    expect(value.year()).toBe(50);
-    // NOTE: Week 10 of the year 50, Monday weeks (en's weeks start on Sunday).
-    expect(value.format("ww")).toBe("10");
-    expect(yuga("0050 01", "YYYY ww").format("ww")).toBe("01");
+  // NOTE: `yugajs/extension/weeks` parses them (see `weeks.test.ts`), without it `w` is literal
+  // text, the same as Day.js without its `weekOfYear` plugin.
+  it("should read w and ww as literal text", () => {
+    expect(yuga("2024 20", "YYYY w").isValid()).toBe(false);
+    expect(+yuga("2024 w", "YYYY w")).toBe(+new Date(2024, 0, 1));
+    expect(+yuga("2024 ww", "YYYY ww")).toBe(+new Date(2024, 0, 1));
   });
 
   it("should parse an offset with hours only (Z, ZZ)", () => {

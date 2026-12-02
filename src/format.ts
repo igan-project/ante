@@ -1,5 +1,4 @@
 import type { yuga } from "./index.js";
-import { weekOfYear } from "./internal.js";
 import type { Formats } from "./locale.js";
 
 type Token = (
@@ -70,8 +69,8 @@ const meridiem = (instance: yuga.Yuga, locale: yuga.Locale, isLowercase: boolean
 };
 
 /**
- * Every token and how it formats, Day.js core's plus `Do`, `Q`, `w`, `ww`, `W` and `WW` (Day.js's
- * `advancedFormat` and `weekOfYear` plugins).
+ * Every token and how it formats, Day.js core's plus `Do` and `Q` (Day.js's `advancedFormat`
+ * plugin). `yugajs/extension/weeks` adds `w`, `ww`, `W` and `WW`.
  */
 const tokens: Record<string, Token> = {
   // NOTE: The last 2 digits, without the sign of a negative year (`-000001` is `01`).
@@ -97,21 +96,15 @@ const tokens: Record<string, Token> = {
   Q: ({ q }) => q,
 };
 
-// NOTE: The plain and zero padded numbers. `w` is the locale's week (Moment.js's `w`), `W` the ISO
-// week (the same as `week()`).
+// NOTE: The plain and zero padded numbers.
 for (const [token, value] of [
   ["D", ({ D }) => D],
   ["H", ({ h }) => h],
   ["m", ({ m }) => m],
   ["s", ({ s }) => s],
-  [
-    "w",
-    (instance, { weekStart, yearStart }) => weekOfYear(instance, weekStart ?? 0, yearStart ?? 1),
-  ],
-  ["W", ({ w }) => w],
-] as const satisfies [string, (instance: yuga.Yuga, locale: yuga.Locale) => number][]) {
+] as const satisfies [string, (instance: yuga.Yuga) => number][]) {
   tokens[token] = value;
-  tokens[token + token] = (instance, locale) => pad(value(instance, locale));
+  tokens[token + token] = (instance) => pad(value(instance));
 }
 
 /**

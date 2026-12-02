@@ -7,14 +7,25 @@ import de from "dayjs/locale/de.js";
 import enGb from "dayjs/locale/en-gb.js";
 import fr from "dayjs/locale/fr.js";
 import he from "dayjs/locale/he.js";
+import customParseFormat from "dayjs/plugin/customParseFormat.js";
 import isLeapYear from "dayjs/plugin/isLeapYear.js";
 import isoWeek from "dayjs/plugin/isoWeek.js";
 import isoWeeksInYear from "dayjs/plugin/isoWeeksInYear.js";
 import weekOfYear from "dayjs/plugin/weekOfYear.js";
 import weekYear from "dayjs/plugin/weekYear.js";
 import weekday from "dayjs/plugin/weekday.js";
+import moment from "moment";
+import "moment/locale/ar.js";
+import "moment/locale/de.js";
+import "moment/locale/en-gb.js";
+import "moment/locale/fr.js";
+import "moment/locale/he.js";
+import "moment/locale/ja.js";
 import { describe, expect, it } from "vitest";
 
+// NOTE: Loading a Moment.js locale makes it the global one.
+moment.locale("en");
+dayjs.extend(customParseFormat);
 dayjs.extend(isLeapYear);
 dayjs.extend(isoWeek);
 dayjs.extend(isoWeeksInYear);
@@ -152,5 +163,94 @@ describe("weeks extension", () => {
     // week of 2025 for Sunday weeks that need 1 day (they contain January 1st).
     expect(weekYearOf(yuga("2024-12-29"), 1, 4)).toBe(2024);
     expect(weekYearOf(yuga("2024-12-29"), 0, 1)).toBe(2025);
+  });
+});
+
+/**
+ * The week format tokens and `w` / `ww` parsing, compared against Moment.js and Day.js's
+ * `customParseFormat` and `weekOfYear` plugins.
+ */
+describe("weeks extension tokens", () => {
+  // NOTE: `w` is the locale week (Moment.js's `w`), `W` the ISO week (the same as `week()`).
+  it("should format the locale week and the ISO week of 2021-01-03 the same as Moment.js", () => {
+    expect(yuga("2021-01-03").format("w ww W WW")).toBe("2 02 53 53");
+    expect(moment("2021-01-03").format("w ww W WW")).toBe("2 02 53 53");
+  });
+
+  /**
+   * Every day from December 20th to January 10th of 2015 to 2030, and the middle of each month.
+   */
+  const weekDates: string[] = [];
+
+  for (let year = 2015; year <= 2030; year += 1) {
+    for (let day = -12; day <= 10; day += 1) {
+      weekDates.push(
+        Temporal.PlainDate.from({ year, month: 1, day: 1 }).add({ days: day }).toString()
+      );
+    }
+    for (let month = 1; month <= 12; month += 1) {
+      weekDates.push(`${year}-${String(month).padStart(2, "0")}-15`);
+    }
+  }
+
+  it("should format w, ww, W and WW the same as Moment.js around every new year", () => {
+    for (const date of weekDates) {
+      expect(yuga(date).format("w ww W WW")).toBe(moment(date).format("w ww W WW"));
+      expect(yuga(date).week()).toBe(moment(date).isoWeek());
+    }
+  });
+
+  it.each(["en-gb", "fr", "de", "ar", "he", "ja"])(
+    "should format the locale week of %s the same as Moment.js",
+    (name) => {
+      for (const date of weekDates) {
+        expect(yuga(date).locale(name).format("w")).toBe(String(moment(date).locale(name).week()));
+      }
+    }
+  );
+
+  it("should format the week of the years 0-99 the same as Moment.js", () => {
+    for (const date of ["0050-01-01", "0004-12-31", "0001-01-01", "0099-12-28"]) {
+      expect(yuga(date).format("w W")).toBe(moment(date).format("w W"));
+    }
+  });
+
+  it("should keep the tokens in brackets as literal text", () => {
+    expect(yuga("2021-01-03").format("[w ww W WW] w")).toBe("w ww W WW 2");
+  });
+
+  it("should parse the week of the year (w, ww) the same as Day.js", () => {
+    for (const [value, format] of [
+      ["2024 20", "YYYY w"],
+      ["2024 05", "YYYY ww"],
+      ["2024 1", "YYYY w"],
+      ["2024 52", "YYYY ww"],
+      ["2023 30", "YYYY ww"],
+    ] as const) {
+      expect(yuga(value, format).isValid()).toBe(true);
+      expect(+yuga(value, format)).toBe(+dayjs(value, format));
+    }
+  });
+
+  it("should parse the week strictly, in the locale's weeks, with the other tokens", () => {
+    // NOTE: From January 1st, the first week of 2024 in both locales.
+    expect(yuga("2024 05", "YYYY ww", true).format("YYYY-MM-DD ww")).toBe("2024-01-29 05");
+    expect(yuga("2024 5", "YYYY ww", true).isValid()).toBe(false);
+    expect(yuga("2024 20", "YYYY w", "en-gb").format("YYYY-MM-DD w")).toBe("2024-05-13 20");
+    expect(yuga("2024 20 3:30 pm", "YYYY w h:mm a").format("YYYY-MM-DD HH:mm")).toBe(
+      "2024-05-13 15:30"
+    );
+    expect(+yuga("2024 20 3:30 pm", "YYYY w h:mm a")).toBe(
+      +dayjs("2024 20 3:30 pm", "YYYY w h:mm a")
+    );
+  });
+
+  it("should move to the week in years 0-99, which stay as written", () => {
+    const value = yuga("0050 10", "YYYY ww");
+
+    expect(value.year()).toBe(50);
+    // NOTE: Week 10 of the year 50, Monday weeks (en's weeks start on Sunday).
+    expect(value.format("ww")).toBe("10");
+    expect(yuga("0050 01", "YYYY ww").format("ww")).toBe("01");
   });
 });
