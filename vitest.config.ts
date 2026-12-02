@@ -24,12 +24,12 @@ const report = process.env["REPORT"]
         "default",
         vitestReport({
           outDir: "site",
-          subject: "yuga",
+          subject: "yugajs",
           repository: "https://github.com/igan-project/yuga",
-          footer: "yuga is part of igan, a set of libraries for calendars and scheduling.",
+          footer: "yugajs is part of igan, a set of libraries for calendars and scheduling.",
           descriptions: {
             tests:
-              "Every square is one test, grouped by file. Most compare yuga against Day.js and Moment directly; the rest check behavior neither library has.",
+              "Every square is one test, grouped by file. Most compare yugajs against Day.js and Moment directly; the rest check behavior neither library has.",
           },
         }),
       ],

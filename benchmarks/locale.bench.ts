@@ -14,7 +14,7 @@ describe("Locale", () => {
     "get the instance's locale",
     compare(
       {
-        yuga: () => yugaDate.locale(),
+        yugajs: () => yugaDate.locale(),
         dayjs: () => dayjsDate.locale(),
         luxon: () => luxonDate.locale,
         moment: () => momentDate.locale(),
@@ -26,7 +26,7 @@ describe("Locale", () => {
   test(
     "switch the instance's locale (registered)",
     compare({
-      yuga: () => yugaDate.locale("fr"),
+      yugajs: () => yugaDate.locale("fr"),
       dayjs: () => dayjsDate.locale("fr"),
       luxon: () => luxonDate.setLocale("fr"),
       moment: () => momentDate.clone().locale("fr"),
@@ -37,7 +37,7 @@ describe("Locale", () => {
     "get the global locale",
     compare(
       {
-        yuga: () => yuga.locale(),
+        yugajs: () => yuga.locale(),
         dayjs: () => dayjs.locale(),
         moment: () => moment.locale(),
       },
@@ -48,7 +48,7 @@ describe("Locale", () => {
   test(
     "set the global locale and back",
     compare({
-      yuga: () => yuga.locale(yuga.locale("fr") && "en"),
+      yugajs: () => yuga.locale(yuga.locale("fr") && "en"),
       dayjs: () => dayjs.locale(dayjs.locale("fr") && "en"),
       moment: () => moment.locale(moment.locale("fr") && "en"),
     })
@@ -58,7 +58,7 @@ describe("Locale", () => {
   test(
     "build a locale out of Intl (cold)",
     compare({
-      yuga: () => {
+      yugajs: () => {
         delete yuga.locales["de"];
 
         return yuga.locale("de", undefined, true);
@@ -70,7 +70,7 @@ describe("Locale", () => {
   test(
     "create an instance in a locale",
     compare({
-      yuga: () => yuga(date, { locale: "fr" }),
+      yugajs: () => yuga(date, { locale: "fr" }),
       dayjs: () => dayjs(date, { locale: "fr" }),
       luxon: () => DateTime.fromJSDate(date).setLocale("fr"),
       moment: () => moment(date).locale("fr"),
@@ -83,8 +83,8 @@ describe("Locale", () => {
       const yugaFrench = yugaDate.locale("fr");
 
       return compare({
-        yuga: () => yugaDate.format("MMMM"),
-        "yuga (fr)": () => yugaFrench.format("MMMM"),
+        yugajs: () => yugaDate.format("MMMM"),
+        "yugajs (fr)": () => yugaFrench.format("MMMM"),
       });
     })()
   );

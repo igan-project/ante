@@ -15,7 +15,7 @@ describe("Factory", () => {
     "isYuga",
     compare(
       {
-        yuga: () => yuga.isYuga(yugaDate),
+        yugajs: () => yuga.isYuga(yugaDate),
         dayjs: () => dayjs.isDayjs(dayjsDate),
         luxon: () => DateTime.isDateTime(luxonDate),
         moment: () => moment.isMoment(momentDate),
@@ -28,7 +28,7 @@ describe("Factory", () => {
     "isYuga of another value",
     compare(
       {
-        yuga: () => yuga.isYuga(date),
+        yugajs: () => yuga.isYuga(date),
         dayjs: () => dayjs.isDayjs(date),
         luxon: () => DateTime.isDateTime(date),
         moment: () => moment.isMoment(date),
@@ -40,7 +40,7 @@ describe("Factory", () => {
   test(
     "create with options",
     compare({
-      yuga: () => yuga(date, { utc: true }),
+      yugajs: () => yuga(date, { utc: true }),
       dayjs: () => dayjs(date, { utc: true }),
       luxon: () => DateTime.fromJSDate(date, { zone: "utc" }),
       moment: () => moment.utc(date),
@@ -50,7 +50,7 @@ describe("Factory", () => {
   test(
     "extend (installed already)",
     compare({
-      yuga: () => yuga.extend(extension),
+      yugajs: () => yuga.extend(extension),
       dayjs: () => dayjs.extend(extension),
     })
   );
@@ -60,7 +60,7 @@ describe("Factory", () => {
     compare(
       {
         // NOTE: A new extension every time, each is installed once.
-        yuga: () => yuga.extend(() => {}),
+        yugajs: () => yuga.extend(() => {}),
         dayjs: () => dayjs.extend(() => {}),
       },
       25
@@ -71,7 +71,7 @@ describe("Factory", () => {
     "plug (first install)",
     compare(
       {
-        yuga: () => yuga.plug(() => {}),
+        yugajs: () => yuga.plug(() => {}),
       },
       25
     )
@@ -81,7 +81,7 @@ describe("Factory", () => {
     "plug (installed already)",
     compare(
       {
-        yuga: () => yuga.plug(extension),
+        yugajs: () => yuga.plug(extension),
       },
       25
     )
@@ -91,7 +91,7 @@ describe("Factory", () => {
     "unix",
     compare(
       {
-        yuga: () => yuga.unix(1715767230),
+        yugajs: () => yuga.unix(1715767230),
         dayjs: () => dayjs.unix(1715767230),
         luxon: () => DateTime.fromSeconds(1715767230),
         moment: () => moment.unix(1715767230),

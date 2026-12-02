@@ -32,7 +32,7 @@ describe("Manipulate", () => {
     test(
       `add ${unit}`,
       compare({
-        yuga: () => yugaDate.add(1, unit),
+        yugajs: () => yugaDate.add(1, unit),
         dayjs: () => dayjsDate.add(1, unit),
         luxon: () => luxonDate.plus({ [luxonUnit]: 1 }),
         moment: () => momentDate.clone().add(1, unit),
@@ -49,7 +49,7 @@ describe("Manipulate", () => {
       const momentEnd = moment(monthEnd);
 
       return compare({
-        yuga: () => yugaEnd.add(1, "M"),
+        yugajs: () => yugaEnd.add(1, "M"),
         dayjs: () => dayjsEnd.add(1, "M"),
         luxon: () => luxonEnd.plus({ months: 1 }),
         moment: () => momentEnd.clone().add(1, "M"),
@@ -66,7 +66,7 @@ describe("Manipulate", () => {
       const momentDST = moment(dstDay);
 
       return compare({
-        yuga: () => yugaDST.add(1, "d"),
+        yugajs: () => yugaDST.add(1, "d"),
         dayjs: () => dayjsDST.add(1, "d"),
         luxon: () => luxonDST.plus({ days: 1 }),
         moment: () => momentDST.clone().add(1, "d"),
@@ -77,7 +77,7 @@ describe("Manipulate", () => {
   test(
     "add a day in UTC",
     compare({
-      yuga: () => yugaUTC.add(1, "d"),
+      yugajs: () => yugaUTC.add(1, "d"),
       dayjs: () => dayjsUTC.add(1, "d"),
       luxon: () => luxonUTC.plus({ days: 1 }),
       moment: () => momentUTC.clone().add(1, "d"),
@@ -87,7 +87,7 @@ describe("Manipulate", () => {
   test(
     "add a day in a time zone",
     compare({
-      yuga: () => yugaZoned.add(1, "d"),
+      yugajs: () => yugaZoned.add(1, "d"),
       dayjs: () => dayjsZoned.add(1, "d"),
       luxon: () => luxonZoned.plus({ days: 1 }),
     })
@@ -96,7 +96,7 @@ describe("Manipulate", () => {
   test(
     "add a quarter",
     compare({
-      yuga: () => yugaDate.add(1, "Q"),
+      yugajs: () => yugaDate.add(1, "Q"),
       dayjs: () => dayjsDate.add(1, "Q"),
       luxon: () => luxonDate.plus({ quarters: 1 }),
       moment: () => momentDate.clone().add(1, "Q"),
@@ -106,7 +106,7 @@ describe("Manipulate", () => {
   test(
     "subtract a month",
     compare({
-      yuga: () => yugaDate.subtract(1, "M"),
+      yugajs: () => yugaDate.subtract(1, "M"),
       dayjs: () => dayjsDate.subtract(1, "M"),
       luxon: () => luxonDate.minus({ months: 1 }),
       moment: () => momentDate.clone().subtract(1, "M"),
@@ -121,7 +121,7 @@ describe("Manipulate", () => {
       const momentInvalid = moment.invalid();
 
       return compare({
-        yuga: () => yugaInvalid.add(1, "M"),
+        yugajs: () => yugaInvalid.add(1, "M"),
         dayjs: () => dayjsInvalid.add(1, "M"),
         moment: () => momentInvalid.clone().add(1, "M"),
       });
@@ -132,7 +132,7 @@ describe("Manipulate", () => {
     test(
       `startOf ${unit}`,
       compare({
-        yuga: () => yugaDate.startOf(unit),
+        yugajs: () => yugaDate.startOf(unit),
         dayjs: () => dayjsDate.startOf(unit),
         luxon: () => luxonDate.startOf(unit),
         moment: () => momentDate.clone().startOf(unit),
@@ -143,7 +143,7 @@ describe("Manipulate", () => {
   test(
     "startOf isoWeek",
     compare({
-      yuga: () => yugaDate.startOf("isoWeek"),
+      yugajs: () => yugaDate.startOf("isoWeek"),
       dayjs: () => dayjsDate.startOf("isoWeek"),
       luxon: () => luxonDate.startOf("week"),
       moment: () => momentDate.clone().startOf("isoWeek"),
@@ -153,7 +153,7 @@ describe("Manipulate", () => {
   test(
     "startOf week in a locale (fr)",
     compare({
-      yuga: () => yugaFrench.startOf("week"),
+      yugajs: () => yugaFrench.startOf("week"),
       dayjs: () => dayjsFrench.startOf("week"),
       luxon: () => luxonFrench.startOf("week", { useLocaleWeeks: true }),
       moment: () => momentFrench.clone().startOf("week"),
@@ -163,7 +163,7 @@ describe("Manipulate", () => {
   test(
     "startOf day in UTC",
     compare({
-      yuga: () => yugaUTC.startOf("day"),
+      yugajs: () => yugaUTC.startOf("day"),
       dayjs: () => dayjsUTC.startOf("day"),
       luxon: () => luxonUTC.startOf("day"),
       moment: () => momentUTC.clone().startOf("day"),
@@ -173,7 +173,7 @@ describe("Manipulate", () => {
   test(
     "startOf day in a time zone",
     compare({
-      yuga: () => yugaZoned.startOf("day"),
+      yugajs: () => yugaZoned.startOf("day"),
       dayjs: () => dayjsZoned.startOf("day"),
       luxon: () => luxonZoned.startOf("day"),
     })
@@ -182,7 +182,7 @@ describe("Manipulate", () => {
   test(
     "endOf month",
     compare({
-      yuga: () => yugaDate.endOf("month"),
+      yugajs: () => yugaDate.endOf("month"),
       dayjs: () => dayjsDate.endOf("month"),
       luxon: () => luxonDate.endOf("month"),
       moment: () => momentDate.clone().endOf("month"),
@@ -192,7 +192,7 @@ describe("Manipulate", () => {
   test(
     "endOf hour",
     compare({
-      yuga: () => yugaDate.endOf("hour"),
+      yugajs: () => yugaDate.endOf("hour"),
       dayjs: () => dayjsDate.endOf("hour"),
       luxon: () => luxonDate.endOf("hour"),
       moment: () => momentDate.clone().endOf("hour"),

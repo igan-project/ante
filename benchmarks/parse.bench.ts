@@ -7,7 +7,7 @@ const { date, iso, zone } = fixtures;
 describe("Parsing", () => {
   test("now", async ({ bench }) => {
     await bench.compare(
-      bench("yuga", () => yuga()),
+      bench("yugajs", () => yuga()),
       bench("dayjs", () => dayjs()),
       bench("luxon", () => DateTime.now()),
       bench("moment", () => moment())
@@ -16,7 +16,7 @@ describe("Parsing", () => {
 
   test("Date", async ({ bench }) => {
     await bench.compare(
-      bench("yuga", () => yuga(date)),
+      bench("yugajs", () => yuga(date)),
       bench("dayjs", () => dayjs(date)),
       bench("luxon", () => DateTime.fromJSDate(date)),
       bench("moment", () => moment(date))
@@ -27,7 +27,7 @@ describe("Parsing", () => {
     const timestamp = +date;
 
     await bench.compare(
-      bench("yuga", () => yuga(timestamp)),
+      bench("yugajs", () => yuga(timestamp)),
       bench("dayjs", () => dayjs(timestamp)),
       bench("luxon", () => DateTime.fromMillis(timestamp)),
       bench("moment", () => moment(timestamp))
@@ -36,7 +36,7 @@ describe("Parsing", () => {
 
   test("ISO 8601 string", async ({ bench }) => {
     await bench.compare(
-      bench("yuga", () => yuga(iso)),
+      bench("yugajs", () => yuga(iso)),
       bench("dayjs", () => dayjs(iso)),
       bench("luxon", () => DateTime.fromISO(iso)),
       bench("moment", () => moment(iso))
@@ -47,7 +47,7 @@ describe("Parsing", () => {
     const value = "2024-05-15 03:15 PM";
 
     await bench.compare(
-      bench("yuga", () => yuga(value, "YYYY-MM-DD hh:mm A")),
+      bench("yugajs", () => yuga(value, "YYYY-MM-DD hh:mm A")),
       bench("dayjs", () => dayjs(value, "YYYY-MM-DD hh:mm A")),
       bench("luxon", () => DateTime.fromFormat(value, "yyyy-MM-dd hh:mm a")),
       bench("moment", () => moment(value, "YYYY-MM-DD hh:mm A"))
@@ -61,7 +61,7 @@ describe("Parsing", () => {
   test(
     "ISO 8601 string in UTC",
     compare({
-      yuga: () => yuga(iso, { utc: true }),
+      yugajs: () => yuga(iso, { utc: true }),
       dayjs: () => dayjs.utc(iso),
       luxon: () => DateTime.fromISO(iso, { zone: "utc" }),
       moment: () => moment.utc(iso),
@@ -71,7 +71,7 @@ describe("Parsing", () => {
   test(
     "offset string",
     compare({
-      yuga: () => yuga(offset),
+      yugajs: () => yuga(offset),
       dayjs: () => dayjs(offset),
       luxon: () => DateTime.fromISO(offset),
       moment: () => moment(offset),
@@ -81,7 +81,7 @@ describe("Parsing", () => {
   test(
     "local string",
     compare({
-      yuga: () => yuga(local),
+      yugajs: () => yuga(local),
       dayjs: () => dayjs(local),
       luxon: () => DateTime.fromSQL(local),
       moment: () => moment(local),
@@ -91,7 +91,7 @@ describe("Parsing", () => {
   test(
     "local string in a time zone",
     compare({
-      yuga: () => yuga.tz(local, zone),
+      yugajs: () => yuga.tz(local, zone),
       dayjs: () => dayjs.tz(local, zone),
       luxon: () => DateTime.fromSQL(local, { zone }),
     })
@@ -100,7 +100,7 @@ describe("Parsing", () => {
   test(
     "invalid string",
     compare({
-      yuga: () => yuga("not a date"),
+      yugajs: () => yuga("not a date"),
       dayjs: () => dayjs("not a date"),
       luxon: () => DateTime.fromISO("not a date"),
     })
@@ -114,7 +114,7 @@ describe("Parsing", () => {
   test(
     "instance",
     compare({
-      yuga: () => yuga(yugaDate),
+      yugajs: () => yuga(yugaDate),
       dayjs: () => dayjs(dayjsDate),
       luxon: () => DateTime.fromMillis(luxonDate.toMillis(), { zone: luxonDate.zone }),
       moment: () => moment(momentDate),
@@ -124,7 +124,7 @@ describe("Parsing", () => {
   test(
     "null (invalid)",
     compare({
-      yuga: () => yuga(null),
+      yugajs: () => yuga(null),
       dayjs: () => dayjs(null),
       luxon: () => DateTime.invalid("null"),
       moment: () => moment.invalid(),
@@ -134,7 +134,7 @@ describe("Parsing", () => {
   test(
     "unix seconds",
     compare({
-      yuga: () => yuga.unix(1715767230),
+      yugajs: () => yuga.unix(1715767230),
       dayjs: () => dayjs.unix(1715767230),
       luxon: () => DateTime.fromSeconds(1715767230),
       moment: () => moment.unix(1715767230),
@@ -144,7 +144,7 @@ describe("Parsing", () => {
   test(
     "Temporal.ZonedDateTime",
     compare({
-      yuga: () => yuga(zoned),
+      yugajs: () => yuga(zoned),
       luxon: () => DateTime.fromMillis(zoned.epochMilliseconds, { zone: zoned.timeZoneId }),
     })
   );
@@ -152,7 +152,7 @@ describe("Parsing", () => {
   test(
     "Temporal.PlainDate",
     compare({
-      yuga: () => yuga(Temporal.PlainDate.from("2024-05-15")),
+      yugajs: () => yuga(Temporal.PlainDate.from("2024-05-15")),
       luxon: () => DateTime.fromObject({ year: 2024, month: 5, day: 15 }),
     })
   );
@@ -160,7 +160,7 @@ describe("Parsing", () => {
   test(
     "custom format with month names",
     compare({
-      yuga: () => yuga("15 May 2024", "D MMM YYYY"),
+      yugajs: () => yuga("15 May 2024", "D MMM YYYY"),
       dayjs: () => dayjs("15 May 2024", "D MMM YYYY"),
       luxon: () => DateTime.fromFormat("15 May 2024", "d MMM yyyy"),
       moment: () => moment("15 May 2024", "D MMM YYYY"),
@@ -170,7 +170,7 @@ describe("Parsing", () => {
   test(
     "custom format with an offset",
     compare({
-      yuga: () => yuga(offset, "YYYY-MM-DDTHH:mm:ss.SSSZ"),
+      yugajs: () => yuga(offset, "YYYY-MM-DDTHH:mm:ss.SSSZ"),
       dayjs: () => dayjs(offset, "YYYY-MM-DDTHH:mm:ss.SSSZ"),
       luxon: () => DateTime.fromFormat(offset, "yyyy-MM-dd'T'HH:mm:ss.SSSZZ"),
       moment: () => moment(offset, "YYYY-MM-DDTHH:mm:ss.SSSZ"),
@@ -180,7 +180,7 @@ describe("Parsing", () => {
   test(
     "custom format in a locale (fr)",
     compare({
-      yuga: () => yuga("15 mai 2024", "D MMMM YYYY", "fr"),
+      yugajs: () => yuga("15 mai 2024", "D MMMM YYYY", "fr"),
       dayjs: () => dayjs("15 mai 2024", "D MMMM YYYY", "fr"),
       luxon: () => DateTime.fromFormat("15 mai 2024", "d MMMM yyyy", { locale: "fr" }),
       moment: () => moment("15 mai 2024", "D MMMM YYYY", "fr"),
@@ -190,7 +190,7 @@ describe("Parsing", () => {
   test(
     "custom format with missing fields",
     compare({
-      yuga: () => yuga("10:20", "HH:mm"),
+      yugajs: () => yuga("10:20", "HH:mm"),
       dayjs: () => dayjs("10:20", "HH:mm"),
       luxon: () => DateTime.fromFormat("10:20", "HH:mm"),
       moment: () => moment("10:20", "HH:mm"),

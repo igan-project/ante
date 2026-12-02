@@ -1,8 +1,8 @@
-# Yuga
+# yugajs
 
-⏳ Yuga is an immutable date / time / locale library built on Temporal and Intl, a modern ESM alternative to Day.js (and Moment.js) with the same API.
+⏳ yugajs is an immutable date / time / locale library built on Temporal and Intl, a modern ESM alternative to Day.js (and Moment.js) with the same API.
 
-_Yuga_ (युग) is Sanskrit for an age of time, and the name of a throw in the ancient Indian dice game.
+Named after _yuga_ (युग), Sanskrit for an age of time, and a throw in the ancient Indian dice game.
 
 It has the API of [Day.js](https://day.js.org) core (and the parts of its plugins most apps load), built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API, with time zones and every `Intl` locale included. See [Day.js parity](./docs/dayjs-parity.md) for every API and difference.
 
@@ -16,7 +16,7 @@ pnpm add yugajs
 
 ## Requirements
 
-Yuga is ESM-only (`import`, no `require`) and uses the native [`Temporal`](https://tc39.es/proposal-temporal/) and `Intl` APIs. It doesn't bundle or detect polyfills: where an API is missing, load its polyfill once, before Yuga, at the entry of your app.
+yugajs is ESM-only (`import`, no `require`) and uses the native [`Temporal`](https://tc39.es/proposal-temporal/) and `Intl` APIs. It doesn't bundle or detect polyfills: where an API is missing, load its polyfill once, before Yuga, at the entry of your app.
 
 | API                       | Native in                                                    | Polyfill                                                                                                             |
 | ------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
@@ -26,7 +26,7 @@ Yuga is ESM-only (`import`, no `require`) and uses the native [`Temporal`](https
 The browser versions are the ones the test suite runs on, earlier versions may have them too. Node.js 22 and 24, older browsers and other runtimes without them need the polyfills:
 
 ```ts
-// The entry of your app, before anything imports yuga.
+// The entry of your app, before anything imports yugajs.
 import "temporal-polyfill/global"; // Defines `globalThis.Temporal` only when it's missing.
 import "@formatjs/intl-locale/polyfill.js"; // Only installs itself when `getWeekInfo` is missing.
 import { yuga } from "yugajs";
@@ -97,22 +97,22 @@ In Node.js, `console.log(yuga())` prints `Yuga<2024-05-15T10:20:30.040-04:00 Ame
 
 ## Performance
 
-Yuga keeps `Temporal` off the hot paths: the system's time zone and UTC are read off `Date`, other time zones use offsets cached between transitions, and unit fields are computed lazily on the first read. Operations per second on Node.js 26 (`pnpm bench`, higher is better):
+yugajs keeps `Temporal` off the hot paths: the system's time zone and UTC are read off `Date`, other time zones use offsets cached between transitions, and unit fields are computed lazily on the first read. Operations per second on Node.js 26 (`pnpm bench`, higher is better):
 
-| Operation                             |  yuga | Day.js | Moment.js | Luxon |
-| ------------------------------------- | ----: | -----: | --------: | ----: |
-| `yuga(date)`                          | 30.7M |  15.2M |      6.2M |  4.4M |
-| `yuga(isoString)`                     |  7.4M |   5.8M |      306K |  742K |
-| `yuga(value, "YYYY-MM-DD hh:mm A")`   |  2.5M |   785K |      449K |  208K |
-| `.year()`, `.month()`, `.date()`      | 36.6M |  25.5M |     17.8M | 34.9M |
-| `.month(0)`                           |  6.8M |   555K |      4.8M |  3.0M |
-| `.add(1, "M")`                        |  7.2M |   567K |      2.4M |  786K |
-| `.startOf("month")`                   |  5.3M |   3.3M |      3.4M |  2.1M |
-| `.isBefore(other)`                    | 37.5M |   3.1M |     23.2M | 11.5M |
-| `.isSame(other, "month")`             |  4.9M |   810K |      1.9M |  272K |
-| `.diff(other, "M")`                   |  3.2M |   229K |      665K |  307K |
-| `.format("dddd, MMMM D YYYY h:mm A")` |  9.6M |   652K |      2.8M |  1.4M |
-| `.tz("Europe/Berlin")`                | 32.2M |    40K |         — |  392K |
-| `.add(1, "d")` in `Europe/Berlin`     | 16.9M |   1.9M |         — |  166K |
+| Operation                             | yugajs | Day.js | Moment.js | Luxon |
+| ------------------------------------- | -----: | -----: | --------: | ----: |
+| `yuga(date)`                          |  30.7M |  15.2M |      6.2M |  4.4M |
+| `yuga(isoString)`                     |   7.4M |   5.8M |      306K |  742K |
+| `yuga(value, "YYYY-MM-DD hh:mm A")`   |   2.5M |   785K |      449K |  208K |
+| `.year()`, `.month()`, `.date()`      |  36.6M |  25.5M |     17.8M | 34.9M |
+| `.month(0)`                           |   6.8M |   555K |      4.8M |  3.0M |
+| `.add(1, "M")`                        |   7.2M |   567K |      2.4M |  786K |
+| `.startOf("month")`                   |   5.3M |   3.3M |      3.4M |  2.1M |
+| `.isBefore(other)`                    |  37.5M |   3.1M |     23.2M | 11.5M |
+| `.isSame(other, "month")`             |   4.9M |   810K |      1.9M |  272K |
+| `.diff(other, "M")`                   |   3.2M |   229K |      665K |  307K |
+| `.format("dddd, MMMM D YYYY h:mm A")` |   9.6M |   652K |      2.8M |  1.4M |
+| `.tz("Europe/Berlin")`                |  32.2M |    40K |         — |  392K |
+| `.add(1, "d")` in `Europe/Berlin`     |  16.9M |   1.9M |         — |  166K |
 
 Day.js runs with its `customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore` and `isSameOrAfter` plugins (Moment.js without `moment-timezone`). Every function and getter is benchmarked in `benchmarks/`, by area, in several scenarios (time zones, units, inputs, locales, invalid instances, cold caches). The [reports page](https://vitest.igan.dev/yuga/) has all of them, from the latest run on `main`.

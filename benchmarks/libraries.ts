@@ -63,7 +63,7 @@ export const fixtures: {
 };
 
 /**
- * A benchmark comparing the libraries that have an equivalent (keyed by name: yuga, dayjs, luxon
+ * A benchmark comparing the libraries that have an equivalent (keyed by name: yugajs, dayjs, luxon
  * and moment), in a short time so the whole suite stays fast. Libraries without an equivalent are
  * left out, a single one runs on its own.
  */

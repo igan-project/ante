@@ -17,7 +17,7 @@ describe("Diff", () => {
   test(
     "milliseconds",
     compare({
-      yuga: () => yugaDate.diff(yugaEnd),
+      yugajs: () => yugaDate.diff(yugaEnd),
       dayjs: () => dayjsDate.diff(dayjsEnd),
       luxon: () => luxonDate.diff(luxonEnd).milliseconds,
       moment: () => momentDate.diff(momentEnd),
@@ -34,7 +34,7 @@ describe("Diff", () => {
     test(
       `in ${unit}`,
       compare({
-        yuga: () => yugaDate.diff(yugaEnd, unit),
+        yugajs: () => yugaDate.diff(yugaEnd, unit),
         dayjs: () => dayjsDate.diff(dayjsEnd, unit),
         luxon: () => Math.trunc(luxonDate.diff(luxonEnd, luxonUnit).get(luxonUnit)),
         moment: () => momentDate.diff(momentEnd, unit),
@@ -45,7 +45,7 @@ describe("Diff", () => {
   test(
     "months with the fraction",
     compare({
-      yuga: () => yugaDate.diff(yugaEnd, "M", true),
+      yugajs: () => yugaDate.diff(yugaEnd, "M", true),
       dayjs: () => dayjsDate.diff(dayjsEnd, "M", true),
       luxon: () => luxonDate.diff(luxonEnd, "months").months,
       moment: () => momentDate.diff(momentEnd, "M", true),
@@ -55,7 +55,7 @@ describe("Diff", () => {
   test(
     "exact months (Temporal)",
     compare({
-      yuga: () => yugaDate.diff(yugaEnd, "M", { exact: true, float: true }),
+      yugajs: () => yugaDate.diff(yugaEnd, "M", { exact: true, float: true }),
       luxon: () => luxonDate.diff(luxonEnd, "months").months,
     })
   );
@@ -63,7 +63,7 @@ describe("Diff", () => {
   test(
     "days from a string",
     compare({
-      yuga: () => yugaDate.diff("2024-01-31 10:20", "d"),
+      yugajs: () => yugaDate.diff("2024-01-31 10:20", "d"),
       dayjs: () => dayjsDate.diff("2024-01-31 10:20", "d"),
       luxon: () => luxonDate.diff(DateTime.fromSQL("2024-01-31 10:20"), "days").days,
       moment: () => momentDate.diff("2024-01-31 10:20", "d"),
@@ -81,7 +81,7 @@ describe("Diff", () => {
       const luxonZonedEnd = luxonEnd.setZone(zone);
 
       return compare({
-        yuga: () => yugaZoned.diff(yugaZonedEnd, "d"),
+        yugajs: () => yugaZoned.diff(yugaZonedEnd, "d"),
         dayjs: () => dayjsZoned.diff(dayjsZonedEnd, "d"),
         luxon: () => luxonZoned.diff(luxonZonedEnd, "days").days,
       });
@@ -96,7 +96,7 @@ describe("Diff", () => {
       const luxonZoned = luxonEnd.setZone(zone);
 
       return compare({
-        yuga: () => yugaDate.diff(yugaZoned, "M"),
+        yugajs: () => yugaDate.diff(yugaZoned, "M"),
         dayjs: () => dayjsDate.diff(dayjsZoned, "M"),
         luxon: () => luxonDate.diff(luxonZoned, "months").months,
       });
@@ -111,7 +111,7 @@ describe("Diff", () => {
       const momentInvalid = moment.invalid();
 
       return compare({
-        yuga: () => yugaDate.diff(yugaInvalid, "d"),
+        yugajs: () => yugaDate.diff(yugaInvalid, "d"),
         dayjs: () => dayjsDate.diff(dayjsInvalid, "d"),
         moment: () => momentDate.diff(momentInvalid, "d"),
       });
