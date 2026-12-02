@@ -1,6 +1,6 @@
-import "antejs";
+import "@igan/ante";
 
-declare module "antejs" {
+declare module "@igan/ante" {
   export namespace ante {
     export interface Factory {
       $: Utils;

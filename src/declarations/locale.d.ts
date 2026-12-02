@@ -1,6 +1,6 @@
-import "antejs";
+import "@igan/ante";
 
-declare module "antejs" {
+declare module "@igan/ante" {
   export namespace ante {
     /**
      * A locale, the same shape as Day.js's locale objects (the parts `format` uses).

@@ -9,7 +9,7 @@ The [reports page](https://vitest.igan.dev/ante/) has the latest tests, benchmar
 ## Install
 
 ```sh
-pnpm add antejs
+pnpm add @igan/ante
 ```
 
 ## Requirements
@@ -27,7 +27,7 @@ The browser versions are the ones the test suite runs on, earlier versions may h
 // The entry of your app, before anything imports antejs.
 import "temporal-polyfill/global"; // Defines `globalThis.Temporal` only when it's missing.
 import "@formatjs/intl-locale/polyfill.js"; // Only installs itself when `getWeekInfo` is missing.
-import { ante } from "antejs";
+import { ante } from "@igan/ante";
 ```
 
 - **`Temporal`** is needed by everything: parsing, time zones and every instance's `$Temporal`. Without it, importing works but creating an instance throws.
@@ -48,7 +48,7 @@ The unit tests also run in Chromium, Firefox and WebKit (`pnpm test:browser`, wi
 ## Usage
 
 ```ts
-import { ante } from "antejs";
+import { ante } from "@igan/ante";
 
 // Parsing: now, dates, numbers, ISO 8601 and Day.js's loose strings, Temporal values.
 ante();

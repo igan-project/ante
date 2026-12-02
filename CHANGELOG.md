@@ -1,4 +1,4 @@
-# antejs
+# @igan/ante
 
 ## 0.1.0
 

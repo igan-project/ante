@@ -1,6 +1,6 @@
-import { type ante as anteType } from "antejs";
+import { type ante as anteType } from "@igan/ante";
 
-declare module "antejs" {
+declare module "@igan/ante" {
   export namespace ante {
     /**
      * A plugin is used to create separate structures to the ante.

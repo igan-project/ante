@@ -1,6 +1,6 @@
-import { type ante as anteType } from "antejs";
+import { type ante as anteType } from "@igan/ante";
 
-declare module "antejs" {
+declare module "@igan/ante" {
   export namespace ante {
     /**
      * An extension is used to extend the existing ante structure.

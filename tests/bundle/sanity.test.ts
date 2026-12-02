@@ -1,7 +1,7 @@
-import * as module from "antejs";
-import { Ante, ante } from "antejs";
-import { defineExtension } from "antejs/extension";
-import { definePlugin } from "antejs/plugin";
+import * as module from "@igan/ante";
+import { Ante, ante } from "@igan/ante";
+import { defineExtension } from "@igan/ante/extension";
+import { definePlugin } from "@igan/ante/plugin";
 import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { describeSanity } from "../shared/sanity.js";

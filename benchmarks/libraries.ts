@@ -1,4 +1,4 @@
-import { ante } from "antejs";
+import { ante } from "@igan/ante";
 import dayjs from "dayjs";
 import "dayjs/locale/fr.js";
 import advancedFormat from "dayjs/plugin/advancedFormat.js";
