@@ -9,6 +9,9 @@ const unitTests = ["tests/unit/**/*.{test,spec}.?(c|m)[jt]s?(x)"];
 const timeZone = "America/New_York";
 const resolve = {
   alias: [
+    // NOTE: Extensions and plugins import `yugajs`, the source (not `dist`) and the same instance the
+    // tests import through `@/`.
+    { find: /^yugajs$/, replacement: fromRoot("src/index.ts") },
     {
       find: /^@\/(.+)\.js$/,
       replacement: `${fromRoot("src")}/$1`,

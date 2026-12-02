@@ -83,7 +83,12 @@ const boundsOfUnit = (
 const epochOf = (that: yuga.Parsable): number =>
   isYuga(that) ? that.$epoch : yuga.$.parse({ parsable: that }, undefined);
 
-export class Yuga implements yuga.Yuga {
+// NOTE: Extensions add methods to `yuga.Yuga` (see `yuga.extend`), which the class itself doesn't
+// have, so the class merges with the interface instead of implementing it.
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
+export interface Yuga extends yuga.Yuga {}
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
+export class Yuga {
   declare readonly $isYugaClass: true;
 
   get $valid(): boolean {
