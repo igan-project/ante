@@ -1,7 +1,7 @@
-import "antejs";
+import "yuga";
 
-declare module "antejs" {
-  export namespace ante {
-    export type Mutable = { -readonly [K in keyof ante.Ante]: ante.Ante[K] };
+declare module "yuga" {
+  export namespace yuga {
+    export type Mutable = { -readonly [K in keyof yuga.Yuga]: yuga.Yuga[K] };
   }
 }

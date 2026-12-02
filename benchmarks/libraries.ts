@@ -1,4 +1,4 @@
-import { ante } from "antejs";
+import { yuga } from "yuga";
 import dayjs from "dayjs";
 import "dayjs/locale/fr.js";
 import advancedFormat from "dayjs/plugin/advancedFormat.js";
@@ -38,11 +38,11 @@ moment.locale("en");
  * functions so the getter isn't part of the measurement.
  */
 export const libraries: {
-  ante: typeof ante;
+  yuga: typeof yuga;
   dayjs: typeof dayjs;
   DateTime: typeof DateTime;
   moment: typeof moment;
-} = { ante, dayjs, DateTime, moment };
+} = { yuga, dayjs, DateTime, moment };
 
 export const fixtures: {
   iso: string;
@@ -63,7 +63,7 @@ export const fixtures: {
 };
 
 /**
- * A benchmark comparing the libraries that have an equivalent (keyed by name: antejs, dayjs, luxon
+ * A benchmark comparing the libraries that have an equivalent (keyed by name: yuga, dayjs, luxon
  * and moment), in a short time so the whole suite stays fast. Libraries without an equivalent are
  * left out, a single one runs on its own.
  */

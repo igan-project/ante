@@ -1,8 +1,8 @@
-import type { ante } from "./index.js";
+import type { yuga } from "./index.js";
 import {
   fieldsAt,
   fromWall,
-  isAnte,
+  isYuga,
   isUndefined,
   shortUnits,
   timeClip,
@@ -85,13 +85,13 @@ const words = "([^\\d\\s\\-_:/,()]+(?:\\s[^\\d\\s\\-_:/,()]+)*)";
  * The lowercase meridiems of each locale and whether they're after noon, built once per locale from
  * what `format` gives for every hour (`AM` / `PM` without a `meridiem`).
  */
-const meridiems = new WeakMap<ante.Locale, Map<string, boolean>>();
+const meridiems = new WeakMap<yuga.Locale, Map<string, boolean>>();
 
 /**
  * Whether a meridiem is after noon in a locale, case-insensitively (Day.js's `customParseFormat`
  * matches the locale's `meridiem` too). `undefined` when it isn't one of the locale's.
  */
-const isAfternoon = (input: string, localeData: ante.Locale): boolean | undefined => {
+const isAfternoon = (input: string, localeData: yuga.Locale): boolean | undefined => {
   let periods = meridiems.get(localeData);
 
   if (!periods) {
@@ -142,7 +142,7 @@ const fromMatch = (
   [, tokens]: Parser,
   match: RegExpExecArray,
   timeZone: string | undefined,
-  localeOf: () => ante.Locale
+  localeOf: () => yuga.Locale
 ): number => {
   const wall: (number | undefined)[] = [];
   let pm: boolean | undefined;
@@ -225,8 +225,8 @@ const tokenIndexes: Record<string, number> = {
 const REGEX_PARSE =
   /^(\d{4})[-/]?(\d{1,2})?[-/]?(\d{0,2})[Tt\s]*(\d{1,2})?:?(\d{1,2})?:?(\d{1,2})?[.:]?(\d+)?$/;
 
-export const utils: ante.Utils = {
-  short: <ante.Utils["short"]>(<unknown>shortUnits),
+export const utils: yuga.Utils = {
+  short: <yuga.Utils["short"]>(<unknown>shortUnits),
   wall: { y: 0, M: 1, D: 2, h: 3, m: 4, s: 5, ms: 6 } as const,
   // NOTE: Longer tokens must come before shorter tokens that share their prefix (`YYYY` before `YY`),
   // the order of the keys is the order of the alternation in the tokens regex.
@@ -259,10 +259,10 @@ export const utils: ante.Utils = {
     x: "(-?\\d+)",
   } as const,
   format: "YYYY-MM-DDTHH:mm:ssZ",
-  cascade(anteClass) {
-    (<Writable>anteClass).$cache = fieldsAt(anteClass.$epoch, anteClass.$zone);
+  cascade(yugaClass) {
+    (<Writable>yugaClass).$cache = fieldsAt(yugaClass.$epoch, yugaClass.$zone);
 
-    return anteClass;
+    return yugaClass;
   },
   zone({ parsable, utc, zone }) {
     // NOTE: An empty time zone throws like any unknown one, only `undefined` is the system's.
@@ -271,7 +271,7 @@ export const utils: ante.Utils = {
     if (typeof parsable !== "object" || parsable === null || parsable instanceof Date) {
       return utc ? "UTC" : undefined;
     }
-    if (isAnte(parsable)) return parsable.$zone;
+    if (isYuga(parsable)) return parsable.$zone;
     if (parsable instanceof Temporal.ZonedDateTime) return parsable.timeZoneId;
 
     return utc ? "UTC" : undefined;
@@ -322,7 +322,7 @@ export const utils: ante.Utils = {
       return Date.parse(parsable);
     }
     if (parsable instanceof Date) return parsable.getTime();
-    if (isAnte(parsable)) return parsable.$epoch;
+    if (isYuga(parsable)) return parsable.$epoch;
     if (parsable instanceof Temporal.ZonedDateTime || parsable instanceof Temporal.Instant) {
       return parsable.epochMilliseconds;
     }
@@ -351,5 +351,5 @@ export const utils: ante.Utils = {
  * The name of the locale of a config: its `locale` (resolved and registered), the locale of the
  * instance it parses, or the global one. Unknown locales are the global one, the same as Day.js.
  */
-export const localeNameOf = ({ locale: preset, parsable }: ante.Config): string =>
-  (preset && locale(preset, undefined, true)) || (isAnte(parsable) ? parsable.$locale : current);
+export const localeNameOf = ({ locale: preset, parsable }: yuga.Config): string =>
+  (preset && locale(preset, undefined, true)) || (isYuga(parsable) ? parsable.$locale : current);

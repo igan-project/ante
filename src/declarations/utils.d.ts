@@ -1,7 +1,7 @@
-import "antejs";
+import "yuga";
 
-declare module "antejs" {
-  export namespace ante {
+declare module "yuga" {
+  export namespace yuga {
     export interface Factory {
       $: Utils;
     }
@@ -76,7 +76,7 @@ declare module "antejs" {
       /**
        * The time zone an instance of the config is in, `undefined` is the system's.
        *
-       * `config.zone` comes first (validated, a `RangeError` when unknown), then Ante instances and
+       * `config.zone` comes first (validated, a `RangeError` when unknown), then Yuga instances and
        * `Temporal.ZonedDateTime`s keep theirs, and `config.utc` is `"UTC"`.
        */
       zone(config: Config): string | undefined;
@@ -86,7 +86,7 @@ declare module "antejs" {
        * values are read in `timeZone` (see `zone`).
        *
        * - `undefined` is now, `null` is invalid, numbers are epoch milliseconds.
-       * - Ante instances, `Temporal.ZonedDateTime` and `Temporal.Instant` keep their epoch.
+       * - Yuga instances, `Temporal.ZonedDateTime` and `Temporal.Instant` keep their epoch.
        * - `Temporal.PlainDateTime` and `Temporal.PlainDate` are wall-clock values.
        * - Strings with a format use it (Day.js's `customParseFormat`, missing fields default to the
        *   current year, the 1st and midnight, mismatches are invalid). Strings without one use
@@ -104,7 +104,7 @@ declare module "antejs" {
        * NOTE: The system's time zone and UTC are read off a `Date`, other time zones add their
        * offset (cached between transitions) without building `$Temporal`.
        */
-      cascade(ante: Mutable): Ante;
+      cascade(yuga: Mutable): Yuga;
     }
   }
 }

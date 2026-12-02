@@ -1,13 +1,13 @@
-import { type ante as anteType } from "antejs";
+import { type yuga as yugaType } from "yuga";
 
-declare module "antejs" {
-  export namespace ante {
+declare module "yuga" {
+  export namespace yuga {
     /**
-     * A plugin is used to create separate structures to the ante.
+     * A plugin is used to create separate structures to the yuga.
      */
-    export type Plugin<TConfig> = (pluginConfig: TConfig, anteFactory: ante.Factory) => void;
+    export type Plugin<TConfig> = (pluginConfig: TConfig, yugaFactory: yuga.Factory) => void;
   }
 }
 
-export const definePlugin = <TConfig>(plugin: anteType.Plugin<TConfig>): anteType.Plugin<TConfig> =>
+export const definePlugin = <TConfig>(plugin: yugaType.Plugin<TConfig>): yugaType.Plugin<TConfig> =>
   plugin;

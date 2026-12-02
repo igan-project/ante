@@ -4,7 +4,7 @@ orbs:
   node: circleci/node@7.2.1
 
 executors:
-  # NOTE: antejs needs native `Temporal`, which ships unflagged from Node 26.
+  # NOTE: yuga needs native `Temporal`, which ships unflagged from Node 26.
   node:
     docker:
       - image: cimg/node:26.13.1

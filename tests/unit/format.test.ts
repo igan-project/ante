@@ -1,4 +1,4 @@
-import { Ante, ante } from "@/index.js";
+import { Yuga, yuga } from "@/index.js";
 import { en } from "@/locale.js";
 import dayjs from "dayjs";
 import moment from "moment";
@@ -65,12 +65,12 @@ describe("format", () => {
 
   describe.each(dates)("%j", (date) => {
     it.each(coreTokens)("should format %s the same as Day.js", (token) => {
-      expect(ante(date).format(token)).toBe(dayjs(date).format(token));
+      expect(yuga(date).format(token)).toBe(dayjs(date).format(token));
     });
 
     it("should format the default template the same as Day.js", () => {
-      expect(ante(date).format()).toBe(dayjs(date).format());
-      expect(ante(date).format("")).toBe(dayjs(date).format(""));
+      expect(yuga(date).format()).toBe(dayjs(date).format());
+      expect(yuga(date).format("")).toBe(dayjs(date).format(""));
     });
   });
 
@@ -97,27 +97,27 @@ describe("format", () => {
 
   it.each(templates)("should format %j the same as Day.js", (template) => {
     for (const date of dates) {
-      expect(ante(date).format(template)).toBe(dayjs(date).format(template));
+      expect(yuga(date).format(template)).toBe(dayjs(date).format(template));
     }
   });
 
   it("should return the same output from a cached template", () => {
-    const instance = ante("2024-05-15 10:20:30.040");
+    const instance = yuga("2024-05-15 10:20:30.040");
 
     expect(instance.format("YYYY-MM-DD")).toBe(instance.format("YYYY-MM-DD"));
-    expect(ante("2023-01-02").format("YYYY-MM-DD")).toBe("2023-01-02");
+    expect(yuga("2023-01-02").format("YYYY-MM-DD")).toBe("2023-01-02");
   });
 
   it("should format invalid instances as Invalid Date", () => {
     for (const parsable of [null, "garbage", Number.NaN]) {
-      expect(ante(parsable).format()).toBe(dayjs(parsable).format());
-      expect(ante(parsable).format("YYYY")).toBe("Invalid Date");
+      expect(yuga(parsable).format()).toBe(dayjs(parsable).format());
+      expect(yuga(parsable).format("YYYY")).toBe("Invalid Date");
     }
   });
 
   it("should use the locale's invalidDate", () => {
     expect(
-      ante(null)
+      yuga(null)
         .locale({ ...en, name: "nope", invalidDate: "Nope" })
         .format("YYYY")
     ).toBe("Nope");
@@ -128,7 +128,7 @@ describe("format", () => {
     for (const year of [5, 50, 999, 2024, 12345]) {
       const epoch = new Date(0).setFullYear(year, 0, 1);
 
-      expect(ante(epoch).format("YYYY YY")).toBe(dayjs(epoch).format("YYYY YY"));
+      expect(yuga(epoch).format("YYYY YY")).toBe(dayjs(epoch).format("YYYY YY"));
     }
   });
 
@@ -157,16 +157,16 @@ describe("format", () => {
         // NOTE: UTC is "Z", the same as Day.js's `utc` plugin and Moment.js.
         const expected = `${zoned.toPlainDateTime().toString({ smallestUnit: "second" })}${zone === "UTC" ? "Z" : zoned.offset}`;
 
-        expect(ante(zoned).format()).toBe(expected);
-        expect(ante(zoned).format("ZZ")).toBe(zoned.offset.replace(":", ""));
-        expect(ante(zoned).format("dddd MMMM D H")).toBe(
+        expect(yuga(zoned).format()).toBe(expected);
+        expect(yuga(zoned).format("ZZ")).toBe(zoned.offset.replace(":", ""));
+        expect(yuga(zoned).format("dddd MMMM D H")).toBe(
           `${zoned.toLocaleString("en", { weekday: "long" })} ${zoned.toLocaleString("en", { month: "long" })} ${zoned.day} ${zoned.hour}`
         );
       });
     });
 
     it("should format UTC instances", () => {
-      const instance = new Ante({ parsable: "2024-05-15 10:20:30", utc: true });
+      const instance = new Yuga({ parsable: "2024-05-15 10:20:30", utc: true });
 
       // NOTE: The same as Day.js's `utc` plugin and Moment.js.
       expect(instance.format()).toBe("2024-05-15T10:20:30Z");
@@ -187,26 +187,26 @@ describe("format", () => {
     ];
 
     it.each(extras)("should format Do, Q, W and WW of %s the same as Moment.js", (date) => {
-      expect(ante(date).format("Do Q W WW")).toBe(moment(date).format("Do Q W WW"));
+      expect(yuga(date).format("Do Q W WW")).toBe(moment(date).format("Do Q W WW"));
     });
 
     it("should format Do for every date the same as Moment.js", () => {
       for (let date = 1; date <= 31; date += 1) {
         const instance = new Date(2024, 0, date);
 
-        expect(ante(instance).format("Do")).toBe(moment(instance).format("Do"));
+        expect(yuga(instance).format("Do")).toBe(moment(instance).format("Do"));
       }
     });
 
     it("should format Do the same as Day.js's en (without the brackets)", () => {
-      expect(ante("2024-05-22").format("Do")).toBe(
+      expect(yuga("2024-05-22").format("Do")).toBe(
         String(dayjs.Ls["en"]?.ordinal?.(22)).slice(1, -1)
       );
     });
 
     it("should remove the brackets of Day.js style ordinals", () => {
       expect(
-        ante("2024-05-01")
+        yuga("2024-05-01")
           .locale({ ...en, name: "brackets", ordinal: (number) => `[${number}er]` })
           .format("Do")
       ).toBe("1er");
@@ -214,7 +214,7 @@ describe("format", () => {
 
     // NOTE: `w` is the locale week (Moment.js's `w`), `W` the ISO week (the same as `week()`).
     it("should format the locale week and the ISO week of 2021-01-03 the same as Moment.js", () => {
-      expect(ante("2021-01-03").format("w ww W WW")).toBe("2 02 53 53");
+      expect(yuga("2021-01-03").format("w ww W WW")).toBe("2 02 53 53");
       expect(moment("2021-01-03").format("w ww W WW")).toBe("2 02 53 53");
     });
 
@@ -236,8 +236,8 @@ describe("format", () => {
 
     it("should format w, ww, W and WW the same as Moment.js around every new year", () => {
       for (const date of weekDates) {
-        expect(ante(date).format("w ww W WW")).toBe(moment(date).format("w ww W WW"));
-        expect(ante(date).week()).toBe(moment(date).isoWeek());
+        expect(yuga(date).format("w ww W WW")).toBe(moment(date).format("w ww W WW"));
+        expect(yuga(date).week()).toBe(moment(date).isoWeek());
       }
     });
 
@@ -245,7 +245,7 @@ describe("format", () => {
       "should format the locale week of %s the same as Moment.js",
       (name) => {
         for (const date of weekDates) {
-          expect(ante(date).locale(name).format("w")).toBe(
+          expect(yuga(date).locale(name).format("w")).toBe(
             String(moment(date).locale(name).week())
           );
         }
@@ -254,7 +254,7 @@ describe("format", () => {
 
     it("should format the week of the years 0-99 the same as Moment.js", () => {
       for (const date of ["0050-01-01", "0004-12-31", "0001-01-01", "0099-12-28"]) {
-        expect(ante(date).format("w W")).toBe(moment(date).format("w W"));
+        expect(yuga(date).format("w W")).toBe(moment(date).format("w W"));
       }
     });
   });

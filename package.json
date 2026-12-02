@@ -1,10 +1,9 @@
 {
-  "name": "antejs",
+  "name": "yuga",
   "version": "0.1.0",
-  "description": "Ante is an immutable date / time / locale library built on Temporal and Intl, a modern ESM alternative to Day.js (and Moment.js) with the same API",
+  "description": "Yuga is an immutable date / time / locale library built on Temporal and Intl, a modern ESM alternative to Day.js (and Moment.js) with the same API",
   "keywords": [
     "ISO-8601",
-    "antejs",
     "date",
     "day",
     "dayjs",
@@ -12,17 +11,18 @@
     "locale",
     "moment",
     "momentjs",
-    "time"
+    "time",
+    "yuga"
   ],
-  "homepage": "https://vitest.igan.dev/ante/",
+  "homepage": "https://vitest.igan.dev/yuga/",
   "bugs": {
-    "url": "https://github.com/igan-project/ante/issues"
+    "url": "https://github.com/igan-project/yuga/issues"
   },
   "license": "MIT",
   "author": "michaelhazan",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/igan-project/ante.git"
+    "url": "git+https://github.com/igan-project/yuga.git"
   },
   "files": [
     "dist"

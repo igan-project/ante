@@ -1,4 +1,4 @@
-import type { ante } from "./index.js";
+import type { yuga } from "./index.js";
 
 /**
  * English ordinals ("1st", "2nd", "3rd", "11th"), the same suffixes as Day.js's `en` (without the
@@ -15,7 +15,7 @@ const ordinal = (number: number): string => {
  * The built-in English locale, the same as Day.js's `en`: the short names are sliced off the long
  * ones (`"Jan"`, `"Sun"`, `"Su"`) and weeks start on Sunday.
  */
-export const en: ante.Locale = {
+export const en: yuga.Locale = {
   name: "en",
   weekdays: "Sunday_Monday_Tuesday_Wednesday_Thursday_Friday_Saturday".split("_"),
   months:
@@ -29,7 +29,7 @@ export const en: ante.Locale = {
  * Every locale already resolved or registered, keyed by lowercase name (Day.js's `Ls`). The
  * prototype is `null` so names such as "constructor" are safe to look up.
  */
-export const locales: Record<string, ante.Locale> = Object.assign(Object.create(null), { en });
+export const locales: Record<string, yuga.Locale> = Object.assign(Object.create(null), { en });
 
 /**
  * The name of the global locale, the one new instances use.
@@ -50,7 +50,7 @@ const MIN_DAYS_4 =
  *
  * NOTE: Day.js's `months.f` (and `months.s`), its locale files make `months` a function for those.
  */
-export type Formats = ante.Locale & {
+export type Formats = yuga.Locale & {
   $months?: readonly string[] | undefined;
   $monthsShort?: readonly string[] | undefined;
 };
@@ -62,7 +62,7 @@ export type Formats = ante.Locale & {
  * date where they differ (its genitive "мая", see `Formats`). There's no `Intl` API for ordinal
  * suffixes so only English has them.
  */
-const fromIntl = (name: string): ante.Locale | undefined => {
+const fromIntl = (name: string): yuga.Locale | undefined => {
   try {
     if (!Intl.DateTimeFormat.supportedLocalesOf(name).length) return undefined;
   } catch {
@@ -171,8 +171,8 @@ const fromIntl = (name: string): ante.Locale | undefined => {
  *   the global locale and returns its name, or `undefined` when `isLocal`.
  */
 export const locale = (
-  preset?: string | ante.Locale,
-  object?: ante.Locale,
+  preset?: string | yuga.Locale,
+  object?: yuga.Locale,
   isLocal?: boolean
 ): string | undefined => {
   if (!preset) return current;

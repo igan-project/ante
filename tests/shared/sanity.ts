@@ -1,5 +1,5 @@
 import type * as Module from "@/index.js";
-import type { ante } from "@/index.js";
+import type { yuga } from "@/index.js";
 import dayjs from "dayjs";
 import moment from "moment";
 import { describe, expect, it, vi } from "vitest";
@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 /**
  * Everything observable about an instance: its state, its unit fields and its outputs.
  */
-const snapshot = (instance: ante.Ante) => ({
+const snapshot = (instance: yuga.Yuga) => ({
   state: [instance.$epoch, instance.$zone, instance.$locale, instance.$valid],
   fields: [
     instance.y,
@@ -30,13 +30,13 @@ const snapshot = (instance: ante.Ante) => ({
  * zone.
  */
 export const describeSanity = (module: typeof Module): void => {
-  const { Ante, ante } = module;
+  const { Yuga, yuga } = module;
 
   /**
    * What a call returns: an instance, a primitive (by `typeof`) or an instance of a class.
    */
   type Kind =
-    | "ante"
+    | "yuga"
     | "number"
     | "string"
     | "boolean"
@@ -49,7 +49,7 @@ export const describeSanity = (module: typeof Module): void => {
    * The kind of a value, see `Kind`.
    */
   const kindOf = (value: unknown): string => {
-    if (ante.isAnte(value)) return "ante";
+    if (yuga.isYuga(value)) return "yuga";
     if (value instanceof Date) return "Date";
     if (value instanceof Temporal.ZonedDateTime) return "ZonedDateTime";
     if (value instanceof Temporal.Instant) return "Instant";
@@ -63,7 +63,7 @@ export const describeSanity = (module: typeof Module): void => {
    * instances and dates, `NaN`, `false`, and a `RangeError` for the Temporal conversions.
    */
   const invalidAnswers: Record<Kind, string> = {
-    ante: "invalid",
+    yuga: "invalid",
     number: "NaN",
     string: "string",
     boolean: "false",
@@ -80,7 +80,7 @@ export const describeSanity = (module: typeof Module): void => {
     try {
       const result = call();
 
-      if (ante.isAnte(result)) return result.isValid() ? "valid" : "invalid";
+      if (yuga.isYuga(result)) return result.isValid() ? "valid" : "invalid";
       if (result instanceof Date) return Number.isNaN(result.getTime()) ? "invalid" : "valid";
       if (typeof result === "number") return Number.isNaN(result) ? "NaN" : "number";
       if (result === null) return "null";
@@ -94,11 +94,11 @@ export const describeSanity = (module: typeof Module): void => {
   /**
    * Every instance method, called with representative arguments, and the kind of value it returns.
    */
-  const calls: [name: string, call: (instance: ante.Ante) => unknown, kind: Kind][] = [
-    ["clone()", (instance) => instance.clone(), "ante"],
+  const calls: [name: string, call: (instance: yuga.Yuga) => unknown, kind: Kind][] = [
+    ["clone()", (instance) => instance.clone(), "yuga"],
     ["get()", (instance) => instance.get(), "string"],
     ["get(unit)", (instance) => instance.get("month"), "number"],
-    ["set(unit, value)", (instance) => instance.set("month", 13), "ante"],
+    ["set(unit, value)", (instance) => instance.set("month", 13), "yuga"],
     ...(
       [
         "millisecond",
@@ -112,15 +112,15 @@ export const describeSanity = (module: typeof Module): void => {
         "quarter",
         "year",
       ] as const
-    ).flatMap((unit): [string, (instance: ante.Ante) => unknown, Kind][] => [
+    ).flatMap((unit): [string, (instance: yuga.Yuga) => unknown, Kind][] => [
       [`${unit}()`, (instance) => instance[unit](), "number"],
-      [`${unit}(value)`, (instance) => instance[unit](2), "ante"],
+      [`${unit}(value)`, (instance) => instance[unit](2), "yuga"],
     ]),
-    ["add(value, unit)", (instance) => instance.add(1, "month"), "ante"],
-    ["add(value)", (instance) => instance.add(1), "ante"],
-    ["subtract(value, unit)", (instance) => instance.subtract(1.5, "week"), "ante"],
-    ["startOf(unit)", (instance) => instance.startOf("quarter"), "ante"],
-    ["endOf(unit)", (instance) => instance.endOf("isoWeek"), "ante"],
+    ["add(value, unit)", (instance) => instance.add(1, "month"), "yuga"],
+    ["add(value)", (instance) => instance.add(1), "yuga"],
+    ["subtract(value, unit)", (instance) => instance.subtract(1.5, "week"), "yuga"],
+    ["startOf(unit)", (instance) => instance.startOf("quarter"), "yuga"],
+    ["endOf(unit)", (instance) => instance.endOf("isoWeek"), "yuga"],
     ["isBefore(that)", (instance) => instance.isBefore(0), "boolean"],
     ["isSameOrBefore(that, unit)", (instance) => instance.isSameOrBefore(0, "day"), "boolean"],
     ["isSame(that, unit)", (instance) => instance.isSame(instance, "year"), "boolean"],
@@ -133,13 +133,13 @@ export const describeSanity = (module: typeof Module): void => {
     ["format()", (instance) => instance.format(), "string"],
     ["format(template)", (instance) => instance.format("dddd, MMMM Do YYYY [at] h A Z"), "string"],
     ["locale()", (instance) => instance.locale(), "string"],
-    ["locale(preset)", (instance) => instance.locale("de"), "ante"],
+    ["locale(preset)", (instance) => instance.locale("de"), "yuga"],
     ["tz()", (instance) => instance.tz(), "string"],
-    ["tz(zone)", (instance) => instance.tz("Asia/Kathmandu"), "ante"],
-    ["tz(zone, keepLocalTime)", (instance) => instance.tz("Europe/Berlin", true), "ante"],
-    ["utc()", (instance) => instance.utc(), "ante"],
-    ["utc(keepLocalTime)", (instance) => instance.utc(true), "ante"],
-    ["local()", (instance) => instance.local(), "ante"],
+    ["tz(zone)", (instance) => instance.tz("Asia/Kathmandu"), "yuga"],
+    ["tz(zone, keepLocalTime)", (instance) => instance.tz("Europe/Berlin", true), "yuga"],
+    ["utc()", (instance) => instance.utc(), "yuga"],
+    ["utc(keepLocalTime)", (instance) => instance.utc(true), "yuga"],
+    ["local()", (instance) => instance.local(), "yuga"],
     ["daysInMonth()", (instance) => instance.daysInMonth(), "number"],
     ["utcOffset()", (instance) => instance.utcOffset(), "number"],
     ["unix()", (instance) => instance.unix(), "number"],
@@ -159,40 +159,40 @@ export const describeSanity = (module: typeof Module): void => {
    * zone.
    */
   const instances = () => [
-    ante("2024-01-31 10:20:30.040", { utc: true }),
-    ante.tz("2024-05-15 10:20:30.040", "Asia/Kathmandu").locale("fr"),
-    ante(new Date(2024, 1, 29, 23, 59, 59, 999)),
+    yuga("2024-01-31 10:20:30.040", { utc: true }),
+    yuga.tz("2024-05-15 10:20:30.040", "Asia/Kathmandu").locale("fr"),
+    yuga(new Date(2024, 1, 29, 23, 59, 59, 999)),
   ];
 
   describe("API surface", () => {
     it("should expose the factory's statics", () => {
-      for (const name of ["isAnte", "unix", "tz", "locale", "extend", "plug"] as const) {
-        expect(ante[name]).toBeTypeOf("function");
+      for (const name of ["isYuga", "unix", "tz", "locale", "extend", "plug"] as const) {
+        expect(yuga[name]).toBeTypeOf("function");
       }
-      expect(Object.keys(ante).toSorted()).toEqual([
+      expect(Object.keys(yuga).toSorted()).toEqual([
         "$",
         "Ls",
         "en",
         "extend",
-        "isAnte",
+        "isYuga",
         "locale",
         "locales",
         "plug",
         "tz",
         "unix",
       ]);
-      expect(ante.Ls).toBe(ante.locales);
-      expect(ante.locales["en"]).toBe(ante.en);
-      expect(ante.$.parse).toBeTypeOf("function");
-      expect(ante.$.cascade).toBeTypeOf("function");
-      expect(ante.$.zone).toBeTypeOf("function");
-      expect(ante.$.format).toBe("YYYY-MM-DDTHH:mm:ssZ");
+      expect(yuga.Ls).toBe(yuga.locales);
+      expect(yuga.locales["en"]).toBe(yuga.en);
+      expect(yuga.$.parse).toBeTypeOf("function");
+      expect(yuga.$.cascade).toBeTypeOf("function");
+      expect(yuga.$.zone).toBeTypeOf("function");
+      expect(yuga.$.format).toBe("YYYY-MM-DDTHH:mm:ssZ");
     });
 
     it("should have every method on the prototype", () => {
-      expect(Reflect.ownKeys(Ante.prototype).map(String).toSorted()).toEqual([
+      expect(Reflect.ownKeys(Yuga.prototype).map(String).toSorted()).toEqual([
         "$Temporal",
-        "$isAnteClass",
+        "$isYugaClass",
         "$valid",
         "D",
         "M",
@@ -251,12 +251,12 @@ export const describeSanity = (module: typeof Module): void => {
     });
 
     it("should keep the state in own fields, and nothing else enumerable", () => {
-      const instance = ante(0, { utc: true });
+      const instance = yuga(0, { utc: true });
 
       expect(Object.keys(instance)).toEqual(["$epoch", "$zone", "$locale", "$zoned", "$cache"]);
-      expect(Object.getPrototypeOf(instance)).toBe(Ante.prototype);
-      expect(instance).toBeInstanceOf(Ante);
-      expect(Ante.create(0, "UTC")).toBeInstanceOf(Ante);
+      expect(Object.getPrototypeOf(instance)).toBe(Yuga.prototype);
+      expect(instance).toBeInstanceOf(Yuga);
+      expect(Yuga.create(0, "UTC")).toBeInstanceOf(Yuga);
     });
 
     it.each(calls)("should return the right kind of value from %s", (_, call, kind) => {
@@ -266,24 +266,24 @@ export const describeSanity = (module: typeof Module): void => {
     });
 
     it("should return the right kind of value from the factory", () => {
-      expect(ante()).toBeInstanceOf(Ante);
-      expect(ante(0, "x")).toBeInstanceOf(Ante);
-      expect(ante(0, { utc: true })).toBeInstanceOf(Ante);
-      expect(ante("2024", "YYYY", "fr")).toBeInstanceOf(Ante);
-      expect(ante.unix(0)).toBeInstanceOf(Ante);
-      expect(ante.tz(0, "UTC")).toBeInstanceOf(Ante);
-      expect(ante.tz("2024", "YYYY", "UTC")).toBeInstanceOf(Ante);
-      expect(new Ante({ parsable: 0 })).toBeInstanceOf(Ante);
-      expect(ante.locale()).toBeTypeOf("string");
-      expect(ante.isAnte(ante())).toBe(true);
+      expect(yuga()).toBeInstanceOf(Yuga);
+      expect(yuga(0, "x")).toBeInstanceOf(Yuga);
+      expect(yuga(0, { utc: true })).toBeInstanceOf(Yuga);
+      expect(yuga("2024", "YYYY", "fr")).toBeInstanceOf(Yuga);
+      expect(yuga.unix(0)).toBeInstanceOf(Yuga);
+      expect(yuga.tz(0, "UTC")).toBeInstanceOf(Yuga);
+      expect(yuga.tz("2024", "YYYY", "UTC")).toBeInstanceOf(Yuga);
+      expect(new Yuga({ parsable: 0 })).toBeInstanceOf(Yuga);
+      expect(yuga.locale()).toBeTypeOf("string");
+      expect(yuga.isYuga(yuga())).toBe(true);
     });
   });
 
   describe("Immutability", () => {
     it.each(calls)("should not change the instance when calling %s", (_, call) => {
-      for (const instance of [...instances(), ante(null), ante.tz(null, "Asia/Tokyo")]) {
+      for (const instance of [...instances(), yuga(null), yuga.tz(null, "Asia/Tokyo")]) {
         const before = snapshot(instance);
-        const global = ante.locale();
+        const global = yuga.locale();
 
         try {
           call(instance);
@@ -292,13 +292,13 @@ export const describeSanity = (module: typeof Module): void => {
         }
 
         expect(snapshot(instance)).toEqual(before);
-        expect(ante.locale()).toBe(global);
+        expect(yuga.locale()).toBe(global);
       }
     });
 
     it("should return new instances rather than the instance itself", () => {
       for (const instance of instances()) {
-        for (const [, call] of calls.filter(([, , kind]) => kind === "ante")) {
+        for (const [, call] of calls.filter(([, , kind]) => kind === "yuga")) {
           expect(call(instance)).not.toBe(instance);
         }
       }
@@ -307,11 +307,11 @@ export const describeSanity = (module: typeof Module): void => {
     it("should not change the parsables", () => {
       const date = new Date(2024, 4, 15);
       const zoned = Temporal.ZonedDateTime.from("2024-05-15T10:20[Asia/Tokyo]");
-      const source = ante(date);
+      const source = yuga(date);
 
-      ante(date).year(2000);
-      ante(zoned).add(1, "day");
-      ante(source).locale("fr").utc();
+      yuga(date).year(2000);
+      yuga(zoned).add(1, "day");
+      yuga(source).locale("fr").utc();
 
       expect(+date).toBe(+new Date(2024, 4, 15));
       expect(zoned.toString()).toBe("2024-05-15T10:20:00+09:00[Asia/Tokyo]");
@@ -319,7 +319,7 @@ export const describeSanity = (module: typeof Module): void => {
     });
 
     it("should not share the date returned by toDate", () => {
-      const instance = ante(0, { utc: true });
+      const instance = yuga(0, { utc: true });
 
       instance.toDate().setFullYear(2000);
 
@@ -328,17 +328,17 @@ export const describeSanity = (module: typeof Module): void => {
     });
   });
 
-  describe("isAnte", () => {
+  describe("isYuga", () => {
     it("should be true for instances", () => {
       for (const value of [
-        ante(),
-        ante(null),
-        ante(0).clone(),
-        Ante.create(0, "UTC"),
-        new Ante({ parsable: 0 }),
-        ante.tz(0, "Asia/Tokyo"),
+        yuga(),
+        yuga(null),
+        yuga(0).clone(),
+        Yuga.create(0, "UTC"),
+        new Yuga({ parsable: 0 }),
+        yuga.tz(0, "Asia/Tokyo"),
       ]) {
-        expect(ante.isAnte(value)).toBe(true);
+        expect(yuga.isYuga(value)).toBe(true);
       }
     });
 
@@ -357,15 +357,15 @@ export const describeSanity = (module: typeof Module): void => {
         moment(),
         Temporal.Now.zonedDateTimeISO(),
         Temporal.Now.instant(),
-        () => ante(),
-        Ante,
-        ante,
+        () => yuga(),
+        Yuga,
+        yuga,
       ]) {
-        expect(ante.isAnte(value)).toBe(false);
+        expect(yuga.isYuga(value)).toBe(false);
         expect(dayjs.isDayjs(value)).toBe(false);
       }
-      expect(ante.isAnte(dayjs())).toBe(false);
-      expect(dayjs.isDayjs(ante())).toBe(false);
+      expect(yuga.isYuga(dayjs())).toBe(false);
+      expect(dayjs.isDayjs(yuga())).toBe(false);
     });
   });
 
@@ -373,21 +373,21 @@ export const describeSanity = (module: typeof Module): void => {
     const value = "2024-05-15T10:20:30.040Z";
 
     it("should serialize to JSON the same as Day.js", () => {
-      expect(JSON.stringify({ at: ante(value) })).toBe(JSON.stringify({ at: dayjs(value) }));
-      expect(JSON.stringify({ at: ante(value) })).toBe('{"at":"2024-05-15T10:20:30.040Z"}');
-      expect(JSON.stringify([ante.tz(value, "Asia/Tokyo")])).toBe('["2024-05-15T10:20:30.040Z"]');
-      expect(JSON.stringify({ at: ante(null) })).toBe(JSON.stringify({ at: dayjs(null) }));
-      expect(JSON.stringify({ at: ante(null) })).toBe('{"at":null}');
+      expect(JSON.stringify({ at: yuga(value) })).toBe(JSON.stringify({ at: dayjs(value) }));
+      expect(JSON.stringify({ at: yuga(value) })).toBe('{"at":"2024-05-15T10:20:30.040Z"}');
+      expect(JSON.stringify([yuga.tz(value, "Asia/Tokyo")])).toBe('["2024-05-15T10:20:30.040Z"]');
+      expect(JSON.stringify({ at: yuga(null) })).toBe(JSON.stringify({ at: dayjs(null) }));
+      expect(JSON.stringify({ at: yuga(null) })).toBe('{"at":null}');
     });
 
     it("should round trip through JSON", () => {
       for (const instance of instances()) {
-        expect(+ante(JSON.parse(JSON.stringify(instance)) as string)).toBe(+instance);
+        expect(+yuga(JSON.parse(JSON.stringify(instance)) as string)).toBe(+instance);
       }
     });
 
     it("should coerce to a number by valueOf, the same as Day.js", () => {
-      const instance = ante(value);
+      const instance = yuga(value);
       const expected = dayjs(value);
 
       expect(+instance).toBe(Date.parse(value));
@@ -397,27 +397,27 @@ export const describeSanity = (module: typeof Module): void => {
       expect(`${instance + ""}`).toBe(`${expected + ""}`);
       expect(instance + "").toBe(String(Date.parse(value)));
       expect((instance as unknown as number) + 1).toBe(Date.parse(value) + 1);
-      expect((instance as unknown as number) - (ante(0) as unknown as number)).toBe(
+      expect((instance as unknown as number) - (yuga(0) as unknown as number)).toBe(
         Date.parse(value)
       );
-      expect(ante(0) < instance).toBe(true);
-      expect(ante(0) > instance).toBe(false);
-      expect(Number(ante(null))).toBeNaN();
+      expect(yuga(0) < instance).toBe(true);
+      expect(yuga(0) > instance).toBe(false);
+      expect(Number(yuga(null))).toBeNaN();
     });
 
     it("should coerce to a string by toString", () => {
-      const instance = ante(value);
+      const instance = yuga(value);
 
       expect(`${instance}`).toBe(instance.toString());
       expect(String(instance)).toBe(instance.toString());
-      expect(`${ante(null)}`).toBe("Invalid Date");
-      // NOTE: Intentional, Day.js's `toString()` is the UTC string (antejs's `toUTCString()`).
+      expect(`${yuga(null)}`).toBe("Invalid Date");
+      // NOTE: Intentional, Day.js's `toString()` is the UTC string (yuga's `toUTCString()`).
       expect(`${dayjs(value)}`).toBe(instance.toUTCString());
     });
 
     it("should output the same strings as Day.js and Date", () => {
       for (const parsable of [value, 0, -1, 8.64e15, -8.64e15, "2024-02-29 23:59:59.999"]) {
-        const instance = ante(parsable);
+        const instance = yuga(parsable);
         const expected = dayjs(parsable);
         const date = new Date(+expected);
 
@@ -434,7 +434,7 @@ export const describeSanity = (module: typeof Module): void => {
     });
 
     it("should output strings in the instance's time zone", () => {
-      const instance = ante.tz("2024-05-15 10:20:30.040", "Asia/Kathmandu");
+      const instance = yuga.tz("2024-05-15 10:20:30.040", "Asia/Kathmandu");
 
       expect(instance.toString()).toBe("Wed May 15 2024 10:20:30 GMT+0545 (Nepal Time)");
       expect(instance.toUTCString()).toBe("Wed, 15 May 2024 04:35:30 GMT");
@@ -448,9 +448,9 @@ export const describeSanity = (module: typeof Module): void => {
    * Invalid instances in several time zones, not in UTC (see the `utcOffset` bug below).
    */
   const invalids = () => [
-    ante(null),
-    ante.tz("garbage", "Asia/Tokyo"),
-    ante("2024-05-15", { zone: "Europe/Berlin" }).year(300_000),
+    yuga(null),
+    yuga.tz("garbage", "Asia/Tokyo"),
+    yuga("2024-05-15", { zone: "Europe/Berlin" }).year(300_000),
   ];
 
   describe("Invalid instances", () => {
@@ -460,7 +460,7 @@ export const describeSanity = (module: typeof Module): void => {
       const expected =
         { "toISOString()": "RangeError", "toJSON()": "null" }[name] ?? invalidAnswers[kind];
 
-      for (const invalid of [...invalids(), ante(Number.NaN, { utc: true })]) {
+      for (const invalid of [...invalids(), yuga(Number.NaN, { utc: true })]) {
         if (name === "utcOffset()" && invalid.$zone === "UTC") continue;
 
         expect(invalidAnswerOf(() => call(invalid))).toBe(expected);
@@ -498,65 +498,65 @@ export const describeSanity = (module: typeof Module): void => {
         expect(invalid.isBefore(0)).toBe(expected.isBefore(0));
         expect(invalid.isAfter(0)).toBe(expected.isAfter(0));
         expect(invalid.diff(0, "ms")).toBe(expected.diff(0, "ms"));
-        expect(ante(0).diff(invalid)).toBeNaN();
+        expect(yuga(0).diff(invalid)).toBeNaN();
       }
     });
 
     // NOTE: Intentional, `utcOffset()` is `NaN` when invalid in every time zone, UTC included (Day.js's
     // `utc` plugin gives `0`, `dayjs.utc(null).utcOffset()`).
     it("should get a NaN offset in UTC when invalid", () => {
-      expect(ante(null, { utc: true }).utcOffset()).toBeNaN();
-      expect(ante(null).utc().utcOffset()).toBeNaN();
+      expect(yuga(null, { utc: true }).utcOffset()).toBeNaN();
+      expect(yuga(null).utc().utcOffset()).toBeNaN();
     });
   });
 
   describe("Extensions and plugins", () => {
     it("should install an extension once, with its config and the class", () => {
-      const extension = vi.fn<ante.Extension<{ option: number }>>();
+      const extension = vi.fn<yuga.Extension<{ option: number }>>();
 
-      ante.extend(extension, { option: 1 });
-      ante.extend(extension, { option: 2 });
+      yuga.extend(extension, { option: 1 });
+      yuga.extend(extension, { option: 2 });
 
       expect(extension).toHaveBeenCalledTimes(1);
-      expect(extension).toHaveBeenCalledWith({ option: 1 }, Ante);
+      expect(extension).toHaveBeenCalledWith({ option: 1 }, Yuga);
     });
 
     it("should install a plugin once, with its config and the factory", () => {
-      const plugin = vi.fn<ante.Plugin<string>>();
+      const plugin = vi.fn<yuga.Plugin<string>>();
 
-      ante.plug(plugin, "first");
-      ante.plug(plugin, "second");
+      yuga.plug(plugin, "first");
+      yuga.plug(plugin, "second");
 
       expect(plugin).toHaveBeenCalledTimes(1);
-      expect(plugin).toHaveBeenCalledWith("first", ante);
+      expect(plugin).toHaveBeenCalledWith("first", yuga);
     });
 
     it("should install different functions separately", () => {
-      const first = vi.fn<ante.Extension<undefined>>();
-      const second = vi.fn<ante.Extension<undefined>>();
+      const first = vi.fn<yuga.Extension<undefined>>();
+      const second = vi.fn<yuga.Extension<undefined>>();
 
-      ante.extend(first);
-      ante.extend(second);
-      ante.plug(first as unknown as ante.Plugin<undefined>);
+      yuga.extend(first);
+      yuga.extend(second);
+      yuga.plug(first as unknown as yuga.Plugin<undefined>);
 
       expect(first).toHaveBeenCalledTimes(1);
       expect(second).toHaveBeenCalledTimes(1);
     });
 
     it("should let an extension add methods to every instance", () => {
-      const prototype = Ante.prototype as unknown as Record<string, unknown>;
+      const prototype = Yuga.prototype as unknown as Record<string, unknown>;
 
       try {
-        ante.extend((_, AnteClass) => {
-          (AnteClass.prototype as unknown as Record<string, unknown>)["tomorrow"] = function (
-            this: ante.Ante
+        yuga.extend((_, YugaClass) => {
+          (YugaClass.prototype as unknown as Record<string, unknown>)["tomorrow"] = function (
+            this: yuga.Yuga
           ) {
             return this.add(1, "day");
           };
         });
 
         const tomorrow = (
-          ante("2024-05-15", { utc: true }) as unknown as { tomorrow(): ante.Ante }
+          yuga("2024-05-15", { utc: true }) as unknown as { tomorrow(): yuga.Yuga }
         ).tomorrow();
 
         expect(tomorrow.format("YYYY-MM-DD")).toBe("2024-05-16");
@@ -568,10 +568,10 @@ export const describeSanity = (module: typeof Module): void => {
 
   describe("Exports", () => {
     it("should export the factory and the class by name", () => {
-      expect(Object.keys(module).toSorted()).toEqual(["Ante", "ante"]);
-      expect(module.ante).toBe(ante);
-      expect(module.Ante).toBe(Ante);
-      expect(module.ante.isAnte(new module.Ante({ parsable: 0 }))).toBe(true);
+      expect(Object.keys(module).toSorted()).toEqual(["Yuga", "yuga"]);
+      expect(module.yuga).toBe(yuga);
+      expect(module.Yuga).toBe(Yuga);
+      expect(module.yuga.isYuga(new module.Yuga({ parsable: 0 }))).toBe(true);
     });
   });
 };

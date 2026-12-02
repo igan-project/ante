@@ -6,7 +6,7 @@ import {
   fromEpoch,
   fromWall,
   integer,
-  isAnte,
+  isYuga,
   isUndefined,
   shortUnit,
   unitEntries,
@@ -19,27 +19,27 @@ import { current, en, locale, locales } from "./locale.js";
 import { boundsOf, valueOfAdd } from "./manipulate.js";
 import { localeNameOf, utils } from "./utils.js";
 
-const ante = <ante.Factory>(
+const yuga = <yuga.Factory>(
   ((
-    parsable?: ante.Parsable,
-    options?: string | ante.Options,
-    preset?: string | ante.Locale
-  ): ante.Ante =>
-    new Ante(
+    parsable?: yuga.Parsable,
+    options?: string | yuga.Options,
+    preset?: string | yuga.Locale
+  ): yuga.Yuga =>
+    new Yuga(
       typeof options === "object"
         ? { ...options, parsable }
         : { parsable, format: options, locale: preset }
     ))
 );
 
-ante.$ = utils;
+yuga.$ = utils;
 
-ante.isAnte = isAnte;
+yuga.isYuga = isYuga;
 
 /**
  * The locale object of an instance, `en` when its name isn't registered.
  */
-const localeOf = ({ $locale }: ante.Ante): ante.Locale => locales[$locale] ?? en;
+const localeOf = ({ $locale }: yuga.Yuga): yuga.Locale => locales[$locale] ?? en;
 
 /**
  * The formatters of the time zone names `toString` uses, by time zone.
@@ -55,22 +55,22 @@ let isoDate = "";
 /**
  * The cached unit fields of an instance and its offset (see `fieldsAt`), computed on first access.
  */
-const fieldsOf = (instance: ante.Ante): number[] =>
-  (<Writable>instance).$cache ?? (<Writable>ante.$.cascade(<Writable>instance)).$cache!;
+const fieldsOf = (instance: yuga.Yuga): number[] =>
+  (<Writable>instance).$cache ?? (<Writable>yuga.$.cascade(<Writable>instance)).$cache!;
 
 /**
  * A new instance at an epoch, in the time zone and locale of another.
  */
-const derive = ({ $zone, $locale }: ante.Ante, epoch: number): ante.Ante =>
-  Ante.create(epoch, $zone, undefined, $locale);
+const derive = ({ $zone, $locale }: yuga.Yuga, epoch: number): yuga.Yuga =>
+  Yuga.create(epoch, $zone, undefined, $locale);
 
 /**
  * The start (`which` 1), the end (2) or both (3) of a unit of an instance, in its time zone and
  * locale. Without a unit both are the epoch itself.
  */
 const boundsOfUnit = (
-  instance: ante.Ante,
-  unit: ante.Unit | "isoWeek" | undefined,
+  instance: yuga.Yuga,
+  unit: yuga.Unit | "isoWeek" | undefined,
   which: 1 | 2 | 3
 ): [number, number] =>
   isUndefined(unit)
@@ -80,11 +80,11 @@ const boundsOfUnit = (
 /**
  * The epoch of a parsable, without creating an instance.
  */
-const epochOf = (that: ante.Parsable): number =>
-  isAnte(that) ? that.$epoch : ante.$.parse({ parsable: that }, undefined);
+const epochOf = (that: yuga.Parsable): number =>
+  isYuga(that) ? that.$epoch : yuga.$.parse({ parsable: that }, undefined);
 
-export class Ante implements ante.Ante {
-  declare readonly $isAnteClass: true;
+export class Yuga implements yuga.Yuga {
+  declare readonly $isYugaClass: true;
 
   get $valid(): boolean {
     // NOTE: `NaN` is the only value not equal to itself.
@@ -93,7 +93,7 @@ export class Ante implements ante.Ante {
 
   /**
    * Milliseconds since the Unix Epoch, `NaN` when invalid. Along with `$zone` it is the whole state
-   * of the instance, the unit fields below are derived from both by `ante.$.cascade`.
+   * of the instance, the unit fields below are derived from both by `yuga.$.cascade`.
    */
   declare readonly $epoch: number;
 
@@ -132,16 +132,16 @@ export class Ante implements ante.Ante {
   declare readonly y: number;
 
   // NOTE: The unit accessors are generated onto the prototype below the class.
-  declare readonly millisecond: ante.Ante["millisecond"];
-  declare readonly second: ante.Ante["second"];
-  declare readonly minute: ante.Ante["minute"];
-  declare readonly hour: ante.Ante["hour"];
-  declare readonly day: ante.Ante["day"];
-  declare readonly week: ante.Ante["week"];
-  declare readonly date: ante.Ante["date"];
-  declare readonly month: ante.Ante["month"];
-  declare readonly quarter: ante.Ante["quarter"];
-  declare readonly year: ante.Ante["year"];
+  declare readonly millisecond: yuga.Yuga["millisecond"];
+  declare readonly second: yuga.Yuga["second"];
+  declare readonly minute: yuga.Yuga["minute"];
+  declare readonly hour: yuga.Yuga["hour"];
+  declare readonly day: yuga.Yuga["day"];
+  declare readonly week: yuga.Yuga["week"];
+  declare readonly date: yuga.Yuga["date"];
+  declare readonly month: yuga.Yuga["month"];
+  declare readonly quarter: yuga.Yuga["quarter"];
+  declare readonly year: yuga.Yuga["year"];
 
   /**
    * NOTE: The quarter and week are computed on access since they are rarely used.
@@ -157,18 +157,18 @@ export class Ante implements ante.Ante {
     return weekOfYear(this, 1, 4);
   }
 
-  constructor(config: ante.Config) {
-    const zone = ante.$.zone(config);
+  constructor(config: yuga.Config) {
+    const zone = yuga.$.zone(config);
     const instance = <Writable>(<unknown>this);
     const { parsable } = config;
 
     // NOTE: The fields are assigned in the same order everywhere, instances share a single shape.
-    instance.$epoch = ante.$.parse(config, zone);
+    instance.$epoch = yuga.$.parse(config, zone);
     instance.$zone = zone;
     instance.$locale = localeNameOf(config);
     // NOTE: A parsed zoned date time in the same time zone is its own cache, when it's the same
     // value the cache would hold: ISO calendar, whole milliseconds.
-    instance.$zoned = isAnte(parsable)
+    instance.$zoned = isYuga(parsable)
       ? parsable.$zone === zone
         ? (<Writable>parsable).$zoned
         : undefined
@@ -196,8 +196,8 @@ export class Ante implements ante.Ante {
     zone: string | undefined,
     zoned?: Temporal.ZonedDateTime | null,
     localeName?: string
-  ): ante.Ante {
-    const instance: Writable = Object.create(Ante.prototype);
+  ): yuga.Yuga {
+    const instance: Writable = Object.create(Yuga.prototype);
 
     instance.$epoch = epoch;
     instance.$zone = zone;
@@ -208,10 +208,10 @@ export class Ante implements ante.Ante {
     return instance;
   }
 
-  clone(): ante.Ante {
+  clone(): yuga.Yuga {
     // NOTE: Copying the caches skips the cascade, instances are immutable so they still match.
     const { $epoch, $zone, $locale, $zoned, $cache } = <Writable>(<unknown>this);
-    const instance = <Writable>Ante.create($epoch, $zone, $zoned, $locale);
+    const instance = <Writable>Yuga.create($epoch, $zone, $zoned, $locale);
 
     instance.$cache = $cache;
 
@@ -219,14 +219,14 @@ export class Ante implements ante.Ante {
   }
 
   get(): string;
-  get(unit: ante.Unit): number;
-  get(uglyUnit?: ante.Unit): string | number {
+  get(unit: yuga.Unit): number;
+  get(uglyUnit?: yuga.Unit): string | number {
     if (isUndefined(uglyUnit)) return this.toString();
 
     return this[shortUnit(uglyUnit)];
   }
 
-  set(uglyUnit: ante.Unit, value: number): ante.Ante {
+  set(uglyUnit: yuga.Unit, value: number): yuga.Yuga {
     if (!this.$valid) return this;
 
     const unit = shortUnit(uglyUnit);
@@ -245,9 +245,9 @@ export class Ante implements ante.Ante {
     if (unit === "d") {
       // NOTE: Moves within the current Sunday to Saturday week.
       wall[2] += value - this.d;
-    } else if (unit in ante.$.wall) {
+    } else if (unit in yuga.$.wall) {
       // NOTE: Out of range values overflow the same as `Date`'s setters (`date(32)`, `hour(25)`).
-      wall[ante.$.wall[<keyof ante.Utils["wall"]>unit]] = value;
+      wall[yuga.$.wall[<keyof yuga.Utils["wall"]>unit]] = value;
     } else {
       return this;
     }
@@ -255,42 +255,42 @@ export class Ante implements ante.Ante {
     return derive(this, fromWall(wall, this.$zone));
   }
 
-  add(value: number, unit?: ante.Unit): ante.Ante {
+  add(value: number, unit?: yuga.Unit): yuga.Yuga {
     return derive(this, valueOfAdd(this, value, unit));
   }
 
-  subtract(value: number, unit?: ante.Unit): ante.Ante {
+  subtract(value: number, unit?: yuga.Unit): yuga.Yuga {
     return derive(this, valueOfAdd(this, -value, unit));
   }
 
-  startOf(unit: ante.Unit | "isoWeek"): ante.Ante {
+  startOf(unit: yuga.Unit | "isoWeek"): yuga.Yuga {
     return derive(this, boundsOfUnit(this, unit, 1)[0]);
   }
 
-  endOf(unit: ante.Unit | "isoWeek"): ante.Ante {
+  endOf(unit: yuga.Unit | "isoWeek"): yuga.Yuga {
     return derive(this, boundsOfUnit(this, unit, 2)[1]);
   }
 
-  isBefore(that: ante.Parsable, unit?: ante.Unit | "isoWeek"): boolean {
+  isBefore(that: yuga.Parsable, unit?: yuga.Unit | "isoWeek"): boolean {
     return boundsOfUnit(this, unit, 2)[1] < epochOf(that);
   }
 
-  isSameOrBefore(that: ante.Parsable, unit?: ante.Unit | "isoWeek"): boolean {
+  isSameOrBefore(that: yuga.Parsable, unit?: yuga.Unit | "isoWeek"): boolean {
     return boundsOfUnit(this, unit, 1)[0] <= epochOf(that);
   }
 
-  isSame(that: ante.Parsable, unit?: ante.Unit | "isoWeek"): boolean {
+  isSame(that: yuga.Parsable, unit?: yuga.Unit | "isoWeek"): boolean {
     const epoch = epochOf(that);
     const [start, end] = boundsOfUnit(this, unit, 3);
 
     return start <= epoch && epoch <= end;
   }
 
-  isSameOrAfter(that: ante.Parsable, unit?: ante.Unit | "isoWeek"): boolean {
+  isSameOrAfter(that: yuga.Parsable, unit?: yuga.Unit | "isoWeek"): boolean {
     return epochOf(that) <= boundsOfUnit(this, unit, 2)[1];
   }
 
-  isAfter(that: ante.Parsable, unit?: ante.Unit | "isoWeek"): boolean {
+  isAfter(that: yuga.Parsable, unit?: yuga.Unit | "isoWeek"): boolean {
     return epochOf(that) < boundsOfUnit(this, unit, 1)[0];
   }
 
@@ -298,8 +298,8 @@ export class Ante implements ante.Ante {
     return this.$valid;
   }
 
-  diff(that?: ante.Parsable, unit?: ante.Unit, options?: boolean | ante.DiffOptions): number {
-    const other = isAnte(that) ? that : ante(that);
+  diff(that?: yuga.Parsable, unit?: yuga.Unit, options?: boolean | yuga.DiffOptions): number {
+    const other = isYuga(that) ? that : yuga(that);
 
     return diff(
       this,
@@ -313,14 +313,14 @@ export class Ante implements ante.Ante {
     // NOTE: The same as Day.js's `utc` plugin and Moment.js, UTC is "Z" rather than "+00:00".
     return format(
       this,
-      template || (this.$zone === "UTC" ? "YYYY-MM-DDTHH:mm:ss[Z]" : ante.$.format),
+      template || (this.$zone === "UTC" ? "YYYY-MM-DDTHH:mm:ss[Z]" : yuga.$.format),
       localeOf(this)
     );
   }
 
   locale(): string;
-  locale(preset: string | ante.Locale, object?: ante.Locale): ante.Ante;
-  locale(preset?: string | ante.Locale, object?: ante.Locale): string | ante.Ante {
+  locale(preset: string | yuga.Locale, object?: yuga.Locale): yuga.Yuga;
+  locale(preset?: string | yuga.Locale, object?: yuga.Locale): string | yuga.Yuga {
     if (!preset) return this.$locale;
 
     const instance = <Writable>this.clone();
@@ -332,13 +332,13 @@ export class Ante implements ante.Ante {
   }
 
   tz(): string;
-  tz(zone: string, keepLocalTime?: boolean): ante.Ante;
-  tz(zone?: string, keepLocalTime?: boolean): string | ante.Ante {
+  tz(zone: string, keepLocalTime?: boolean): yuga.Yuga;
+  tz(zone?: string, keepLocalTime?: boolean): string | yuga.Yuga {
     if (isUndefined(zone)) return this.$zone ?? Temporal.Now.timeZoneId();
 
     const id = zoneIdOf(zone);
 
-    return Ante.create(
+    return Yuga.create(
       keepLocalTime && this.$valid ? fromWall(wallOf(this), id) : this.$epoch,
       id,
       undefined,
@@ -346,12 +346,12 @@ export class Ante implements ante.Ante {
     );
   }
 
-  utc(keepLocalTime?: boolean): ante.Ante {
+  utc(keepLocalTime?: boolean): yuga.Yuga {
     return this.tz("UTC", keepLocalTime);
   }
 
-  local(): ante.Ante {
-    return Ante.create(this.$epoch, undefined, undefined, this.$locale);
+  local(): yuga.Yuga {
+    return Yuga.create(this.$epoch, undefined, undefined, this.$locale);
   }
 
   daysInMonth(): number {
@@ -453,19 +453,19 @@ export class Ante implements ante.Ante {
   }
 }
 
-const prototype: ante.Mutable = Ante.prototype;
+const prototype: yuga.Mutable = Yuga.prototype;
 
-prototype.$isAnteClass = true;
+prototype.$isYugaClass = true;
 
-// NOTE: How `console.log` and `util.inspect` print instances in Node.js (`Ante<2024-05-15T10:20:30.040-04:00
+// NOTE: How `console.log` and `util.inspect` print instances in Node.js (`Yuga<2024-05-15T10:20:30.040-04:00
 // America/New_York>`), assigned here since the key isn't a `unique symbol` TypeScript can declare.
 Object.defineProperty(prototype, Symbol.for("nodejs.util.inspect.custom"), {
-  value(this: ante.Ante) {
-    return `Ante<${this.$valid ? format(this, "YYYY-MM-DDTHH:mm:ss.SSSZ", en) : "Invalid Date"} ${this.tz()}>`;
+  value(this: yuga.Yuga) {
+    return `Yuga<${this.$valid ? format(this, "YYYY-MM-DDTHH:mm:ss.SSSZ", en) : "Invalid Date"} ${this.tz()}>`;
   },
 });
 
-// NOTE: The unit fields are computed together by `ante.$.cascade` on the first read of any of them,
+// NOTE: The unit fields are computed together by `yuga.$.cascade` on the first read of any of them,
 // most instances are created and compared or formatted without reading every unit.
 cachedFields.forEach((field, index) =>
   Object.defineProperty(prototype, field, {
@@ -476,7 +476,7 @@ cachedFields.forEach((field, index) =>
 );
 
 for (const [unit, name] of unitEntries) {
-  prototype[name] = <ante.Mutable[typeof name]>function (this: ante.Ante, value?: number) {
+  prototype[name] = <yuga.Mutable[typeof name]>function (this: yuga.Yuga, value?: number) {
     return isUndefined(value) ? this[unit] : this.set(unit, value);
   };
 }
@@ -498,77 +498,77 @@ const install = (installable: object, run: () => void) => {
   }
 };
 
-ante.extend = <T>(extension: ante.Extension<T>, config?: T) =>
-  install(extension, () => extension(config as T, Ante));
+yuga.extend = <T>(extension: yuga.Extension<T>, config?: T) =>
+  install(extension, () => extension(config as T, Yuga));
 
-ante.plug = <T>(plugin: ante.Plugin<T>, config?: T) =>
-  install(plugin, () => plugin(config as T, ante));
+yuga.plug = <T>(plugin: yuga.Plugin<T>, config?: T) =>
+  install(plugin, () => plugin(config as T, yuga));
 
-ante.unix = (timestamp: number) => new Ante({ parsable: timestamp * 1e3 });
+yuga.unix = (timestamp: number) => new Yuga({ parsable: timestamp * 1e3 });
 
-ante.tz = (parsable: ante.Parsable, formatOrZone: string, zone?: string) =>
-  new Ante({ parsable, format: zone && formatOrZone, zone: zone ?? formatOrZone });
+yuga.tz = (parsable: yuga.Parsable, formatOrZone: string, zone?: string) =>
+  new Yuga({ parsable, format: zone && formatOrZone, zone: zone ?? formatOrZone });
 
-ante.locale = <ante.Factory["locale"]>locale;
+yuga.locale = <yuga.Factory["locale"]>locale;
 
-ante.locales = ante.Ls = locales;
+yuga.locales = yuga.Ls = locales;
 
-ante.en = en;
+yuga.en = en;
 
-declare namespace ante {
-  export interface Ante {
+declare namespace yuga {
+  export interface Yuga {
     /**
      * Get the current millisecond.
      */
     millisecond(): number;
-    millisecond(value: number): ante.Ante;
+    millisecond(value: number): yuga.Yuga;
 
     second(): number;
-    second(value: number): ante.Ante;
+    second(value: number): yuga.Yuga;
 
     minute(): number;
-    minute(value: number): ante.Ante;
+    minute(value: number): yuga.Yuga;
 
     hour(): number;
-    hour(value: number): ante.Ante;
+    hour(value: number): yuga.Yuga;
 
     day(): number;
-    day(value: number): ante.Ante;
+    day(value: number): yuga.Yuga;
 
     week(): number;
-    week(value: number): ante.Ante;
+    week(value: number): yuga.Yuga;
 
     date(): number;
-    date(value: number): ante.Ante;
+    date(value: number): yuga.Yuga;
 
     month(): number;
-    month(value: number): ante.Ante;
+    month(value: number): yuga.Yuga;
 
     quarter(): number;
-    quarter(value: number): ante.Ante;
+    quarter(value: number): yuga.Yuga;
 
     year(): number;
-    year(value: number): ante.Ante;
+    year(value: number): yuga.Yuga;
 
     /**
-     * Creates a clone of the current `Ante` class.
+     * Creates a clone of the current `Yuga` class.
      *
-     * NOTE: Ante doesn't support mutability, this function is ported from `Moment.js` & `Day.js`.
-     * While `Day.js` does default to immutability, plugins such as `badMutable` allow it, `Ante`
+     * NOTE: Yuga doesn't support mutability, this function is ported from `Moment.js` & `Day.js`.
+     * While `Day.js` does default to immutability, plugins such as `badMutable` allow it, `Yuga`
      * does not provide such plugins.
      */
-    clone(): Ante;
+    clone(): Yuga;
 
     /**
      * Get the string value of the class.
      *
-     * Equivalent to ante().toString()
+     * Equivalent to yuga().toString()
      */
     get(): string;
     /**
      * Get the numeric value of the provided unit.
      *
-     * NOTE: Equivalent to ante()[unit]().
+     * NOTE: Equivalent to yuga()[unit]().
      *
      * @param { Unit } unit - The unit of the desired value to get.
      */
@@ -577,12 +577,12 @@ declare namespace ante {
     /**
      * Set the numeric value of the provided unit.
      *
-     * NOTE: Equivalent to `ante()[unit](value)`.
+     * NOTE: Equivalent to `yuga()[unit](value)`.
      *
      * @param { Unit } unit - The unit of the desired value to set.
      * @param { Number } value - The new value.
      */
-    set(unit: Unit, value: number): Ante;
+    set(unit: Unit, value: number): Yuga;
 
     /**
      * Adds an amount of a unit (milliseconds by default), Day.js's `add`.
@@ -596,17 +596,17 @@ declare namespace ante {
      * NOTE: Units are case-insensitive. Lowercase `q` is a quarter (Day.js adds milliseconds).
      *
      * @example
-     *   ante("2024-01-31").add(1, "month"); // 2024-02-29
+     *   yuga("2024-01-31").add(1, "month"); // 2024-02-29
      */
-    add(value: number, unit?: Unit): Ante;
+    add(value: number, unit?: Unit): Yuga;
 
     /**
      * Subtracts an amount of a unit, `add` with the value negated.
      *
      * @example
-     *   ante("2024-03-31").subtract(1, "M"); // 2024-02-29
+     *   yuga("2024-03-31").subtract(1, "M"); // 2024-02-29
      */
-    subtract(value: number, unit?: Unit): Ante;
+    subtract(value: number, unit?: Unit): Yuga;
 
     /**
      * The start of a unit in the instance's time zone (`startOf("month")` is the 1st at 00:00).
@@ -619,14 +619,14 @@ declare namespace ante {
      *
      * NOTE: Milliseconds, unknown and missing units return the same moment.
      */
-    startOf(unit: Unit | "isoWeek"): Ante;
+    startOf(unit: Unit | "isoWeek"): Yuga;
 
     /**
      * The end of a unit, the start of the next one minus 1 ms (`endOf("day")` is 23:59:59.999).
      *
      * @see startOf
      */
-    endOf(unit: Unit | "isoWeek"): Ante;
+    endOf(unit: Unit | "isoWeek"): Yuga;
 
     /**
      * Checks if the instance is before a parsable, with a unit: if the end of the instance's unit
@@ -666,7 +666,7 @@ declare namespace ante {
     /**
      * Get the validity of the class, opposite of "Invalid Date" in the JS `Date` object.
      *
-     * NOTE: Equivalent to `!isNaN(ante().$epoch)`.
+     * NOTE: Equivalent to `!isNaN(yuga().$epoch)`.
      */
     isValid(): boolean;
 
@@ -681,7 +681,7 @@ declare namespace ante {
      * NOTE: The parsable is compared in the instance's time zone, the same as Moment.js.
      *
      * @example
-     *   ante("2024-05-15").diff("2024-01-31", "month", true); // 3.48…
+     *   yuga("2024-05-15").diff("2024-01-31", "month", true); // 3.48…
      *
      * @param options - `true` keeps the fraction (Day.js's `float`), see `DiffOptions`.
      */
@@ -698,7 +698,7 @@ declare namespace ante {
      * `"…Z"` in UTC), invalid instances are the locale's `invalidDate` (`"Invalid Date"`).
      *
      * @example
-     *   ante("2024-05-15").format("dddd, MMMM Do YYYY"); // "Wednesday, May 15th 2024"
+     *   yuga("2024-05-15").format("dddd, MMMM Do YYYY"); // "Wednesday, May 15th 2024"
      */
     format(template?: string): string;
 
@@ -711,12 +711,12 @@ declare namespace ante {
      * or registered locales, an object registers it under the name. An unknown locale keeps the
      * current one.
      *
-     * NOTE: The global locale stays as is, see `ante.locale`.
+     * NOTE: The global locale stays as is, see `yuga.locale`.
      *
      * @example
-     *   ante("2024-05-15").locale("fr").format("dddd D MMMM"); // "mercredi 15 mai"
+     *   yuga("2024-05-15").locale("fr").format("dddd D MMMM"); // "mercredi 15 mai"
      */
-    locale(preset: string | Locale, object?: Locale): Ante;
+    locale(preset: string | Locale, object?: Locale): Yuga;
 
     /**
      * Get the IANA time zone of the instance (the system's when it has none of its own).
@@ -726,23 +726,23 @@ declare namespace ante {
      * The same moment in another time zone (an IANA name, or an offset such as `"+05:30"`).
      *
      * @example
-     *   ante("2024-05-15T10:00:00Z").tz("Asia/Tokyo").hour(); // 19
+     *   yuga("2024-05-15T10:00:00Z").tz("Asia/Tokyo").hour(); // 19
      *
      * @param keepLocalTime - Keep the wall clock rather than the moment (`10:00` in New York
      *   becomes `10:00` in Tokyo).
      * @throws { RangeError } When the time zone is unknown.
      */
-    tz(zone: string, keepLocalTime?: boolean): Ante;
+    tz(zone: string, keepLocalTime?: boolean): Yuga;
 
     /**
      * The same moment in UTC, `tz("UTC")`.
      */
-    utc(keepLocalTime?: boolean): Ante;
+    utc(keepLocalTime?: boolean): Yuga;
 
     /**
      * The same moment in the system's time zone.
      */
-    local(): Ante;
+    local(): Yuga;
 
     /**
      * Get the number of days in the current month.
@@ -762,7 +762,7 @@ declare namespace ante {
     /**
      * Get the number of seconds since the Unix Epoch, floored.
      *
-     * NOTE: Equivalent to `Math.floor(ante().valueOf() / 1000)`.
+     * NOTE: Equivalent to `Math.floor(yuga().valueOf() / 1000)`.
      */
     unix(): number;
 
@@ -797,7 +797,7 @@ declare namespace ante {
     /**
      * Formats to an ISO 8601 string in UTC with milliseconds (`"2024-05-15T10:00:00.000Z"`).
      *
-     * NOTE: Equivalent to `ante().toDate().toISOString()`, throws a `RangeError` when invalid.
+     * NOTE: Equivalent to `yuga().toDate().toISOString()`, throws a `RangeError` when invalid.
      */
     toISOString(): string;
 
@@ -805,7 +805,7 @@ declare namespace ante {
      * Formats to a string in the instance's time zone (`"Wed May 15 2024 06:00:00 GMT-0400 (Eastern
      * Daylight Time)"`), "Invalid Date" when invalid.
      *
-     * NOTE: Equivalent to `ante().toDate().toString()` in the system's time zone. Day.js returns
+     * NOTE: Equivalent to `yuga().toDate().toString()` in the system's time zone. Day.js returns
      * the UTC string instead, see `toUTCString`.
      */
     toString(): string;
@@ -813,29 +813,29 @@ declare namespace ante {
     /**
      * Formats to a UTC string (`"Wed, 15 May 2024 10:00:00 GMT"`), "Invalid Date" when invalid.
      *
-     * NOTE: Equivalent to `ante().toDate().toUTCString()` and Day.js's `toString()`.
+     * NOTE: Equivalent to `yuga().toDate().toUTCString()` and Day.js's `toString()`.
      */
     toUTCString(): string;
 
     /**
-     * Get the number of milliseconds since the Unix Epoch of the Ante class.
+     * Get the number of milliseconds since the Unix Epoch of the Yuga class.
      *
-     * NOTE: Equivalent to `ante().toDate().valueOf()`, `NaN` when invalid.
+     * NOTE: Equivalent to `yuga().toDate().valueOf()`, `NaN` when invalid.
      */
     valueOf(): number;
   }
 
-  export type AnteClass = new (config: ante.Config) => ante.Ante;
+  export type YugaClass = new (config: yuga.Config) => yuga.Yuga;
 
   export interface Config {
     parsable?: Parsable;
     /**
-     * The format of a string parsable (`"DD/MM/YYYY HH:mm"`), see `ante.$.parse`.
+     * The format of a string parsable (`"DD/MM/YYYY HH:mm"`), see `yuga.$.parse`.
      */
     format?: string;
     /**
      * Use the `"UTC"` time zone instead of the system's, parsables that have a time zone of their
-     * own (Ante instances, `Temporal.ZonedDateTime`) keep it.
+     * own (Yuga instances, `Temporal.ZonedDateTime`) keep it.
      */
     utc?: boolean;
     /**
@@ -844,14 +844,14 @@ declare namespace ante {
      */
     zone?: string;
     /**
-     * The locale of the instance, a name or an object to register (see `ante.locale`). The global
+     * The locale of the instance, a name or an object to register (see `yuga.locale`). The global
      * locale by default, or the locale of a parsed instance.
      */
     locale?: string | Locale;
   }
 
   /**
-   * The options of `ante(parsable, options)`, a config without the parsable.
+   * The options of `yuga(parsable, options)`, a config without the parsable.
    */
   export type Options = Omit<Config, "parsable">;
 
@@ -876,9 +876,9 @@ declare namespace ante {
      * and Day.js's loose `YYYY-MM-DD HH:mm:ss.SSS` in the system's time zone.
      *
      * @example
-     *   ante("2024-05-15 10:20");
+     *   yuga("2024-05-15 10:20");
      */
-    (parsable?: Parsable): Ante;
+    (parsable?: Parsable): Yuga;
     /**
      * Create an instance from a string in a format (Day.js's `customParseFormat`), and optionally
      * in a locale (for `MMM` / `MMMM` names, and the instance's locale).
@@ -888,32 +888,32 @@ declare namespace ante {
      * the month, midnight), strings that don't match are invalid.
      *
      * @example
-     *   ante("15/05/2024", "DD/MM/YYYY");
+     *   yuga("15/05/2024", "DD/MM/YYYY");
      *
      * @example
-     *   ante("15 mai 2024", "D MMMM YYYY", "fr");
+     *   yuga("15 mai 2024", "D MMMM YYYY", "fr");
      */
-    (parsable: Parsable, format: string, locale?: string | Locale): Ante;
+    (parsable: Parsable, format: string, locale?: string | Locale): Yuga;
     /**
      * Create an instance with options, Day.js's `dayjs(date, { utc, locale })`.
      *
      * @example
-     *   ante("2024-05-15 10:20", { utc: true });
+     *   yuga("2024-05-15 10:20", { utc: true });
      *
      * @example
-     *   ante("2024-05-15", { locale: "es" });
+     *   yuga("2024-05-15", { locale: "es" });
      */
-    (parsable: Parsable, options: Options): Ante;
+    (parsable: Parsable, options: Options): Yuga;
 
     /**
-     * Check if a value is an `Ante` class.
+     * Check if a value is an `Yuga` class.
      */
-    isAnte(that: unknown): that is Ante;
+    isYuga(that: unknown): that is Yuga;
 
     /**
-     * Create a Ante object from a Unix timestamp, 10 digits, seconds since the Unix Epoch.
+     * Create a Yuga object from a Unix timestamp, 10 digits, seconds since the Unix Epoch.
      */
-    unix(value: number): Ante;
+    unix(value: number): Yuga;
 
     /**
      * Create an instance in a time zone (Day.js's `dayjs.tz`): wall-clock values (strings without
@@ -921,12 +921,12 @@ declare namespace ante {
      * with an offset) keep their moment.
      *
      * @example
-     *   ante.tz("2024-05-15 10:20", "Asia/Tokyo").toISOString(); // "2024-05-15T01:20:00.000Z"
+     *   yuga.tz("2024-05-15 10:20", "Asia/Tokyo").toISOString(); // "2024-05-15T01:20:00.000Z"
      *
      * @throws { RangeError } When the time zone is unknown.
      */
-    tz(parsable: Parsable, zone: string): Ante;
-    tz(parsable: Parsable, format: string, zone: string): Ante;
+    tz(parsable: Parsable, zone: string): Yuga;
+    tz(parsable: Parsable, format: string, zone: string): Yuga;
 
     /**
      * Get the global locale's name (`"en"`).
@@ -961,32 +961,32 @@ declare namespace ante {
     en: Locale;
 
     /**
-     * Extend an extension into the ante class.
+     * Extend an extension into the yuga class.
      */
 
-    extend(extension: ante.Extension<undefined>): void;
-    extend<T>(extension: ante.Extension<T>, config: T): void;
-    extend<T = never>(extension: ante.Extension<T>, config?: T): void;
+    extend(extension: yuga.Extension<undefined>): void;
+    extend<T>(extension: yuga.Extension<T>, config: T): void;
+    extend<T = never>(extension: yuga.Extension<T>, config?: T): void;
 
     /**
-     * Plug a plugin into the ante factory.
+     * Plug a plugin into the yuga factory.
      */
     plug<T = never>(
-      extension: ante.Plugin<T>,
+      extension: yuga.Plugin<T>,
       ...args: [T] extends [never] ? [] : [T] extends [undefined] ? [] : [config: T]
     ): void;
   }
 
   /**
-   * Every value `ante()` can parse, see `ante.$.parse` for how each is read.
+   * Every value `yuga()` can parse, see `yuga.$.parse` for how each is read.
    */
   export interface ExpandableParsable {
     /**
-     * Returns ante representation of `now` equivalent to `ante(new Date())`.
+     * Returns yuga representation of `now` equivalent to `yuga(new Date())`.
      */
     undefined: undefined;
     /**
-     * Returns ante representation of an `Invalid Date` equivalent to `ante(new Date(NaN))`.
+     * Returns yuga representation of an `Invalid Date` equivalent to `yuga(new Date(NaN))`.
      *
      * NOTE: Backport from moment, moment sees it as parsing an invalid moment object.
      *
@@ -999,7 +999,7 @@ declare namespace ante {
     dateString: string;
     timestamp: number;
     dateClass: Date;
-    itself: Ante;
+    itself: Yuga;
     zonedDateTime: Temporal.ZonedDateTime;
     instant: Temporal.Instant;
     plainDateTime: Temporal.PlainDateTime;
@@ -1037,4 +1037,4 @@ declare namespace ante {
   }
 }
 
-export { ante };
+export { yuga };

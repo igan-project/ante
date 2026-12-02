@@ -1,4 +1,4 @@
-import { Ante, ante } from "@/index.js";
+import { Yuga, yuga } from "@/index.js";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc.js";
 import moment from "moment";
@@ -10,7 +10,7 @@ dayjs.extend(utc);
 const loose = (unit: string) => unit as dayjs.UnitType;
 
 /**
- * Compares antejs against Day.js core directly, `TZ` is pinned to "America/New_York" (see
+ * Compares yuga against Day.js core directly, `TZ` is pinned to "America/New_York" (see
  * `vitest.config.ts`) so offsets and DST transitions are deterministic.
  */
 describe("Day.js parity", () => {
@@ -53,7 +53,7 @@ describe("Day.js parity", () => {
     ];
 
     it.each(parsables)("should parse %j", (parsable) => {
-      const instance = ante(parsable);
+      const instance = yuga(parsable);
       const expected = dayjs(parsable);
 
       expect(instance.valueOf()).toBe(expected.valueOf());
@@ -61,22 +61,22 @@ describe("Day.js parity", () => {
     });
 
     it("should parse now", () => {
-      expect(Math.abs(+ante() - +dayjs())).toBeLessThan(50);
+      expect(Math.abs(+yuga() - +dayjs())).toBeLessThan(50);
     });
 
     it("should parse instances", () => {
-      const instance = ante("2024-05-15");
+      const instance = yuga("2024-05-15");
 
-      expect(+ante(instance)).toBe(+dayjs(dayjs("2024-05-15")));
+      expect(+yuga(instance)).toBe(+dayjs(dayjs("2024-05-15")));
     });
 
     it("should parse unix timestamps", () => {
-      expect(+ante.unix(1715767230.5)).toBe(+dayjs.unix(1715767230.5));
+      expect(+yuga.unix(1715767230.5)).toBe(+dayjs.unix(1715767230.5));
     });
   });
 
   describe("Get & set", () => {
-    const instance = ante("2024-01-31 10:20:30.040");
+    const instance = yuga("2024-01-31 10:20:30.040");
     const expected = dayjs("2024-01-31 10:20:30.040");
 
     it.each(["millisecond", "second", "minute", "hour", "day", "date", "month", "year"] as const)(
@@ -116,29 +116,29 @@ describe("Day.js parity", () => {
     it("should clamp the date when setting the month or year", () => {
       // NOTE: Jan 31 -> Feb 29 (leap year) -> Feb 28.
       expect(instance.month(1).date()).toBe(29);
-      expect(+ante("2024-02-29").year(2023)).toBe(+dayjs("2024-02-29").year(2023));
+      expect(+yuga("2024-02-29").year(2023)).toBe(+dayjs("2024-02-29").year(2023));
     });
 
     it("should set across DST transitions", () => {
-      const before = ante("2024-03-10 01:30");
+      const before = yuga("2024-03-10 01:30");
       const expectedBefore = dayjs("2024-03-10 01:30");
 
       // NOTE: 02:30 doesn't exist on 2024-03-10 in New York.
       expect(+before.hour(2)).toBe(+expectedBefore.hour(2));
       expect(before.hour(2).hour()).toBe(3);
-      expect(+ante("2024-11-03 00:30").hour(1)).toBe(+dayjs("2024-11-03 00:30").hour(1));
-      expect(+ante("2024-03-09 02:30").date(10)).toBe(+dayjs("2024-03-09 02:30").date(10));
+      expect(+yuga("2024-11-03 00:30").hour(1)).toBe(+dayjs("2024-11-03 00:30").hour(1));
+      expect(+yuga("2024-03-09 02:30").date(10)).toBe(+dayjs("2024-03-09 02:30").date(10));
     });
 
     it("should keep invalid instances invalid", () => {
-      expect(ante(null).set("year", 2024).isValid()).toBe(dayjs(null).set("year", 2024).isValid());
-      expect(ante(null).year()).toBeNaN();
-      expect(ante(null).year()).toBe(dayjs(null).year());
+      expect(yuga(null).set("year", 2024).isValid()).toBe(dayjs(null).set("year", 2024).isValid());
+      expect(yuga(null).year()).toBeNaN();
+      expect(yuga(null).year()).toBe(dayjs(null).year());
     });
   });
 
   describe("Case-insensitive units", () => {
-    const instance = ante("2024-01-31 10:20:30.040");
+    const instance = yuga("2024-01-31 10:20:30.040");
     const expected = dayjs("2024-01-31 10:20:30.040");
 
     it.each([
@@ -153,8 +153,8 @@ describe("Day.js parity", () => {
       "Hour",
       "MINUTES",
     ])("should get and set %s", (unit) => {
-      expect(instance.get(unit as ante.Unit)).toBe(expected.get(loose(unit)));
-      expect(+instance.set(unit as ante.Unit, 2)).toBe(+expected.set(loose(unit), 2));
+      expect(instance.get(unit as yuga.Unit)).toBe(expected.get(loose(unit)));
+      expect(+instance.set(unit as yuga.Unit, 2)).toBe(+expected.set(loose(unit), 2));
     });
 
     it("should keep the short D and M case-sensitive", () => {
@@ -177,7 +177,7 @@ describe("Day.js parity", () => {
     ];
 
     it.each(values)("should display %s", (value) => {
-      const instance = ante(value);
+      const instance = yuga(value);
       const expected = dayjs(value);
 
       expect(instance.valueOf()).toBe(expected.valueOf());
@@ -192,7 +192,7 @@ describe("Day.js parity", () => {
     });
 
     it("should display invalid instances", () => {
-      const instance = ante(null);
+      const instance = yuga(null);
       const expected = dayjs(null);
 
       expect(instance.valueOf()).toBe(expected.valueOf());
@@ -207,7 +207,7 @@ describe("Day.js parity", () => {
 
     it("should get the days in every month", () => {
       for (let month = 0; month < 12; month += 1) {
-        expect(ante("2024-01-01").month(month).daysInMonth()).toBe(
+        expect(yuga("2024-01-01").month(month).daysInMonth()).toBe(
           dayjs("2024-01-01").month(month).daysInMonth()
         );
       }
@@ -216,21 +216,21 @@ describe("Day.js parity", () => {
 
   describe("Factory", () => {
     it("should install an extension once", () => {
-      let antejsCalls = 0;
+      let yugaCalls = 0;
       let dayjsCalls = 0;
       const extension = () => {
-        antejsCalls += 1;
+        yugaCalls += 1;
       };
       const plugin = () => {
         dayjsCalls += 1;
       };
 
-      ante.extend(extension);
-      ante.extend(extension);
+      yuga.extend(extension);
+      yuga.extend(extension);
       dayjs.extend(plugin);
       dayjs.extend(plugin);
 
-      expect(antejsCalls).toBe(dayjsCalls);
+      expect(yugaCalls).toBe(dayjsCalls);
     });
   });
 });
@@ -271,20 +271,20 @@ describe("Optimized paths parity", () => {
       const expected = dayjs(epoch);
 
       // NOTE: Reads in different orders and through clones fill the same values.
-      for (const instance of [ante(epoch), ante(epoch).clone(), ante(ante(epoch))]) {
+      for (const instance of [yuga(epoch), yuga(epoch).clone(), yuga(yuga(epoch))]) {
         for (const unit of units.toReversed()) expect(instance[unit]()).toBe(expected[unit]());
       }
     });
 
     it.each(epochs)("should get every unit of %d in UTC", (epoch) => {
-      const instance = new Ante({ parsable: epoch, utc: true });
+      const instance = new Yuga({ parsable: epoch, utc: true });
       const expected = dayjs.utc(epoch);
 
       for (const unit of units) expect(instance.get(unit)).toBe(expected.get(unit));
     });
 
     it("should read the fields of every created instance", () => {
-      const instance = ante("2024-01-31 10:20:30.040");
+      const instance = yuga("2024-01-31 10:20:30.040");
       const expected = dayjs("2024-01-31 10:20:30.040");
 
       expect(instance.month(1).date()).toBe(expected.month(1).date());
@@ -298,9 +298,9 @@ describe("Optimized paths parity", () => {
 
   describe("Set", () => {
     const values = [-25, -13, -12, -1.5, -1, -0.5, 0, 0.5, 1, 1.7, 11, 12, 13.9, 24, 100];
-    const local = ante("2024-01-31 10:20:30.040");
+    const local = yuga("2024-01-31 10:20:30.040");
     const expectedLocal = dayjs("2024-01-31 10:20:30.040");
-    const utcInstance = new Ante({ parsable: "2024-01-31T10:20:30.040Z", utc: true });
+    const utcInstance = new Yuga({ parsable: "2024-01-31T10:20:30.040Z", utc: true });
     const expectedUTC = dayjs.utc("2024-01-31T10:20:30.040Z");
 
     it.each(values)("should truncate and overflow the month %d", (value) => {
@@ -316,8 +316,8 @@ describe("Optimized paths parity", () => {
         const dates = value > -1 && value < 100 ? ["2024-01-31 10:20"] : ["2024-02-29 10:20"];
 
         for (const date of [...dates, "2024-05-15 10:20"]) {
-          expect(+ante(date).year(value)).toBe(+dayjs(date).year(value));
-          expect(+new Ante({ parsable: date, utc: true }).year(value)).toBe(
+          expect(+yuga(date).year(value)).toBe(+dayjs(date).year(value));
+          expect(+new Yuga({ parsable: date, utc: true }).year(value)).toBe(
             +dayjs.utc(date).year(value)
           );
         }
@@ -329,9 +329,9 @@ describe("Optimized paths parity", () => {
       expected.setFullYear(0, 1, 29);
       expected.setHours(10, 20, 0, 0);
 
-      expect(+ante("2024-02-29 10:20").year(0)).toBe(+expected);
-      expect(+ante("2024-02-29 10:20").year(-0.5)).toBe(+expected);
-      expect(ante("2024-02-29 10:20").year(1).date()).toBe(28);
+      expect(+yuga("2024-02-29 10:20").year(0)).toBe(+expected);
+      expect(+yuga("2024-02-29 10:20").year(-0.5)).toBe(+expected);
+      expect(yuga("2024-02-29 10:20").year(1).date()).toBe(28);
     });
 
     it.each(["date", "hour", "minute", "second", "millisecond", "day"] as const)(
@@ -364,7 +364,7 @@ describe("Optimized paths parity", () => {
         ["2024-03-10 01:59:59.999", "millisecond", 1000],
         ["2024-11-03 00:59", "minute", 60],
       ] as const) {
-        expect(+ante(date).set(unit, value)).toBe(+dayjs(date).set(unit, value));
+        expect(+yuga(date).set(unit, value)).toBe(+dayjs(date).set(unit, value));
       }
     });
   });
@@ -388,8 +388,8 @@ describe("Optimized paths parity", () => {
       "2024-05-15T10:20:30 +02:00",
       "Wed May 15 2024 10:20:30 GMT+0200",
     ])("should parse %j", (value) => {
-      expect(ante(value).valueOf()).toBe(dayjs(value).valueOf());
-      expect(ante(value).hour()).toBe(dayjs(value).hour());
+      expect(yuga(value).valueOf()).toBe(dayjs(value).valueOf());
+      expect(yuga(value).hour()).toBe(dayjs(value).hour());
     });
   });
 
@@ -398,10 +398,10 @@ describe("Optimized paths parity", () => {
       vi.useFakeTimers({ now: new Date(2024, 4, 15, 10, 20, 30, 40) });
 
       try {
-        expect(+ante()).toBe(+dayjs());
-        expect(ante().hour()).toBe(dayjs().hour());
-        expect(+new Ante({ utc: true })).toBe(+dayjs.utc());
-        expect(new Ante({ utc: true }).hour()).toBe(dayjs.utc().hour());
+        expect(+yuga()).toBe(+dayjs());
+        expect(yuga().hour()).toBe(dayjs().hour());
+        expect(+new Yuga({ utc: true })).toBe(+dayjs.utc());
+        expect(new Yuga({ utc: true }).hour()).toBe(dayjs.utc().hour());
       } finally {
         vi.useRealTimers();
       }
@@ -420,8 +420,8 @@ describe("Optimized paths parity", () => {
     ];
 
     it.each(dates)("should get the week and quarter of %s", (date) => {
-      expect(ante(date).week()).toBe(moment(date).isoWeek());
-      expect(ante(date).quarter()).toBe(moment(date).quarter());
+      expect(yuga(date).week()).toBe(moment(date).isoWeek());
+      expect(yuga(date).quarter()).toBe(moment(date).quarter());
     });
 
     it.each(dates)("should compare %s by unit", (date) => {
@@ -429,10 +429,10 @@ describe("Optimized paths parity", () => {
 
       for (const unit of ["year", "quarter", "month", "week", "isoWeek", "day", "hour"] as const) {
         for (const other of [later, "2024-05-12", "2024-05-18 23:59", "2024-05-19", date]) {
-          expect(ante(date).isSameOrBefore(other, unit)).toBe(
+          expect(yuga(date).isSameOrBefore(other, unit)).toBe(
             moment(date).isSameOrBefore(other, unit)
           );
-          expect(ante(date).isSameOrAfter(other, unit)).toBe(
+          expect(yuga(date).isSameOrAfter(other, unit)).toBe(
             moment(date).isSameOrAfter(other, unit)
           );
         }
