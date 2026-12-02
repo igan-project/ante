@@ -63,10 +63,9 @@ export type Formats = yuga.Locale & {
  * suffixes so only English has them.
  */
 /**
- * A part of a date as an `Intl` format writes it (the month name, the day period, the time zone
- * name).
+ * A part of a date as an `Intl` format writes it (the month name, the day period).
  */
-export const partOf = (format: Intl.DateTimeFormat, date: Date | number, type: string): string =>
+const partOf = (format: Intl.DateTimeFormat, date: Date | number, type: string): string =>
   format.formatToParts(date).find((part) => part.type === type)!.value;
 
 const fromIntl = (name: string): yuga.Locale | undefined => {

@@ -18,7 +18,7 @@ import {
   type Fields,
   type Writable,
 } from "./internal.js";
-import { current, en, locale, locales, partOf } from "./locale.js";
+import { current, en, locale, locales } from "./locale.js";
 import { boundsOf, valueOfAdd } from "./manipulate.js";
 import { localeNameOf, setDefaultZone, strictFormat, utils } from "./utils.js";
 
@@ -104,15 +104,14 @@ const zoneNames: Record<string, [short?: Intl.DateTimeFormat, long?: Intl.DateTi
  */
 const zoneNameOf = (instance: yuga.Yuga, long: boolean): string => {
   const zone = instance.$z;
+  const text = ((zoneNames[zone ?? ""] ??= [])[+long] ??= new Intl.DateTimeFormat("en-US", {
+    timeZone: zone ?? Temporal.Now.timeZoneId(),
+    timeZoneName: long ? "long" : "short",
+  })).format(instance.$e);
 
-  return partOf(
-    ((zoneNames[zone ?? ""] ??= [])[+long] ??= new Intl.DateTimeFormat("en-US", {
-      timeZone: zone ?? Temporal.Now.timeZoneId(),
-      timeZoneName: long ? "long" : "short",
-    })),
-    instance.$e,
-    "timeZoneName"
-  );
+  // NOTE: perf, `format` is twice as fast as `formatToParts`. The name follows the date and its
+  // comma ("5/15/2024, Central European Summer Time"), the date has no space.
+  return text.slice(text.indexOf(" ") + 1);
 };
 
 /**
