@@ -214,6 +214,7 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 8. Locale names come from `Intl` rather than locale files (see the table above).
 9. `utcOffset()` of an invalid instance is `NaN` in every time zone (Day.js's `utc` plugin gives `0` in UTC).
 10. Meridiems (`A` / `a`) parse case-insensitively against the locale's own words, and any other word is invalid (Day.js's `en` is case-sensitive and ignores unknown words).
+11. `isToday()`, `isTomorrow()` and `isYesterday()` (the `yugajs/extension/is-today` extension) compare with today in the instance's time zone, like `isSame(…, "day")`. Day.js compares with `dayjs()` in the system's time zone, which differs for an instance in another time zone near midnight.
 
 ## What yugajs has that Day.js core doesn't
 
@@ -223,6 +224,7 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 - Every `Intl` locale without locale files.
 - `week()` (ISO) and `quarter()` getters and setters, the `isoWeek` unit, and the `Do Q w ww W WW` format tokens (plugins in Day.js).
 - `isSameOrBefore` and `isSameOrAfter`, plugins in Day.js.
+- `.isToday()`, `.isTomorrow()` and `.isYesterday()` in one extension, `yugajs/extension/is-today` (three plugins in Day.js, in the system's time zone, see the intentional differences).
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
 - A readable `console.log` in Node.js (`Yuga<2024-05-15T10:20:30.040-04:00 America/New_York>`).
 - Size: 6.18 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
