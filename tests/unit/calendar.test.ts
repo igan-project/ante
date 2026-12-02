@@ -1,5 +1,6 @@
 // cspell:ignore aujourd demain hier mañana
 import { calendar } from "@/extension/calendar/index.js";
+import { localizedFormat } from "@/extension/localized-format/index.js";
 import { yuga } from "@/index.js";
 import dayjs from "dayjs";
 import dayjsCalendar from "dayjs/plugin/calendar.js";
@@ -8,7 +9,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 dayjs.extend(dayjsCalendar);
 
 beforeAll(() => {
+  // NOTE: Only the expectations use localized formats, `calendar` itself needs none.
   yuga.extend(calendar);
+  yuga.extend(localizedFormat);
 });
 
 afterEach(() => {
@@ -105,6 +108,18 @@ describe("calendar (en, against Day.js)", () => {
     }
   });
 
+  it("Should fall back to English for empty formats, like Day.js", () => {
+    const formats = { sameDay: "", nextDay: null, lastDay: undefined, nextWeek: "" };
+
+    for (const offset of offsets) {
+      const at = start + offset;
+
+      expect(yuga(at).calendar(reference, formats as never), `${offset}`).toBe(
+        dayjs(at).calendar(reference, formats as never)
+      );
+    }
+  });
+
   it("Should use function formats, with the instance as this and now as the argument", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2024-06-01T08:00:00"));
@@ -184,7 +199,8 @@ describe("calendar (other locales)", () => {
     const at = yuga("2024-05-16T09:00").locale("fr");
 
     expect(at.calendar(reference, { nextDay: "[Mañana] HH:mm" })).toBe("Mañana 09:00");
-    expect(at.calendar(reference, { sameDay: "[x]" })).toBe("Demain 09:00");
+    // NOTE: Like Day.js, a missing key of a given object is English's.
+    expect(at.calendar(reference, { sameDay: "[x]" })).toBe("Tomorrow at 9:00 AM");
   });
 
   it("Should use a custom locale's calendar object", () => {

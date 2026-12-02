@@ -151,8 +151,17 @@ const intlUnits: Record<string, Intl.RelativeTimeFormatUnit> = {
 // NOTE: perf, building `Intl` formatters is slow, they're built on first use and cached.
 const cache: Record<string, Intl.RelativeTimeFormat | Intl.NumberFormat> = Object.create(null);
 
-const rtfOf = (name: string): Intl.RelativeTimeFormat =>
-  <Intl.RelativeTimeFormat>(cache[`r ${name}`] ??= new Intl.RelativeTimeFormat(name));
+/**
+ * The cached `Intl.RelativeTimeFormat` of a locale, `auto` says "yesterday" and "tomorrow" for a
+ * day (`numeric: "auto"`). Throws for a name `Intl` rejects.
+ */
+export const rtfOf = (name: string, auto?: boolean): Intl.RelativeTimeFormat =>
+  <Intl.RelativeTimeFormat>(
+    (cache[`r${auto ? "a" : ""} ${name}`] ??= new Intl.RelativeTimeFormat(
+      name,
+      auto ? { numeric: "auto" } : undefined
+    ))
+  );
 
 /**
  * The words of a count and key without the "ago" / "in", from `Intl` or the locale's own strings.

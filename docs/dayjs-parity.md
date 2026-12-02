@@ -327,7 +327,7 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 14. `tz.setDefault(zone)` is the time zone of every new instance that doesn't set one (Day.js only uses it for `dayjs.tz`).
 15. `offsetName()` is the name in the instance's time zone, `"UTC"` for UTC instances (Day.js gives the system's name for them), and throws a `RangeError` when invalid.
 16. `weeks()` and `isoWeeks()` of `yugajs/extension/plural-get-set` are the ISO week, aliases of `week()` (Day.js's `weeks()` is the locale's week from `weekOfYear`).
-17. `calendar()` (the `yugajs/extension/calendar` extension) in a locale without a `calendar` object is built from `Intl` ("Demain 14:05"), Day.js uses its hand-written locale files. It compares days in the instance's time zone, and a `formats` object missing a key uses the locale's words for it (Day.js uses English's).
+17. `calendar()` (the `yugajs/extension/calendar` extension) in a locale without a `calendar` object is built from `Intl` ("Demain 14:05"), Day.js uses its hand-written locale files. It compares days in the instance's time zone, and a missing or empty format in a given `formats` or locale `calendar` is English's, the same as Day.js.
 
 ## What yugajs has that Day.js core doesn't
 

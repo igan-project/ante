@@ -1,5 +1,6 @@
 import { Yuga, yuga } from "yugajs";
-import { localizedFormat } from "yugajs/extension/localized-format";
+import { templateFor } from "yugajs/extension/localized-format";
+import { rtfOf } from "yugajs/extension/relative-time";
 
 declare module "yugajs" {
   export namespace yuga {
@@ -62,35 +63,15 @@ const english: Record<Bucket, string> = {
 };
 
 /**
- * The day offset of the buckets `Intl.RelativeTimeFormat` has a word for.
- */
-const offsets: Partial<Record<Bucket, number>> = { lastDay: -1, sameDay: 0, nextDay: 1 };
-
-// NOTE: perf, building `Intl` formatters is slow, they're built on first use and cached per locale.
-const formatters: Record<string, Intl.RelativeTimeFormat | null> = Object.create(null);
-
-const rtfOf = (name: string): Intl.RelativeTimeFormat | null => {
-  if (!(name in formatters)) {
-    try {
-      formatters[name] = new Intl.RelativeTimeFormat(name, { numeric: "auto" });
-    } catch {
-      // NOTE: Names `Intl` rejects (a custom locale's "x_y") use English, the same as Day.js.
-      formatters[name] = null;
-    }
-  }
-
-  return formatters[name]!;
-};
-
-/**
  * Adds `calendar(referenceTime?, formats?)`, Day.js's `calendar` plugin.
  *
  * - `en` has Day.js's templates exactly, with no need for localized formats.
- * - A locale with a `calendar` object uses it. Any other locale is built from `Intl`: "today",
- *   "tomorrow" and "yesterday" from `Intl.RelativeTimeFormat` (`numeric: "auto"`, capitalized), the
- *   weekday name for the days around, each followed by the locale's `LT`, and `L` for anything
- *   farther. It reads less naturally than Day.js's hand-written locale files, `Intl` has no "at" or
- *   "Last". These use `yugajs/extension/localized-format`, installed along with this one.
+ * - A locale with a `calendar` object uses it (a missing or empty format is English's, the same as
+ *   Day.js). Any other locale is built from `Intl`: "today", "tomorrow" and "yesterday" from
+ *   `Intl.RelativeTimeFormat` (`numeric: "auto"`, capitalized), the weekday name for the days
+ *   around, each followed by the locale's `LT`, and `L` for anything farther. It reads less
+ *   naturally than Day.js's hand-written locale files, `Intl` has no "at" or "Last". The `LT` and
+ *   `L` templates are the ones of `yugajs/extension/localized-format`, which needn't be installed.
  *
  * ```ts
  * import { calendar } from "yugajs/extension/calendar";
@@ -100,16 +81,15 @@ const rtfOf = (name: string): Intl.RelativeTimeFormat | null => {
  * ```
  */
 export const calendar: yuga.Extension<void> = () => {
-  // NOTE: Installs once, only the words built from `Intl` need it.
-  yuga.extend(localizedFormat);
-
   (<yuga.Mutable>Yuga.prototype).calendar = function (referenceTime, formats) {
-    // NOTE: The reference is read in the instance's zone, the day it starts is the one compared.
-    // A falsy reference is now, the same as Day.js's `referenceTime || undefined`.
-    const reference = yuga(referenceTime || undefined);
-    const start = Yuga.create(reference.$epoch, this.$zone, undefined, this.$locale).startOf("day");
-    const diff = this.diff(start, "day", true);
-    // oxlint-disable-next-line no-nested-ternary -- the same chain as Day.js
+    // NOTE: perf, the day difference is wall-clock math (`Date.UTC` of the fields) against the
+    // start of the reference's day in the instance's zone, not `startOf` and `diff`. A falsy
+    // reference is now, the same as Day.js's `referenceTime || undefined`.
+    const reference = Yuga.create(yuga(referenceTime || undefined).$epoch, this.$zone);
+    const diff =
+      (Date.UTC(this.y, this.M, this.D, this.h, this.m, this.s, this.ms) -
+        Date.UTC(reference.y, reference.M, reference.D)) /
+      864e5;
     const bucket: Bucket =
       diff < -6
         ? "sameElse"
@@ -124,23 +104,32 @@ export const calendar: yuga.Extension<void> = () => {
                 : diff < 7
                   ? "nextWeek"
                   : "sameElse";
-    const locale = yuga.locales[this.$locale] ?? yuga.en;
-    const own = (formats ?? locale.calendar)?.[bucket];
+    const locale = yuga.$.localeOf(this);
+    const set = formats ?? locale.calendar;
+    // NOTE: Like Day.js, an empty format (`""`, `null`) is English's.
+    const own = set ? set[bucket] || english[bucket] : undefined;
 
     if (typeof own === "function") return own.call(this, yuga());
     if (own !== undefined) return this.format(own);
 
-    const rtf = locale.name === "en" ? null : rtfOf(locale.name);
+    let rtf: Intl.RelativeTimeFormat | undefined;
+
+    try {
+      rtf = locale.name === "en" ? undefined : rtfOf(locale.name, true);
+    } catch {
+      // NOTE: Names `Intl` rejects (a custom locale's "x_y") use English, the same as Day.js.
+    }
 
     if (!rtf) return this.format(english[bucket]);
-    if (bucket === "sameElse") return this.format("L");
+    if (bucket === "sameElse") return this.format(templateFor(locale, "L"));
 
-    const time = this.format("LT");
+    const time = templateFor(locale, "LT");
 
-    if (bucket === "nextWeek" || bucket === "lastWeek") return `${this.format("dddd")} ${time}`;
+    if (bucket === "nextWeek" || bucket === "lastWeek") return this.format(`dddd ${time}`);
 
-    const word = rtf.format(offsets[bucket]!, "day");
+    // NOTE: The day buckets' offsets are their floors, -1, 0 and 1.
+    const word = rtf.format(Math.floor(diff), "day");
 
-    return `${word.charAt(0).toLocaleUpperCase(locale.name)}${word.slice(1)} ${time}`;
+    return `${word.charAt(0).toLocaleUpperCase(locale.name)}${word.slice(1)} ${this.format(time)}`;
   };
 };

@@ -24,10 +24,7 @@ SSSZZ
 yuga
 yugajs
 Adak
-<<<<<<< HEAD
 середу
 середа
-=======
 demain
 samedi
->>>>>>> cc9eadc (feat: calendar extension)
