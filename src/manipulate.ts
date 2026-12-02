@@ -24,12 +24,14 @@ export const valueOfAdd = (instance: yuga.Yuga, value: number, uglyUnit?: yuga.U
   const unit = shortUnit(<yuga.Unit>uglyUnit);
   // NOTE: Hours, minutes, seconds and milliseconds (or a missing or unknown unit) are absolute time,
   // the same as Day.js. perf, comparing the unit is faster than looking it up in `lengths`.
-  if (unit !== "y" && unit !== "q" && unit !== "M" && unit !== "w" && unit !== "d" && unit !== "D")
+  const isDays = unit === "w" || unit === "d" || unit === "D";
+
+  if (!isDays && unit !== "y" && unit !== "q" && unit !== "M")
     return timeClip(instance.$e + number * (lengths[unit] ?? 1));
 
   const wall = wallOf(instance);
 
-  if (unit === "w" || unit === "d" || unit === "D") {
+  if (isDays) {
     wall[2] += Math.round(number * (unit === "w" ? 7 : 1));
   } else {
     // NOTE: Truncated the same as `Date`'s setters, `$M + number` is what Day.js sets.

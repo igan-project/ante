@@ -403,12 +403,12 @@ export const utils: yuga.Utils = {
           return fromWall(
             [
               +match[1]!,
-              +(match[2] ?? 1) - 1 || 0,
+              +(match[2] ?? 1) - 1,
               +(match[3] || 1),
-              +(match[4] ?? 0),
-              +(match[5] ?? 0),
-              +(match[6] ?? 0),
-              +(match[7] ?? "0").slice(0, 3),
+              ~~match[4]!,
+              ~~match[5]!,
+              ~~match[6]!,
+              ~~(<string>match[7]?.slice(0, 3)),
             ],
             timeZone
           );

@@ -55,13 +55,7 @@ export const diff = (
 
     // NOTE: perf, whole units are rounded by `until` itself, `total` would do the calendar math again.
     result =
-      (float
-        ? start.until(end).total({ unit: temporalUnit, relativeTo: start })
-        : start.until(end, {
-            largestUnit: temporalUnit,
-            smallestUnit: temporalUnit,
-            roundingMode: "trunc",
-          })[`${temporalUnit}s`]) / (unit === "q" ? 3 : 1);
+      start.until(end).total({ unit: temporalUnit, relativeTo: start }) / (unit === "q" ? 3 : 1);
   } else if (exact) {
     // NOTE: Time units (and a missing or unknown unit, milliseconds) are exact time, no Temporal needed.
     result = (instance.$e - other.$e) / ((unit && lengths[unit]) || 1);
