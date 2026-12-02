@@ -1,6 +1,6 @@
-import "yuga";
+import "yugajs";
 
-declare module "yuga" {
+declare module "yugajs" {
   export namespace yuga {
     /**
      * A locale, the same shape as Day.js's locale objects (the parts `format` uses).

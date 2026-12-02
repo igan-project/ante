@@ -1,7 +1,7 @@
-import * as module from "yuga";
-import { Yuga, yuga } from "yuga";
-import { defineExtension } from "yuga/extension";
-import { definePlugin } from "yuga/plugin";
+import * as module from "yugajs";
+import { Yuga, yuga } from "yugajs";
+import { defineExtension } from "yugajs/extension";
+import { definePlugin } from "yugajs/plugin";
 import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { describeSanity } from "../shared/sanity.js";

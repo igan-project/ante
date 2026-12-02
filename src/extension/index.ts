@@ -1,6 +1,6 @@
-import { type yuga as yugaType } from "yuga";
+import { type yuga as yugaType } from "yugajs";
 
-declare module "yuga" {
+declare module "yugajs" {
   export namespace yuga {
     /**
      * An extension is used to extend the existing yuga structure.

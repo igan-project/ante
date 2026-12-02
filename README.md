@@ -11,7 +11,7 @@ The [reports page](https://vitest.igan.dev/yuga/) has the latest tests, benchmar
 ## Install
 
 ```sh
-pnpm add yuga
+pnpm add yugajs
 ```
 
 ## Requirements
@@ -29,7 +29,7 @@ The browser versions are the ones the test suite runs on, earlier versions may h
 // The entry of your app, before anything imports yuga.
 import "temporal-polyfill/global"; // Defines `globalThis.Temporal` only when it's missing.
 import "@formatjs/intl-locale/polyfill.js"; // Only installs itself when `getWeekInfo` is missing.
-import { yuga } from "yuga";
+import { yuga } from "yugajs";
 ```
 
 - **`Temporal`** is needed by everything: parsing, time zones and every instance's `$Temporal`. Without it, importing works but creating an instance throws.
@@ -50,7 +50,7 @@ The unit tests also run in Chromium, Firefox and WebKit (`pnpm test:browser`, wi
 ## Usage
 
 ```ts
-import { yuga } from "yuga";
+import { yuga } from "yugajs";
 
 // Parsing: now, dates, numbers, ISO 8601 and Day.js's loose strings, Temporal values.
 yuga();

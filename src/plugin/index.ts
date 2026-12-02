@@ -1,6 +1,6 @@
-import { type yuga as yugaType } from "yuga";
+import { type yuga as yugaType } from "yugajs";
 
-declare module "yuga" {
+declare module "yugajs" {
   export namespace yuga {
     /**
      * A plugin is used to create separate structures to the yuga.
