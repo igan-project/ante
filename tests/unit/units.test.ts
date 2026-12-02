@@ -1,3 +1,4 @@
+import { plainDateSupport } from "@/extension/plain-date-support/index.js";
 import { yuga } from "@/index.js";
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek.js";
@@ -14,6 +15,7 @@ dayjs.extend(isoWeek);
 dayjs.extend(quarterOfYear);
 dayjs.extend(utc);
 dayjs.extend(timezone);
+yuga.extend(plainDateSupport);
 
 /**
  * Epochs within the range of dates, without its edges (±8.64e15): Day.js's `tz` and Moment.js's ISO

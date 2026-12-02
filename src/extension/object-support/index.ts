@@ -1,4 +1,4 @@
-import { wallToDateTime } from "yugajs/extension/array-support";
+import { wallToEpoch } from "yugajs/extension/array-support";
 import { Yuga, type yuga as yugaType, yuga } from "yugajs";
 
 declare module "yugajs" {
@@ -104,17 +104,18 @@ export const objectSupport: yugaType.Extension<void> = () => {
       // other.
       const now = (): yugaType.Yuga => Yuga.create(Date.now(), timeZone);
       const { y: year, M: month, D: day } = values;
-      const date = wallToDateTime([
-        year || now().year(),
-        month! >= 0 ? month! : !year && !day ? now().month() : 0,
-        day || (!year && !(month! >= 0) ? now().date() : 1),
-        values["h"] || 0,
-        values["m"] || 0,
-        values["s"] || 0,
-        values["ms"] || 0,
-      ]);
-
-      return date ? yuga.$.parse({ ...config, parsable: date }, timeZone) : NaN;
+      return wallToEpoch(
+        [
+          year || now().year(),
+          month! >= 0 ? month! : !year && !day ? now().month() : 0,
+          day || (!year && !(month! >= 0) ? now().date() : 1),
+          values["h"] || 0,
+          values["m"] || 0,
+          values["s"] || 0,
+          values["ms"] || 0,
+        ],
+        timeZone
+      );
     },
     // NOTE: Day.js adds the negated values to subtract, the same as `subtract` of a number.
     add: (instance, values: yugaType.UnitValues, sign) =>

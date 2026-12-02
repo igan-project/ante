@@ -1,3 +1,4 @@
+import { plainDateSupport } from "@/extension/plain-date-support/index.js";
 // cspell:disable -- Month and weekday names in other languages.
 import { Yuga, yuga } from "@/index.js";
 import dayjs from "dayjs";
@@ -15,6 +16,7 @@ import { temporalCache as cache } from "./helpers.js";
 // NOTE: `customParseFormat` is the Day.js plugin yuga's format parsing follows.
 dayjs.extend(customParseFormat);
 dayjs.extend(utc);
+yuga.extend(plainDateSupport);
 // NOTE: Loading a Moment.js locale makes it the global one.
 moment.locale("en");
 

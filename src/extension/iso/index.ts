@@ -56,8 +56,8 @@ const calendar = (input: string): string | undefined => {
  *
  * NOTE: Core reads every string first and gives this extension the ones it can't (`parseString`,
  * `zoneOf`). Week and ordinal dates become calendar dates that core reads, the other strings that
- * `ISO` matches are read by Temporal (`ZonedDateTime`, `Instant`, or a `PlainDateTime` in the
- * instance's time zone). Strings it doesn't match are left to `Date`.
+ * `ISO` matches are read by Temporal (`ZonedDateTime`, `Instant`, or a `PlainDateTime` that core
+ * reads in the instance's time zone). Strings it doesn't match are left to `Date`.
  */
 export const iso: yugaType.Extension<void> = () => {
   yuga.$.parseString = function (this: yugaType.Utils, input, config, timeZone) {
@@ -76,7 +76,17 @@ export const iso: yugaType.Extension<void> = () => {
         ? Temporal.ZonedDateTime.from(input).epochMilliseconds
         : match[3]
           ? Temporal.Instant.from(input).epochMilliseconds
-          : this.parse({ ...config, parsable: Temporal.PlainDateTime.from(input) }, timeZone);
+          : // NOTE: Normalized (basic format, a `,` fraction, annotations) for core's wall-clock
+            // regex, which reads it in the instance's time zone. 3 digits, it reads `.5` as 5 ms.
+            this.parse(
+              {
+                ...config,
+                parsable: Temporal.PlainDateTime.from(input).toString({
+                  fractionalSecondDigits: 3,
+                }),
+              },
+              timeZone
+            );
     } catch {
       // NOTE: An unknown time zone, or an offset it doesn't have.
       return NaN;

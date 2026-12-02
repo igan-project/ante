@@ -654,7 +654,8 @@ yuga.extend = <T>(extension: yuga.Extension<T>, config?: T) => install(extension
 
 yuga.plug = <T>(plugin: yuga.Plugin<T>, config?: T) => install(plugin, config, yuga);
 
-// NOTE: `Number()` first, a BigInt (Day.js's `bigIntSupport`) can't be multiplied by a number.
+// NOTE: `Number()` first, a BigInt (Day.js's `bigIntSupport`) can't be multiplied by a number. It
+// stays in core: without it `yuga.unix(1n)` would throw, and `yuga(1n)` needs `big-int-support`.
 yuga.unix = (timestamp: number | bigint) => new Yuga({ parsable: Number(timestamp) * 1e3 });
 
 yuga.tz = Object.assign(
@@ -1240,16 +1241,10 @@ declare namespace yuga {
      */
     dateString: string;
     timestamp: number;
-    /**
-     * Epoch milliseconds as a BigInt (Day.js's `bigIntSupport`).
-     */
-    bigInt: bigint;
     dateClass: Date;
     itself: Yuga;
     zonedDateTime: Temporal.ZonedDateTime;
     instant: Temporal.Instant;
-    plainDateTime: Temporal.PlainDateTime;
-    plainDate: Temporal.PlainDate;
   }
 
   export type Parsable = ExpandableParsable[keyof ExpandableParsable];

@@ -134,7 +134,6 @@ describe("core hooks", () => {
     yuga();
     yuga(1715767200000);
     yuga(new Date());
-    yuga(1715767200000n);
     yuga(instance);
     yuga(Temporal.Now.instant());
     instance.add(1, "day");
@@ -146,12 +145,16 @@ describe("core hooks", () => {
 
     yuga([2024]);
     yuga({ year: 2024 });
+    yuga(1715767200000n);
+    yuga(Temporal.PlainDate.from("2024-05-15"));
     instance.add({ days: 1 });
     instance.subtract(yuga.duration(1, "day"));
 
     expect(handlers.mock.calls.map(([key]) => key)).toEqual([
       Array,
       Object,
+      BigInt,
+      Temporal.PlainDate,
       Object,
       yuga.duration().constructor,
     ]);
@@ -169,6 +172,29 @@ describe("core hooks", () => {
     expect(instance.add(<never>{ days: 1 }).isValid()).toBe(false);
     expect(instance.add(<never>"2", "day").valueOf()).toBe(instance.add(2, "day").valueOf());
     expect(instance.subtract(<never>1n, "day").valueOf()).toBe(instance.add(-1, "day").valueOf());
+  });
+
+  it("should read BigInts and Temporal plain values as invalid without their extensions", () => {
+    install([]);
+
+    for (const value of [
+      1715767200000n,
+      0n,
+      Temporal.PlainDate.from("2024-05-15"),
+      Temporal.PlainDateTime.from("2024-05-15T10:20"),
+      Temporal.PlainDate.from("2024-05-15").withCalendar("hebrew"),
+      Temporal.PlainTime.from("10:20"),
+      Temporal.PlainYearMonth.from("2024-05"),
+    ]) {
+      expect(yuga(<never>value).isValid()).toBe(false);
+      expect(yuga(<never>value, { zone: "Asia/Tokyo" }).isValid()).toBe(false);
+      expect(yuga.utc(<never>value).isValid()).toBe(false);
+      expect(yuga("2024-05-15").isBefore(<never>value)).toBe(false);
+    }
+
+    expect(yuga.unix(1715767200n).valueOf()).toBe(1715767200000);
+    expect(yuga(Temporal.Instant.fromEpochMilliseconds(1)).valueOf()).toBe(1);
+    expect(yuga(Temporal.Now.zonedDateTimeISO("Asia/Tokyo")).format("Z")).toBe("+09:00");
   });
 
   it("should apply postformat once, to the outermost format", () => {
