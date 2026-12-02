@@ -252,6 +252,23 @@ The same comparison against Moment.js's locale files is in the same test file.
 - Any invalid input makes the result invalid (the last invalid one, as in Day.js and Moment.js), and no input returns `null` (Day.js).
 - Any parsable is accepted and read with `yuga(…)` (`yuga.max("2024-01-01", new Date())`), Day.js throws on non-instances. `undefined` is now and `null` is invalid, Day.js's `minMax` drops falsy inputs instead.
 
+### `yugajs/plugin/locale-data`
+
+`yuga.plug(localeData)` adds Day.js's `localeData` and `updateLocale` statics and installs `yugajs/extension/locale-data` (the `.localeData()` instance method; `longDateFormat` reads the templates of `yugajs/extension/localized-format`, install it too for the `LT`… format tokens). Tested against Day.js for `en` and `fr`, `de` and `ru` (plus names against `Intl`).
+
+| Day.js                                                                                     | yugajs | Status | Notes                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------ | ------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dayjs.localeData()`                                                                       | same   | ✅     | The global locale's `months()`, `monthsShort()`, `weekdays()`, `weekdaysShort()`, `weekdaysMin()` (they ignore an argument), `firstDayOfWeek()`, `longDateFormat(token)`, `meridiem` and `ordinal`.       |
+| `.localeData()`                                                                            | same   | ✅     | The same for the instance's locale; `months(instance)` and its siblings return that instance's name (`format("MMMM")`).                                                                                   |
+| `dayjs.months()` / `monthsShort()`                                                         | same   | ✅     | Always a copy of the names.                                                                                                                                                                               |
+| `dayjs.weekdays(localeOrder?)`, `weekdaysShort(localeOrder?)`, `weekdaysMin(localeOrder?)` | same   | ✅     | `localeOrder` starts on the locale's first day of the week.                                                                                                                                               |
+| `dayjs.updateLocale(name, partial)`                                                        | same   | ✅     | Merges into a loaded locale (objects such as `formats` are merged, the rest is replaced) and returns it; `undefined` and no change for a locale that isn't loaded. Applies to new and existing instances. |
+
+- `Intl` locales' names are getters on the locale, so they're replaced with plain properties. Replacing `months` or `monthsShort` also replaces the names used in a date (Russian's genitive), so `D MMMM` shows the new names.
+- `longDateFormat` is `undefined` for tokens other than the localized ones (Day.js throws), and `l`, `ll`… give their short templates.
+- `meridiem` of `en` is `"AM"` / `"PM"` (Day.js's is `undefined`), and `ordinal` has no brackets (`"1st"`, Day.js's `en` gives `"[1st]"`, the brackets are removed when formatting).
+- `updateLocale` replaces the locale in `yuga.locales` with a new merged object (Day.js mutates it in place), so caches keyed by the locale start over; hold `yuga.locales[name]` again after an update. Locale names are lowercase (`updateLocale("EN-gb", …)` is `"en-gb"`; Day.js's are case-sensitive).
+
 ## Relative time extension
 
 `yuga.extend(relativeTime, config?)` from `yugajs/extension/relative-time`, Day.js's `relativeTime` plugin.
@@ -340,6 +357,8 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 15. `offsetName()` is the name in the instance's time zone, `"UTC"` for UTC instances (Day.js gives the system's name for them), and throws a `RangeError` when invalid.
 16. `weeks()` and `isoWeeks()` of `yugajs/extension/plural-get-set` are the ISO week, aliases of `week()` (Day.js's `weeks()` is the locale's week from `weekOfYear`).
 17. `calendar()` (the `yugajs/extension/calendar` extension) in a locale without a `calendar` object is built from `Intl` ("Demain 14:05"), Day.js uses its hand-written locale files. It compares days in the instance's time zone, and a missing or empty format in a given `formats` or locale `calendar` is English's, the same as Day.js.
+18. `localeData()` (`yugajs/plugin/locale-data`): `longDateFormat` of a non-localized token is `undefined` (Day.js throws), `meridiem` of `en` is `"AM"` / `"PM"` (Day.js's is `undefined`), `ordinal` has no brackets, and names are copies.
+19. `updateLocale` replaces the locale object instead of mutating it, and locale names are case-insensitive (lowercase keys) while Day.js's are case-sensitive.
 
 ## What yugajs has that Day.js core doesn't
 

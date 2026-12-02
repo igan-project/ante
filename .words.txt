@@ -30,3 +30,6 @@ demain
 samedi
 postformat
 preparse
+maggio
+Sonntag
+Montag
