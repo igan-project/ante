@@ -151,7 +151,9 @@ The differences:
 - `en` has Day.js's templates exactly, compared against Day.js for every token.
 - Other locales' templates come from `Intl.DateTimeFormat` (`dateStyle` and `timeStyle`: `short` for `L` and `LT`, `medium` for `LTS`, `long` for `LL`, `long` and `short` for `LLL`, `full` and `short` for `LLLL`), in the locale's order. Years are always 4 digits (`dateStyle: "short"` has 2 in many locales, `de` is `15.05.24`), the same as Day.js's `L`. Templates are built once per locale.
 - A locale object's `formats` (`{ LT, LTS, L, LL, LLL, LLLL }`) win over `Intl`. A short form is its long one with `MMM`, `ddd`, `M` and `D`, unless it has its own template.
-- Parsing reads and ignores weekday names (`LLLL`, `llll`), where Day.js's `customParseFormat` can't parse them (the date is invalid).
+- Parsing `LLLL` and `llll` reads the weekday name with the core's weekday tokens: it is checked against the locale's names (an unknown one is invalid, like Moment.js), where Day.js's `customParseFormat` can't parse it (the date is invalid).
+- A custom locale whose name `Intl` rejects (`"x_y"`) and has no `formats` uses `en`'s templates, the same as Day.js.
+- Czech's `LL` is `15. květen 2024` where `Intl` has `15. května` (the core uses the genitive month after `D ` and not `D. `), it is left out of the `Intl` comparison.
 
 ## Query
 

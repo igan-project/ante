@@ -51,11 +51,6 @@ const styles: Record<
 const sample = new Date(2000, 2, 5, 9, 7, 3);
 
 /**
- * The templates derived from `Intl`, by locale name.
- */
-const derived: Record<string, Formats> = Object.create(null);
-
-/**
  * A template out of the parts of `Intl`'s format, in the locale's order.
  *
  * NOTE: Years are 4 digits (`YYYY`) even where `dateStyle: "short"` has 2, the same as Day.js's
@@ -63,7 +58,15 @@ const derived: Record<string, Formats> = Object.create(null);
  */
 const derive = (name: string, token: string): string => {
   const [dateStyle, timeStyle] = styles[token]!;
-  const parts = new Intl.DateTimeFormat(name, { dateStyle, timeStyle }).formatToParts(sample);
+  let parts: Intl.DateTimeFormatPart[];
+
+  try {
+    parts = new Intl.DateTimeFormat(name, { dateStyle, timeStyle }).formatToParts(sample);
+  } catch {
+    // NOTE: Names `Intl` rejects (a custom locale's "x_y") use `en`'s templates, the same as Day.js.
+    return english[token]!;
+  }
+
   const hours12 = parts.some(({ type }) => type === "dayPeriod");
 
   return parts
@@ -96,24 +99,43 @@ const derive = (name: string, token: string): string => {
 };
 
 /**
+ * The templates of each locale, by token.
+ */
+const resolved = new WeakMap<yuga.Locale, Formats>();
+
+/**
  * The template of a token in a locale: its own `formats`, `en`'s, or `Intl`'s. A short form is its
- * long one with shorter names and numbers, the same as Day.js.
+ * long one with shorter names and numbers, the same as Day.js. Built once per locale and token.
  */
 const templateFor = (locale: yuga.Locale, token: string): string => {
+  let templates = resolved.get(locale);
+
+  if (!templates) resolved.set(locale, (templates = {}));
+
+  const cached = templates[token];
+
+  if (cached) return cached;
+
   const { formats, name } = locale;
   const long = token.toUpperCase();
+  const own = formats?.[token];
 
-  return (
-    formats?.[token] ??
-    (token === long
-      ? (formats?.[long] ??
-        (name === "en" ? english[long]! : ((derived[name] ??= {})[long] ??= derive(name, long))))
-      : templateFor(locale, long).replace(
-          /(\[[^\]]+])|(MMMM|MM|DD|dddd)/g,
-          (_, text?: string, short?: string) => text ?? short!.slice(1)
-        ))
-  );
+  if (own) return (templates[token] = own);
+  if (token === long) {
+    return (templates[token] =
+      formats?.[long] ?? (name === "en" ? english[long]! : derive(name, long)));
+  }
+
+  return (templates[token] = templateFor(locale, long).replace(
+    /(\[[^\]]+])|(MMMM|MM|DD|dddd)/g,
+    (_, text?: string, short?: string) => text ?? short!.slice(1)
+  ));
 };
+
+/**
+ * The formats already expanded, by locale.
+ */
+const expanded = new WeakMap<yuga.Locale, Record<string, string>>();
 
 const REGEX_TOKEN = /(\[[^\]]+])|(LTS?|l{1,4}|L{1,4})/g;
 
@@ -123,7 +145,8 @@ const REGEX_TOKEN = /(\[[^\]]+])|(LTS?|l{1,4}|L{1,4})/g;
  *
  * - `en` has Day.js's templates, other locales' come from `Intl` (`dateStyle` and `timeStyle`), with
  *   4-digit years. A locale's `formats` win.
- * - Parsing expands the tokens in the format first, the same as Day.js's `customParseFormat`.
+ * - Parsing expands the tokens in the format first, the same as Day.js's `customParseFormat`. The
+ *   weekday names of `LLLL` are checked by core's weekday tokens (unknown names are invalid).
  *
  * ```ts
  * import { localizedFormat } from "yugajs/extension/localized-format";
@@ -137,29 +160,25 @@ export const localizedFormat = (): void => {
     yuga.$.formatToken(token, (instance, locale) => instance.format(templateFor(locale, token)))
   );
 
-  // NOTE: Weekday names (`LLLL` has one) are read and ignored, the same as Day.js's `customParseFormat`
-  // skips them. They go before `d`, the order of the keys is the order of the alternation.
-  const map = <Record<string, string>>yuga.$.tokensMap;
-  const rest = { ...map };
-
-  Object.keys(map).forEach((key) => delete map[key]);
-  Object.assign(map, { dddd: "(\\D+?)", ddd: "(\\D+?)", dd: "(\\D+?)" }, rest);
-
   const { parse } = yuga.$;
 
   yuga.$.parse = function (config, zone) {
-    const { format, locale: preset } = config;
+    const { format } = config;
 
-    if (typeof format === "string" && typeof config.parsable === "string") {
+    // NOTE: Most formats have no localized token, they skip the locale and the config copy.
+    if (typeof format === "string" && /l/i.test(format) && typeof config.parsable === "string") {
+      const { locale: preset } = config;
+      // NOTE: The locale of a string parsable is the same as core's (`localeNameOf`).
       const locale =
         yuga.locales[(preset && yuga.locale(preset, undefined, true)) || yuga.locale()] ?? yuga.en;
+      const formats = expanded.get(locale) ?? {};
+      const result = (formats[format] ??= format.replace(REGEX_TOKEN, (token, text?: string) =>
+        text ? token : templateFor(locale, token)
+      ));
 
-      config = {
-        ...config,
-        format: format.replace(REGEX_TOKEN, (token, text?: string) =>
-          text ? token : templateFor(locale, token)
-        ),
-      };
+      expanded.set(locale, formats);
+
+      if (result !== format) config = { ...config, format: result };
     }
 
     return parse.call(this, config, zone);

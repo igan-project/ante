@@ -46,7 +46,7 @@ describe("localized formats in en", () => {
     for (const date of dates) {
       const text = dayjs(date).format(token);
 
-      // NOTE: Day.js can't parse the weekday of `LLLL` (invalid date), yuga reads and ignores it.
+      // NOTE: Day.js can't parse the weekday of `LLLL` (invalid date), compare without it.
       const expected = /^l{4}$/i.test(token)
         ? dayjs(text.replace(/^[^,]+, /, ""), token.slice(1)).valueOf()
         : dayjs(text, token).valueOf();
@@ -55,7 +55,8 @@ describe("localized formats in en", () => {
     }
   });
 
-  it("should read and ignore the weekday", () => {
+  it("should check the weekday against the locale", () => {
+    expect(yuga("Funday, May 15, 2024 10:20 AM", "LLLL").isValid()).toBe(false);
     expect(yuga("Monday, May 15, 2024 10:20 AM", "LLLL").format("YYYY-MM-DD HH:mm")).toBe(
       "2024-05-15 10:20"
     );
@@ -154,5 +155,14 @@ describe("localized formats in other locales", () => {
     expect(instance.format("ll")).toBe("15/5/24");
     expect(yuga("2024.05.15", "L", custom).format("YYYY-MM-DD")).toBe("2024-05-15");
     expect(yuga("10h20", "LT", custom).format("HH:mm")).toBe("10:20");
+  });
+
+  it("should use en's templates for a locale name Intl rejects", () => {
+    const custom = { ...yuga.en, name: "x_y" };
+    const instance = yuga(dates[0]).locale(custom);
+
+    expect(instance.format("LLL")).toBe(dayjs(dates[0]).format("LLL"));
+    expect(instance.format("lll")).toBe(dayjs(dates[0]).format("lll"));
+    expect(yuga("05/15/2024", "L", custom).format("YYYY-MM-DD")).toBe("2024-05-15");
   });
 });
