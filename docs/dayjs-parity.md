@@ -186,6 +186,21 @@ Tested over every month, the first week of each month, and 3 times of day (`test
 
 The same comparison against Moment.js's locale files is in the same test file.
 
+## Plugins
+
+### `yugajs/plugin/min-max`
+
+`yuga.plug(minMax)` adds `yuga.min()` and `yuga.max()` (Day.js's `minMax`, tested against it and Moment.js) and `yuga.median()`:
+
+| yugajs                               | Day.js | Notes                                                                                                                                                                                                   |
+| ------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yuga.min(...a)` / `yuga.min([...])` | ✅     | The earliest, the same object (not a clone), the first on ties.                                                                                                                                         |
+| `yuga.max(...a)` / `yuga.max([...])` | ✅     | The latest, the same object, the first on ties.                                                                                                                                                         |
+| `yuga.median(...a)`                  | ➕     | The middle by time, the same object; with an even count the earlier of the two middle ones (never a mean). Equal instances keep their input order (the middle one of three equal inputs is the second). |
+
+- Any invalid input makes the result invalid (the last invalid one, as in Day.js and Moment.js), and no input returns `null` (Day.js).
+- Any parsable is accepted and read with `yuga(…)` (`yuga.max("2024-01-01", new Date())`), Day.js throws on non-instances. `undefined` is now and `null` is invalid, Day.js's `minMax` drops falsy inputs instead.
+
 ## Plugin internals
 
 Day.js plugins reach into the instance and its prototype. To run Day.js-style plugins unchanged, yugajs would need equivalents of:
