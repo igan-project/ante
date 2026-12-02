@@ -3,11 +3,13 @@ on:
   push:
     paths:
       - "src/**"
+      - "templates/**"
       - "tsdown.config.ts"
       - "pnpm-lock.yaml"
   pull_request:
     paths:
       - "src/**"
+      - "templates/**"
       - "tsdown.config.ts"
       - "pnpm-lock.yaml"
 
@@ -40,4 +42,6 @@ jobs:
         run: pnpm build
 
       - name: Publish Package 📄
-        run: pnpm exec pkg-pr-new publish --commentWithSha
+        # NOTE: `templates/default` replaces pkg.pr.new's default StackBlitz template (a TypeScript
+        # playground, see its README), with this build of yugajs as its dependency.
+        run: pnpm exec pkg-pr-new publish --commentWithSha --template "./templates/*"

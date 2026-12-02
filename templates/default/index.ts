@@ -1,0 +1,64 @@
+import { yuga } from "yugajs";
+import { relativeTime } from "yugajs/extension/relative-time";
+import { isToday } from "yugajs/extension/is-today";
+
+// NOTE: Node.js 26 has `Temporal` built in (see `.nvmrc`). Elsewhere, such as StackBlitz's in-browser
+// Node.js, load the polyfill before creating any date.
+const native = typeof globalThis.Temporal === "object";
+if (!native) await import("temporal-polyfill/global");
+
+yuga.extend(relativeTime);
+yuga.extend(isToday);
+
+const show = (label: string, value: unknown) => console.log(label.padEnd(48), value);
+
+console.log(`yugajs on Node.js ${process.version}, ${native ? "native" : "polyfilled"} Temporal\n`);
+
+// Parsing: ISO 8601, Day.js's loose strings, custom formats, Dates, numbers and Temporal values.
+const date = yuga("2024-05-15 10:20:30");
+
+show('yuga("2024-05-15 10:20:30")', date.format());
+show('yuga("15/05/2024", "DD/MM/YYYY")', yuga("15/05/2024", "DD/MM/YYYY").format("YYYY-MM-DD"));
+show(
+  'yuga("15 mai 2024", "D MMMM YYYY", "fr")',
+  yuga("15 mai 2024", "D MMMM YYYY", "fr").format("YYYY-MM-DD")
+);
+show("yuga(Temporal.PlainDate)", yuga(Temporal.PlainDate.from("2024-05-15")).format("dddd"));
+
+// Get & set, manipulate: instances are immutable, every change returns a new one.
+show("date.month(1)", date.month(1).format("YYYY-MM-DD"));
+show('yuga("2024-01-31").add(1, "month")', yuga("2024-01-31").add(1, "month").format("YYYY-MM-DD"));
+show('date.startOf("week")', date.startOf("week").format("dddd YYYY-MM-DD"));
+show('date.endOf("month")', date.endOf("month").format());
+
+// Query and diff.
+show('date.isSame("2024-05-12", "week")', date.isSame("2024-05-12", "week"));
+show('date.diff("2024-01-01", "day")', date.diff("2024-01-01", "day"));
+show('date.diff("2024-01-31", "month", true)', date.diff("2024-01-31", "month", true).toFixed(3));
+
+// Formatting in any `Intl` locale, no locale files.
+show('format("dddd, MMMM Do YYYY h:mm A")', date.format("dddd, MMMM Do YYYY h:mm A"));
+show('locale("fr")', date.locale("fr").format("dddd D MMMM YYYY"));
+show('locale("ja")', date.locale("ja").format("YYYY年M月D日 dddd"));
+show('locale("ru")', date.locale("ru").format("D MMMM YYYY"));
+
+// Time zones, built in.
+show('date.tz("Asia/Tokyo")', date.tz("Asia/Tokyo").format());
+show(
+  'yuga.tz("2024-05-15 10:20", "Europe/Paris")',
+  yuga.tz("2024-05-15 10:20", "Europe/Paris").toISOString()
+);
+show("date.utc()", date.utc().format());
+
+// Temporal out.
+show("date.toTemporal()", date.toTemporal().toString());
+show("date.toPlainDate()", date.toPlainDate().toString());
+
+// Extensions: `yuga.extend(…)` adds methods (see the imports above).
+show("date.fromNow()", date.fromNow());
+show('yuga().add(3, "hour").fromNow()', yuga().add(3, "hour").fromNow());
+show(
+  'yuga().subtract(2, "day").locale("de").fromNow()',
+  yuga().subtract(2, "day").locale("de").fromNow()
+);
+show("yuga().isToday()", yuga().isToday());

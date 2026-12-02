@@ -1,0 +1,25 @@
+{
+  "name": "default",
+  "private": true,
+  "description": "yugajs playground: immutable dates on Temporal and Intl, with the Day.js API.",
+  "type": "module",
+  "scripts": {
+    "start": "tsx index.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "temporal-polyfill": "^1.0.8",
+    "yugajs": "^0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^7.0.0"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "stackblitz": {
+    "startCommand": "npm start"
+  }
+}

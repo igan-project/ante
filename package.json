@@ -112,6 +112,9 @@
   "knip": {
     "ignoreDependencies": [
       "@changesets/cli"
+    ],
+    "ignore": [
+      "templates/**"
     ]
   }
 }
