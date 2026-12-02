@@ -32,8 +32,7 @@ export const preParsePostFormat: yuga.Extension<void> = () => {
 
   yuga.$.parse = function (this: typeof yuga.$, config, timeZone) {
     if (typeof config.parsable === "string") {
-      const name = config.locale ? yuga.locale(config.locale, undefined, true) : yuga.locale();
-      const preparse = name && yuga.locales[name]?.preparse;
+      const { preparse } = yuga.$.localeOf(config);
 
       if (preparse) config = { ...config, parsable: preparse(config.parsable) };
     }
@@ -41,10 +40,19 @@ export const preParsePostFormat: yuga.Extension<void> = () => {
     return parse.call(this, config, timeZone);
   };
 
-  Yuga.prototype.format = function (this: yuga.Yuga, template) {
-    const { postformat } = yuga.locales[this.locale()] ?? {};
-    const result = format.call(this, template);
+  // NOTE: Formats can call `format` again (`LT`, `L`, …), `postformat` only applies to the
+  // outermost result, or it would run twice on the same text.
+  let depth = 0;
 
-    return postformat ? postformat(result) : result;
+  Yuga.prototype.format = function (this: yuga.Yuga, template) {
+    depth++;
+
+    try {
+      const result = format.call(this, template);
+
+      return depth === 1 ? (yuga.$.localeOf(this).postformat?.(result) ?? result) : result;
+    } finally {
+      depth--;
+    }
   };
 };

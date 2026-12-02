@@ -1,3 +1,4 @@
+import { localizedFormat } from "@/extension/localized-format/index.js";
 import { preParsePostFormat } from "@/extension/pre-parse-post-format/index.js";
 import { yuga } from "@/index.js";
 import dayjs from "dayjs";
@@ -23,6 +24,7 @@ const dayjsLocale = {
 
 beforeAll(() => {
   yuga.extend(preParsePostFormat);
+  yuga.extend(localizedFormat);
   yuga.locale({ ...dayjsLocale, ordinal: (n: number) => n }, undefined, true);
   dayjs.locale(<Parameters<typeof dayjs.locale>[0]>(<unknown>dayjsLocale), undefined, true);
 });
@@ -61,6 +63,26 @@ describe("preParsePostFormat", () => {
       expect(yuga("٢٠٢٤-٠٥-١٥").valueOf()).toBe(new Date(2024, 4, 15).getTime());
     } finally {
       yuga.locale("en");
+    }
+  });
+
+  it("should apply postformat once when a token formats again (localized formats)", () => {
+    yuga.locale(
+      {
+        ...dayjsLocale,
+        ordinal: (n: number) => n,
+        name: "wrap",
+        postformat: (output) => `(${output})`,
+      },
+      undefined,
+      true
+    );
+
+    for (const template of ["LT", "L", "LLL", "LT [and] L"]) {
+      const result = yuga("2024-05-15T10:20:30").locale("wrap").format(template);
+
+      expect(result.startsWith("(") && result.endsWith(")")).toBe(true);
+      expect(result.slice(1, -1)).not.toMatch(/[()]/);
     }
   });
 });
