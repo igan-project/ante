@@ -1,9 +1,9 @@
-// cspell:ignore heures heure Stunden dans avant mois
+// cspell:ignore heures heure Stunden dans mois
 import { relativeTime, relativeWords } from "@/extension/relative-time/index.js";
 import { yuga } from "@/index.js";
 import dayjs from "dayjs";
 import dayjsRelativeTime from "dayjs/plugin/relativeTime.js";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 yuga.extend(relativeTime);
 dayjs.extend(dayjsRelativeTime);
@@ -41,8 +41,16 @@ describe("relativeTime (en, against Day.js)", () => {
     }
   }
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("Should be relative to now", () => {
-    for (const ms of [0, 1e3, 3e4, 9e4, 36e5, 2e8, 4e9, 4e10]) {
+    // NOTE: Fake timers, 90 seconds is on a rounding boundary and both libraries read the clock.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2024-05-15T10:20:30.250"));
+
+    for (const ms of [0, 1e3, 3e4, 9e4, 36e5, 2e8, 4e9, 4e10, 9e10]) {
       for (const sign of [-1, 1]) {
         const at = Date.now() + sign * ms;
 
@@ -145,7 +153,7 @@ describe("relativeTime other locales", () => {
       ordinal: String,
       relativeTime: {
         future: "dans %s",
-        past: () => "avant",
+        past: (words) => `il y a ${words}`,
         s: "un instant",
         m: "une minute",
         mm: (count, _, key) => `${count}${key}`,
@@ -160,9 +168,10 @@ describe("relativeTime other locales", () => {
       },
     });
 
-    expect(at("test-rel").from(yuga(base).add(10, "second"))).toBe("avant");
+    expect(at("test-rel").from(yuga(base).add(10, "second"))).toBe("il y a un instant");
     expect(at("test-rel").to(yuga(base).add(10, "minute"))).toBe("dans 10mm");
     expect(at("test-rel").to(yuga(base).add(3, "day"), true)).toBe("3 j");
+    expect(at("test-rel").from(yuga(base).add(3, "hour"))).toBe("il y a 3 h");
   });
 
   it("Should fall back to English for locales Intl can't build", () => {
