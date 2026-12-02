@@ -243,6 +243,23 @@ yugajs exposes its internals through `yuga.$` (`zone`, `parse`, `cascade`, `shor
 
 Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale) => …)`: Day.js plugins do it by wrapping `format`. A token that stands for a template in each locale (`LT`) formats it with `instance.format(template)`, and parsing plugins wrap `yuga.$.parse`.
 
+## Advanced format extension
+
+`yugajs/extension/advanced-format` adds the rest of Day.js's `advancedFormat` tokens (`yuga.extend(advancedFormat)`), compared against Day.js with its `utc`, `timezone`, `weekOfYear`, `isoWeek` and `weekYear` plugins.
+
+| Token  | Formats                                                         |
+| ------ | --------------------------------------------------------------- |
+| `X`    | Unix seconds                                                    |
+| `x`    | Unix milliseconds                                               |
+| `k kk` | The hour from 1 to 24                                           |
+| `wo`   | The ordinal week of the locale (`20th`)                         |
+| `gggg` | The year of the locale's week (Dec 30, 2024 is in 2025)         |
+| `GGGG` | The year of the ISO week                                        |
+| `z`    | The time zone's short name (`EDT`), always in `en-US`           |
+| `zzz`  | The time zone's long name (`Eastern Daylight Time`), in `en-US` |
+
+`z` of a `utc()` instance is `UTC`, Day.js's is the system's time zone name (it only knows the zone of `tz()`).
+
 ## Intentional differences
 
 1. `toString()` returns the local string in the instance's time zone (Day.js's is `toUTCString()`).
