@@ -422,6 +422,31 @@ describe("month names in a date", () => {
     }
   });
 
+  it.each([
+    ["ru", "DD.MMM", "15.май"],
+    ["ru", "DD.MM", "15.05"],
+    ["ru", "D MMMM", "15 мая"],
+    // NOTE: Intl's short months of uk end with a period (see the table below), so no `DD.MMM`.
+    ["uk", "DD.MM", "15.05"],
+    ["uk", "D MMMM", "15 травня"],
+  ] as const)("should keep Day.js's %s result for %s", (name, template, expected) => {
+    const dayjsLocale = dayjsLocales[name];
+
+    expect(yuga("2024-05-15").locale(name).format(template)).toBe(
+      dayjs("2024-05-15").locale(dayjsLocale).format(template)
+    );
+    expect(yuga("2024-05-15").locale(name).format(template)).toBe(expected);
+  });
+
+  it.each(["ru", "uk"] as const)("should differ from Day.js's %s only after `D.`", (name) => {
+    expect(yuga("2024-05-15").locale(name).format("D. MMMM")).toBe(
+      name === "ru" ? "15. мая" : "15. травня"
+    );
+    expect(dayjs("2024-05-15").locale(dayjsLocales[name]).format("D. MMMM")).toBe(
+      name === "ru" ? "15. май" : "15. травень"
+    );
+  });
+
   // NOTE: Moment.js's sk has no names used in a date, its cs and pl only match `D.` and a space.
   it.each(["cs", "pl"] as const)(
     "should use them after a day and a period, the same as Moment.js's %s",
