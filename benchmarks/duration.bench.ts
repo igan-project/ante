@@ -5,7 +5,7 @@ import { Duration } from "luxon";
 // imports `yugajs` (the built bundle here), the same instance as `libraries`.
 import { duration } from "../src/plugin/duration/index.js";
 import { describe, test } from "vitest";
-import { compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, fixtures, libraries } from "./libraries.js";
 
 const { yuga, dayjs } = libraries;
 const { date } = fixtures;
@@ -22,8 +22,8 @@ describe("Duration", () => {
   const dayjsDate = dayjs(date);
 
   test(
-    "from milliseconds",
-    compare({
+    "from milliseconds (×100)",
+    batch({
       yugajs: () => yuga.duration(90_061_001),
       dayjs: () => dayjs.duration(90_061_001),
       luxon: () => Duration.fromMillis(90_061_001),
@@ -49,8 +49,8 @@ describe("Duration", () => {
   );
 
   test(
-    "hours()",
-    compare({
+    "hours() (×100)",
+    batch({
       yugajs: () => yugaDuration.hours(),
       dayjs: () => dayjsValue.hours(),
       luxon: () => luxonDuration.hours,
@@ -58,8 +58,8 @@ describe("Duration", () => {
   );
 
   test(
-    "asMinutes()",
-    compare({
+    "asMinutes() (×100)",
+    batch({
       yugajs: () => yugaDuration.asMinutes(),
       dayjs: () => dayjsValue.asMinutes(),
       luxon: () => luxonDuration.as("minutes"),
@@ -85,8 +85,8 @@ describe("Duration", () => {
   );
 
   test(
-    "toISOString",
-    compare({
+    "toISOString (×100)",
+    batch({
       yugajs: () => yugaDuration.toISOString(),
       dayjs: () => dayjsValue.toISOString(),
       luxon: () => luxonDuration.toISO(),

@@ -1,5 +1,5 @@
 import { describe, test } from "vitest";
-import { compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
 const { date, later, zone } = fixtures;
@@ -14,14 +14,15 @@ describe("Comparison", () => {
   const momentDate = moment(date);
   const momentLater = moment(later);
 
-  test("isBefore", async ({ bench }) => {
-    await bench.compare(
-      bench("yugajs", () => yugaDate.isBefore(yugaLater)),
-      bench("dayjs", () => dayjsDate.isBefore(dayjsLater)),
-      bench("luxon", () => luxonDate < luxonLater),
-      bench("moment", () => momentDate.isBefore(momentLater))
-    );
-  });
+  test(
+    "isBefore (×100)",
+    batch({
+      yugajs: () => yugaDate.isBefore(yugaLater),
+      dayjs: () => dayjsDate.isBefore(dayjsLater),
+      luxon: () => luxonDate < luxonLater,
+      moment: () => momentDate.isBefore(momentLater),
+    })
+  );
 
   test("isSame by unit", async ({ bench }) => {
     await bench.compare(
@@ -41,8 +42,8 @@ describe("Comparison", () => {
   const momentFrench = momentDate.clone().locale("fr");
 
   test(
-    "isAfter",
-    compare({
+    "isAfter (×100)",
+    batch({
       yugajs: () => yugaDate.isAfter(yugaLater),
       dayjs: () => dayjsDate.isAfter(dayjsLater),
       luxon: () => luxonDate > luxonLater,
@@ -51,8 +52,8 @@ describe("Comparison", () => {
   );
 
   test(
-    "isSame",
-    compare({
+    "isSame (×100)",
+    batch({
       yugajs: () => yugaDate.isSame(yugaLater),
       dayjs: () => dayjsDate.isSame(dayjsLater),
       luxon: () => +luxonDate === +luxonLater,
@@ -125,14 +126,14 @@ describe("Comparison", () => {
     compare({
       yugajs: () => yugaDate.isSameOrAfter(yugaLater, "day"),
       dayjs: () => dayjsDate.isSameOrAfter(dayjsLater, "day"),
-      luxon: () => luxonDate.endOf("day") >= luxonLater,
+      luxon: () => luxonDate >= luxonLater.startOf("day"),
       moment: () => momentDate.isSameOrAfter(momentLater, "day"),
     })
   );
 
   test(
-    "isBefore a Date",
-    compare({
+    "isBefore a Date (×100)",
+    batch({
       yugajs: () => yugaDate.isBefore(later),
       dayjs: () => dayjsDate.isBefore(later),
       luxon: () => luxonDate < DateTime.fromJSDate(later),
@@ -151,8 +152,8 @@ describe("Comparison", () => {
   );
 
   test(
-    "isBefore invalid",
-    compare({
+    "isBefore invalid (×100)",
+    batch({
       yugajs: () => yugaDate.isBefore(null),
       dayjs: () => dayjsDate.isBefore(null),
       moment: () => momentDate.isBefore(null),

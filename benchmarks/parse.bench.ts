@@ -1,5 +1,5 @@
 import { describe, test } from "vitest";
-import { compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
 const { date, iso, zone } = fixtures;
@@ -14,25 +14,27 @@ describe("Parsing", () => {
     );
   });
 
-  test("Date", async ({ bench }) => {
-    await bench.compare(
-      bench("yugajs", () => yuga(date)),
-      bench("dayjs", () => dayjs(date)),
-      bench("luxon", () => DateTime.fromJSDate(date)),
-      bench("moment", () => moment(date))
-    );
-  });
+  test(
+    "Date (×100)",
+    batch({
+      yugajs: () => yuga(date),
+      dayjs: () => dayjs(date),
+      luxon: () => DateTime.fromJSDate(date),
+      moment: () => moment(date),
+    })
+  );
 
-  test("timestamp", async ({ bench }) => {
-    const timestamp = +date;
+  const timestamp = +date;
 
-    await bench.compare(
-      bench("yugajs", () => yuga(timestamp)),
-      bench("dayjs", () => dayjs(timestamp)),
-      bench("luxon", () => DateTime.fromMillis(timestamp)),
-      bench("moment", () => moment(timestamp))
-    );
-  });
+  test(
+    "timestamp (×100)",
+    batch({
+      yugajs: () => yuga(timestamp),
+      dayjs: () => dayjs(timestamp),
+      luxon: () => DateTime.fromMillis(timestamp),
+      moment: () => moment(timestamp),
+    })
+  );
 
   test("ISO 8601 string", async ({ bench }) => {
     await bench.compare(
@@ -122,8 +124,8 @@ describe("Parsing", () => {
   );
 
   test(
-    "null (invalid)",
-    compare({
+    "null (invalid) (×100)",
+    batch({
       yugajs: () => yuga(null),
       dayjs: () => dayjs(null),
       luxon: () => DateTime.invalid("null"),
@@ -132,8 +134,8 @@ describe("Parsing", () => {
   );
 
   test(
-    "unix seconds",
-    compare({
+    "unix seconds (×100)",
+    batch({
       yugajs: () => yuga.unix(1715767230),
       dayjs: () => dayjs.unix(1715767230),
       luxon: () => DateTime.fromSeconds(1715767230),
@@ -149,10 +151,12 @@ describe("Parsing", () => {
     })
   );
 
+  const plainDate = Temporal.PlainDate.from("2024-05-15");
+
   test(
     "Temporal.PlainDate",
     compare({
-      yugajs: () => yuga(Temporal.PlainDate.from("2024-05-15")),
+      yugajs: () => yuga(plainDate),
       luxon: () => DateTime.fromObject({ year: 2024, month: 5, day: 15 }),
     })
   );
