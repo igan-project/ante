@@ -12,6 +12,11 @@ const resolve = {
     // NOTE: Extensions and plugins import `yugajs`, the source (not `dist`) and the same instance the
     // tests import through `@/`.
     { find: /^yugajs$/, replacement: fromRoot("src/index.ts") },
+    // NOTE: Extensions and plugins can import each other (`yugajs/extension/localized-format`).
+    {
+      find: /^yugajs\/(extension|plugin)\/(.+)$/,
+      replacement: `${fromRoot("src")}/$1/$2/index.ts`,
+    },
     {
       find: /^@\/(.+)\.js$/,
       replacement: `${fromRoot("src")}/$1`,

@@ -3,6 +3,7 @@ import {
   fieldsAt,
   fromWall,
   isYuga,
+  shortUnit,
   mayBeUTC,
   isUndefined,
   offsetMinutes,
@@ -303,6 +304,8 @@ export const strictFormat = (input: unknown, format: string): string => {
 
 export const utils: yuga.Utils = {
   short: <yuga.Utils["short"]>(<unknown>shortUnits),
+  unit: shortUnit,
+  localeOf: (that) => locales[isYuga(that) ? that.$locale : localeNameOf(that)] ?? en,
   wall: { y: 0, M: 1, D: 2, h: 3, m: 4, s: 5, ms: 6 } as const,
   weekOfYear,
   // NOTE: Longer tokens must come before shorter tokens that share their prefix (`YYYY` before `YY`),

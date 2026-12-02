@@ -150,6 +150,26 @@ describe("Factory", () => {
       expect(yuga.unix(1715767230).locale()).toBe("fr");
     });
   });
+
+  describe("Extension helpers", () => {
+    it("should normalize units the same as the methods", () => {
+      expect(yuga.$.unit("Days")).toBe("d");
+      expect(yuga.$.unit("M")).toBe("M");
+      expect(yuga.$.unit("month")).toBe("M");
+      expect(yuga.$.unit("ms")).toBe("ms");
+      expect(yuga.$.unit("fortnight")).toBeUndefined();
+    });
+
+    it("should find the locale of instances and configs", () => {
+      yuga.locale("de");
+
+      expect(yuga.$.localeOf(yuga().locale("fr"))).toBe(yuga.locales["fr"]);
+      expect(yuga.$.localeOf(yuga())).toBe(yuga.locales["de"]);
+      expect(yuga.$.localeOf({ locale: "ja" })).toBe(yuga.locales["ja"]);
+      expect(yuga.$.localeOf({ parsable: yuga().locale("fr") })).toBe(yuga.locales["fr"]);
+      expect(yuga.$.localeOf({})).toBe(yuga.locales["de"]);
+    });
+  });
 });
 
 describe("Format parsing", () => {

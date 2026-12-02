@@ -58,6 +58,20 @@ declare module "yugajs" {
       };
 
       /**
+       * The short unit of any unit spelling, case-insensitively (`"Days"` is `"d"`, `"M"` is
+       * `"M"`), `undefined` when unknown. The same normalization as `add`, `startOf`, `get`… (see
+       * `short`).
+       */
+      readonly unit: (name: string) => Unit.Short | undefined;
+
+      /**
+       * The locale of an instance, or of a config (its `locale`, the locale of the instance it
+       * parses, or the global one), `en` when unknown. Extensions use it rather than looking
+       * locales up.
+       */
+      readonly localeOf: (that: Yuga | Config) => Locale;
+
+      /**
        * The week of the year of an instance, for weeks starting on `weekStart` (0 is Sunday) whose
        * first week of the year has at least `yearStart` days in it (a locale's `weekStart` and
        * `yearStart`, ISO weeks are 1 and 4). `NaN` when invalid.
