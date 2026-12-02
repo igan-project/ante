@@ -1,4 +1,4 @@
-import type { yuga as yugaType } from "yugajs";
+import { Yuga, type yuga as yugaType } from "yugajs";
 import { localeDataExtension } from "yugajs/extension/locale-data";
 
 declare module "yugajs" {
@@ -68,57 +68,37 @@ declare module "yugajs" {
 export const localeData: yugaType.Plugin<undefined> = (_, yuga) => {
   yuga.extend(localeDataExtension);
 
-  const data = () => yuga().localeData();
+  // NOTE: Called on a config, `localeData` is the global locale's, no instance is created.
+  yuga.localeData = () => Yuga.prototype.localeData.call(<Yuga>{});
 
-  // NOTE: Day.js's static methods ignore their arguments (an instance), unlike the instance's ones.
-  yuga.localeData = () => {
-    const { firstDayOfWeek, longDateFormat, meridiem, ordinal } = data();
+  (["months", "monthsShort", "weekdays", "weekdaysShort", "weekdaysMin"] as const).forEach(
+    (name) => {
+      yuga[name] = (localeOrder?: boolean) => {
+        const data = yuga.localeData();
+        const list = data[name]();
 
-    return {
-      firstDayOfWeek,
-      longDateFormat,
-      meridiem,
-      ordinal,
-      months: <yugaType.LocaleData["months"]>(() => yuga.months()),
-      monthsShort: <yugaType.LocaleData["monthsShort"]>(() => yuga.monthsShort()),
-      weekdays: <yugaType.LocaleData["weekdays"]>(() => yuga.weekdays()),
-      weekdaysShort: <yugaType.LocaleData["weekdaysShort"]>(() => yuga.weekdaysShort()),
-      weekdaysMin: <yugaType.LocaleData["weekdaysMin"]>(() => yuga.weekdaysMin()),
-    };
-  };
-
-  yuga.months = () => data().months();
-
-  yuga.monthsShort = () => data().monthsShort();
-
-  /**
-   * The weekday names, rotated to start on the locale's first day with `localeOrder`.
-   */
-  const weekdaysOf = (key: "weekdays" | "weekdaysShort" | "weekdaysMin", localeOrder?: boolean) => {
-    const { [key]: names, firstDayOfWeek } = data();
-    const list = names();
-
-    return localeOrder ? list.map((__, index) => list[(index + firstDayOfWeek()) % 7]!) : list;
-  };
-
-  yuga.weekdays = (localeOrder) => weekdaysOf("weekdays", localeOrder);
-
-  yuga.weekdaysShort = (localeOrder) => weekdaysOf("weekdaysShort", localeOrder);
-
-  yuga.weekdaysMin = (localeOrder) => weekdaysOf("weekdaysMin", localeOrder);
+        // NOTE: Starting on the locale's first day of the week, Day.js's `localeOrder`.
+        return localeOrder ? list.map((__, at) => list[(at + data.firstDayOfWeek()) % 7]!) : list;
+      };
+    }
+  );
 
   yuga.updateLocale = (name, partial) => {
-    const locale = yuga.locales[name.toLowerCase()];
+    const key = name.toLowerCase();
+    const locale = yuga.locales[key];
 
     if (!locale) return undefined;
 
-    for (const [key, value] of Object.entries(partial)) {
-      const own = (<Record<string, unknown>>(<unknown>locale))[key];
+    // NOTE: A new locale object replaces the old one (instances look it up by name), so the caches
+    // keyed by the locale (localized formats, meridiems) start over. Its own properties are copied
+    // as they are, `Intl` locales' lazy names stay lazy (getters), and their getters are replaced
+    // by the update, so a name list is never assigned.
+    const updated = Object.defineProperties({}, Object.getOwnPropertyDescriptors(locale));
 
-      // NOTE: `Intl` locales' names are getters on the locale (replaced by plain properties on
-      // their first read), assigning to them throws, so every key is defined. A merged object is a
-      // new one, so caches keyed by it (`formats`) start over.
-      Object.defineProperty(locale, key, {
+    for (const [property, value] of Object.entries(partial)) {
+      const own = (<Record<string, unknown>>(<unknown>locale))[property];
+
+      Object.defineProperty(updated, property, {
         value:
           own &&
           value &&
@@ -134,11 +114,11 @@ export const localeData: yugaType.Plugin<undefined> = (_, yuga) => {
 
       // NOTE: The month names used in a date (Russian's genitive) are `Intl`'s, new standalone names
       // are used there too.
-      if ((key === "months" || key === "monthsShort") && `$${key}` in locale) {
-        Object.defineProperty(locale, `$${key}`, { value: undefined, writable: true });
+      if ((property === "months" || property === "monthsShort") && `$${property}` in updated) {
+        Object.defineProperty(updated, `$${property}`, { value: undefined, writable: true });
       }
     }
 
-    return locale;
+    return (yuga.locales[key] = <yugaType.Locale>updated);
   };
 };

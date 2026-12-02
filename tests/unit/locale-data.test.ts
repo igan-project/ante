@@ -1,3 +1,4 @@
+import { localizedFormat } from "@/extension/localized-format/index.js";
 import { yuga } from "@/index.js";
 import { localeData } from "@/plugin/locale-data/index.js";
 import dayjs from "dayjs";
@@ -18,6 +19,7 @@ const names = ["months", "monthsShort", "weekdays", "weekdaysShort", "weekdaysMi
 const date = "2024-05-15T10:20:30";
 
 beforeAll(() => {
+  yuga.extend(localizedFormat);
   yuga.plug(localeData);
 });
 
@@ -202,8 +204,9 @@ describe("updateLocale against Day.js", () => {
       weekStart: 1,
       ordinal: <never>((number: number) => `${number}!`),
     });
-    expect(result).toBe(yuga.en);
-    expect(yuga.en.months).toEqual(custom.months);
+    expect(result).toBe(yuga.locales["en"]);
+    expect(result).not.toBe(yuga.en);
+    expect(yuga.locales["en"]!.months).toEqual(custom.months);
     expect(yuga(date).format("MMMM dddd")).toBe(dayjs(date).format("MMMM dddd"));
     expect(yuga.localeData().ordinal(5)).toBe("5!");
     expect(yuga(date).startOf("week").format("YYYY-MM-DD")).toBe(
@@ -232,13 +235,31 @@ describe("updateLocale against Day.js", () => {
     yuga.updateLocale("en", { formats: { LTS: "HH:mm:ss" } });
     dayjs.updateLocale("en", { formats: { LT: "HH:mm" } });
     dayjs.updateLocale("en", { formats: { LTS: "HH:mm:ss" } });
-    expect(yuga.en.formats).toEqual({ LT: "HH:mm", LTS: "HH:mm:ss" });
+    expect(yuga.locales["en"]!.formats).toEqual({ LT: "HH:mm", LTS: "HH:mm:ss" });
     expect(yuga(date).format("LT LTS")).toBe(dayjs(date).format("LT LTS"));
     expect(yuga.localeData().longDateFormat("LT")).toBe("HH:mm");
     // NOTE: `formats` of other tokens stay `en`'s.
     expect(yuga.localeData().longDateFormat("L")).toBe("MM/DD/YYYY");
     yuga.updateLocale("en", { formats: undefined });
     expect(yuga(date).format("LT")).toBe("10:20 AM");
+  });
+
+  it("should format and parse with a meridiem set after the locale was used", () => {
+    expect(yuga("2024-05-15 3 PM", "YYYY-MM-DD h A").hour()).toBe(15);
+    expect(yuga(date).format("A")).toBe("AM");
+    yuga.updateLocale("en", {
+      meridiem: (hour) => (hour < 12 ? "morning" : "evening"),
+    });
+    expect(yuga(date).format("A")).toBe("morning");
+    expect(yuga("2024-05-15 3 evening", "YYYY-MM-DD h A").hour()).toBe(15);
+    expect(yuga("2024-05-15 3 morning", "YYYY-MM-DD h A").hour()).toBe(3);
+  });
+
+  it("should not create instances for the global names", () => {
+    const list = yuga.localeData().months();
+
+    expect(list).toEqual(yuga.months());
+    expect(yuga.localeData().firstDayOfWeek()).toBe(0);
   });
 
   it("should do nothing for a locale that isn't loaded, like Day.js", () => {

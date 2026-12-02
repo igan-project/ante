@@ -1,5 +1,5 @@
 import { yuga } from "yugajs";
-import { localizedFormat, templateFor } from "yugajs/extension/localized-format";
+import { templateFor } from "yugajs/extension/localized-format";
 
 declare module "yugajs" {
   export namespace yuga {
@@ -72,22 +72,74 @@ declare module "yugajs" {
 }
 
 /**
- * The names of a list, the locale's own or the long ones cut to a length (Day.js's `getShort`).
- * Always a copy.
+ * The accessors of the names, by method: the locale's own list, the long list it is cut from, the
+ * length to cut it to, and the token of an instance's name.
  */
-const namesOf = (
-  locale: yuga.Locale,
-  own: "monthsShort" | "weekdaysShort" | "weekdaysMin" | undefined,
-  long: "months" | "weekdays",
-  length: number
-): string[] =>
-  own && locale[own]
-    ? [...locale[own]]
-    : locale[long].map((name) => (own ? name.slice(0, length) : name));
+const accessors = {
+  months: ["months", "months", 0, "MMMM"],
+  monthsShort: ["monthsShort", "months", 3, "MMM"],
+  weekdays: ["weekdays", "weekdays", 0, "dddd"],
+  weekdaysShort: ["weekdaysShort", "weekdays", 3, "ddd"],
+  weekdaysMin: ["weekdaysMin", "weekdays", 2, "dd"],
+} as const;
+
+// NOTE: perf, a class with its methods on the prototype, a call only creates one small object.
+class Data implements yuga.LocaleData {
+  declare months: yuga.LocaleData["months"];
+  declare monthsShort: yuga.LocaleData["monthsShort"];
+  declare weekdays: yuga.LocaleData["weekdays"];
+  declare weekdaysShort: yuga.LocaleData["weekdaysShort"];
+  declare weekdaysMin: yuga.LocaleData["weekdaysMin"];
+
+  constructor(
+    readonly $locale: yuga.Locale,
+    readonly $global: boolean
+  ) {}
+
+  firstDayOfWeek(): number {
+    return this.$locale.weekStart ?? 0;
+  }
+
+  longDateFormat(token: string): string | undefined {
+    return /^(LTS?|L{1,4})$/i.test(token) ? templateFor(this.$locale, token) : undefined;
+  }
+
+  meridiem(hour: number, minute: number, isLowercase: boolean): string {
+    const period = hour < 12 ? "AM" : "PM";
+
+    return this.$locale.meridiem
+      ? this.$locale.meridiem(hour, minute, isLowercase)
+      : isLowercase
+        ? period.toLowerCase()
+        : period;
+  }
+
+  ordinal(number: number, token?: string): string | number {
+    return this.$locale.ordinal(number, token);
+  }
+}
+
+Object.entries(accessors).forEach(([name, [own, long, length, token]]) => {
+  (<Record<string, unknown>>(<unknown>Data.prototype))[name] = function (
+    this: Data,
+    instance?: yuga.Yuga
+  ) {
+    // NOTE: Day.js's global `months(instance)` ignores the instance, the same as `yuga.months`.
+    if (instance && !this.$global) return instance.format(token);
+
+    const names = this.$locale[own];
+
+    // NOTE: Always a copy, a locale's list isn't handed out.
+    return names ? [...names] : this.$locale[long].map((full) => full.slice(0, length));
+  };
+});
 
 /**
- * Day.js's `localeData` instance method. Also installs `yugajs/extension/localized-format`, for
- * `longDateFormat`.
+ * Day.js's `localeData` instance method. `longDateFormat` reads the templates of
+ * `yugajs/extension/localized-format` (install it for the `LT`… format tokens).
+ *
+ * NOTE: Called on a config (`{}`, the global locale), it is the global locale's data without an
+ * instance, `yugajs/plugin/locale-data` uses it for `yuga.localeData()`.
  *
  * ```ts
  * import { localeDataExtension } from "yugajs/extension/locale-data";
@@ -97,45 +149,7 @@ const namesOf = (
  * ```
  */
 export const localeDataExtension: yuga.Extension<undefined> = (_, Yuga) => {
-  yuga.extend(localizedFormat);
-
   Yuga.prototype.localeData = function (this: yuga.Yuga): yuga.LocaleData {
-    const locale = yuga.locales[this.locale()] ?? yuga.en;
-
-    return {
-      months: <yuga.LocaleData["months"]>(
-        ((instance?: yuga.Yuga) =>
-          instance ? instance.format("MMMM") : namesOf(locale, undefined, "months", 0))
-      ),
-      monthsShort: <yuga.LocaleData["monthsShort"]>(
-        ((instance?: yuga.Yuga) =>
-          instance ? instance.format("MMM") : namesOf(locale, "monthsShort", "months", 3))
-      ),
-      weekdays: <yuga.LocaleData["weekdays"]>(
-        ((instance?: yuga.Yuga) =>
-          instance ? instance.format("dddd") : namesOf(locale, undefined, "weekdays", 0))
-      ),
-      weekdaysShort: <yuga.LocaleData["weekdaysShort"]>(
-        ((instance?: yuga.Yuga) =>
-          instance ? instance.format("ddd") : namesOf(locale, "weekdaysShort", "weekdays", 3))
-      ),
-      weekdaysMin: <yuga.LocaleData["weekdaysMin"]>(
-        ((instance?: yuga.Yuga) =>
-          instance ? instance.format("dd") : namesOf(locale, "weekdaysMin", "weekdays", 2))
-      ),
-      firstDayOfWeek: () => locale.weekStart ?? 0,
-      longDateFormat: (token) =>
-        /^(LTS?|L{1,4})$/i.test(token) ? templateFor(locale, token) : undefined,
-      meridiem: (hour, minute, isLowercase) => {
-        const period = hour < 12 ? "AM" : "PM";
-
-        return locale.meridiem
-          ? locale.meridiem(hour, minute, isLowercase)
-          : isLowercase
-            ? period.toLowerCase()
-            : period;
-      },
-      ordinal: (number, token) => locale.ordinal(number, token),
-    };
+    return new Data(yuga.$.localeOf(this), !yuga.isYuga(this));
   };
 };

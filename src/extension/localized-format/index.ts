@@ -99,27 +99,9 @@ const derive = (name: string, token: string): string => {
 };
 
 /**
- * The templates of each locale, by token, with the `formats` they were read from.
- *
- * NOTE: `updateLocale` replaces `formats` (never mutates it), so a changed locale starts over.
+ * The templates of each locale, by token.
  */
-const resolved = new WeakMap<
-  yuga.Locale,
-  { formats: yuga.Locale["formats"]; templates: Formats; expanded: Formats }
->();
-
-/**
- * The cached templates and expanded formats of a locale.
- */
-const cacheOf = (locale: yuga.Locale) => {
-  let cache = resolved.get(locale);
-
-  if (!cache || cache.formats !== locale.formats) {
-    resolved.set(locale, (cache = { formats: locale.formats, templates: {}, expanded: {} }));
-  }
-
-  return cache;
-};
+const resolved = new WeakMap<yuga.Locale, Formats>();
 
 /**
  * The template of a token in a locale: its own `formats`, `en`'s, or `Intl`'s. A short form is its
@@ -128,7 +110,10 @@ const cacheOf = (locale: yuga.Locale) => {
  * Used by `yugajs/extension/locale-data` (`longDateFormat`).
  */
 export const templateFor = (locale: yuga.Locale, token: string): string => {
-  const { templates } = cacheOf(locale);
+  let templates = resolved.get(locale);
+
+  if (!templates) resolved.set(locale, (templates = {}));
+
   const cached = templates[token];
 
   if (cached) return cached;
@@ -148,6 +133,11 @@ export const templateFor = (locale: yuga.Locale, token: string): string => {
     (_, text?: string, short?: string) => text ?? short!.slice(1)
   ));
 };
+
+/**
+ * The formats already expanded, by locale.
+ */
+const expanded = new WeakMap<yuga.Locale, Record<string, string>>();
 
 const REGEX_TOKEN = /(\[[^\]]+])|(LTS?|l{1,4}|L{1,4})/g;
 
@@ -183,10 +173,12 @@ export const localizedFormat = (): void => {
       // NOTE: The locale of a string parsable is the same as core's (`localeNameOf`).
       const locale =
         yuga.locales[(preset && yuga.locale(preset, undefined, true)) || yuga.locale()] ?? yuga.en;
-      const formats = cacheOf(locale).expanded;
+      const formats = expanded.get(locale) ?? {};
       const result = (formats[format] ??= format.replace(REGEX_TOKEN, (token, text?: string) =>
         text ? token : templateFor(locale, token)
       ));
+
+      expanded.set(locale, formats);
 
       if (result !== format) config = { ...config, format: result };
     }
