@@ -646,8 +646,8 @@ describe("Time zone conversions", () => {
     expect(yuga().tz("asia/tokyo").tz()).toBe("Asia/Tokyo");
     expect(yuga().tz("utc").tz()).toBe("UTC");
     expect(yuga().tz("+0530").tz()).toBe("+05:30");
-    // NOTE: Ids are kept the way Temporal keeps them, links included.
-    for (const zone of ["Etc/UTC", "Asia/Calcutta", "US/Eastern", "GMT"]) {
+    // NOTE: Ids are kept the way Temporal keeps them, links included (except the names of UTC).
+    for (const zone of ["Asia/Calcutta", "US/Eastern"]) {
       const expected = new Temporal.ZonedDateTime(0n, zone);
       const instance = yuga(Date.UTC(2024, 4, 15, 10), { zone });
 

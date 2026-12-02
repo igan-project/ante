@@ -180,6 +180,7 @@ export const describeSanity = (module: typeof Module): void => {
         "plug",
         "tz",
         "unix",
+        "utc",
       ]);
       expect(yuga.Ls).toBe(yuga.locales);
       expect(yuga.locales["en"]).toBe(yuga.en);
@@ -215,6 +216,7 @@ export const describeSanity = (module: typeof Module): void => {
         "isSame",
         "isSameOrAfter",
         "isSameOrBefore",
+        "isUTC",
         "isValid",
         "local",
         "locale",
@@ -223,6 +225,7 @@ export const describeSanity = (module: typeof Module): void => {
         "minute",
         "month",
         "ms",
+        "offsetName",
         "q",
         "quarter",
         "s",

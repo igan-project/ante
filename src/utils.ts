@@ -3,6 +3,7 @@ import {
   fieldsAt,
   fromWall,
   isYuga,
+  mayBeUTC,
   isUndefined,
   offsetMinutes,
   shortUnits,
@@ -14,6 +15,21 @@ import {
 } from "./internal.js";
 import { formatToken } from "./format.js";
 import { current, en, locale, locales, type Formats } from "./locale.js";
+
+/**
+ * The time zone of new instances that don't set one, `undefined` is the system's.
+ */
+let defaultZone: string | undefined;
+
+/**
+ * Sets the time zone of new instances that don't set one (see `yuga.tz.setDefault`).
+ */
+export const setDefaultZone = (zone: string | undefined): void => {
+  const id = isUndefined(zone) ? zone : zoneIdOf(zone);
+
+  // NOTE: perf, the system's own time zone stays `undefined` (the fast path of `Date`).
+  defaultZone = id === Temporal.Now.timeZoneId() ? undefined : id;
+};
 
 /**
  * A compiled format: the regex that matches it, and the token of each capturing group.
@@ -341,12 +357,17 @@ export const utils: yuga.Utils = {
     if (!isUndefined(zone)) return zoneIdOf(zone);
     // NOTE: Most parsables have no time zone of their own, skip the checks for them.
     if (typeof parsable !== "object" || parsable === null || parsable instanceof Date) {
-      return utc ? "UTC" : undefined;
+      return utc ? "UTC" : defaultZone;
     }
     if (isYuga(parsable)) return parsable.$zone;
-    if (parsable instanceof Temporal.ZonedDateTime) return parsable.timeZoneId;
+    if (parsable instanceof Temporal.ZonedDateTime) {
+      const id = parsable.timeZoneId;
 
-    return utc ? "UTC" : undefined;
+      // NOTE: perf, only ids that might be a name of UTC are looked up.
+      return mayBeUTC.test(id) ? zoneIdOf(id) : id;
+    }
+
+    return utc ? "UTC" : defaultZone;
   },
   parse(config, timeZone) {
     const { parsable, format } = config;
