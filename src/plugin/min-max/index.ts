@@ -24,7 +24,9 @@ declare module "yugajs" {
       /**
        * The middle instance by time, the same object that was passed in. With an even count it's
        * the earlier of the two middle ones (so it's always one of the inputs), and the first one on
-       * ties. `null` with no input, and an invalid instance as soon as one input is invalid.
+       * ties (equal instances keep their input order, so the middle one of three equal inputs is
+       * the second). `null` with no input, and an invalid instance as soon as one input is
+       * invalid.
        */
       median(...instances: yugaType.Parsable[]): yugaType.Yuga | null;
       median(instances: yugaType.Parsable[]): yugaType.Yuga | null;
@@ -33,42 +35,53 @@ declare module "yugajs" {
 }
 
 /**
+ * The arguments as a list, spread or a single array.
+ */
+const listOf = (args: unknown[]) =>
+  <yugaType.Parsable[]>(args.length === 1 && Array.isArray(args[0]) ? args[0] : args);
+
+/**
  * Min / max / median of instances, Day.js's `minMax` plugin plus `median`.
  */
 export const minMax: yugaType.Plugin<undefined> = (_, yuga) => {
-  /**
-   * Resolves the arguments (spread or a single array) into instances and picks one, `null` when
-   * there are none. Like Day.js, the last invalid instance wins over everything else.
-   */
-  const pick = (
-    args: unknown[],
-    choose: (instances: yugaType.Yuga[]) => yugaType.Yuga
-  ): yugaType.Yuga | null => {
-    const list = <yugaType.Parsable[]>(
-      (args.length === 1 && Array.isArray(args[0]) ? args[0] : args)
-    );
+  const instanceOf = (item: yugaType.Parsable) => (yuga.isYuga(item) ? item : yuga(item));
 
-    if (!list.length) {
-      return null;
+  /**
+   * The earliest (`-1`) or latest (`1`) one, `null` when there are none. Like Day.js, the last
+   * invalid instance wins over everything else.
+   *
+   * NOTE: perf, one loop that converts lazily; a strict comparison keeps the first one on ties.
+   */
+  const extreme = (args: unknown[], sign: 1 | -1) => {
+    let result: yugaType.Yuga | null = null;
+    let invalid: yugaType.Yuga | undefined;
+
+    for (const item of listOf(args)) {
+      const instance = instanceOf(item);
+
+      // NOTE: `NaN` is the only value not equal to itself.
+      if (instance.$epoch !== instance.$epoch) {
+        invalid = instance;
+      } else if (!result || (instance.$epoch - result.$epoch) * sign > 0) {
+        result = instance;
+      }
     }
 
-    const instances = list.map((item) => (yuga.isYuga(item) ? item : yuga(item)));
-
-    return instances.findLast((instance) => !instance.isValid()) ?? choose(instances);
+    return invalid ?? result;
   };
 
-  // NOTE: Strict comparisons keep the first one on ties.
-  yuga.min = (...args: unknown[]) =>
-    pick(args, (instances) => instances.reduce((a, b) => (b.valueOf() < a.valueOf() ? b : a)));
+  yuga.min = (...args: unknown[]) => extreme(args, -1);
 
-  yuga.max = (...args: unknown[]) =>
-    pick(args, (instances) => instances.reduce((a, b) => (b.valueOf() > a.valueOf() ? b : a)));
+  yuga.max = (...args: unknown[]) => extreme(args, 1);
 
-  // NOTE: `toSorted` is stable, so ties keep their order.
-  yuga.median = (...args: unknown[]) =>
-    pick(
-      args,
-      (instances) =>
-        instances.toSorted((a, b) => a.valueOf() - b.valueOf())[(instances.length - 1) >> 1]!
+  yuga.median = (...args: unknown[]) => {
+    const instances = listOf(args).map(instanceOf);
+
+    // NOTE: `toSorted` is stable, so equal instances keep their input order.
+    return (
+      instances.findLast((instance) => !instance.isValid()) ??
+      instances.toSorted((a, b) => a.$epoch - b.$epoch)[(instances.length - 1) >> 1] ??
+      null
     );
+  };
 };
