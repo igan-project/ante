@@ -232,7 +232,9 @@ export const relativeWords = (
 ): string => {
   const locale = yuga.locales[localeName] ?? yuga.en;
   const strings = stringsOf(locale);
-  const { thresholds = defaultThresholds, rounding: round = Math.round } = config ?? options;
+  const used = config ?? options;
+  const thresholds = used.thresholds ?? defaultThresholds;
+  const round = used.rounding ?? Math.round;
   let result = 0;
   let step = thresholds[0]!;
   let count = 0;
