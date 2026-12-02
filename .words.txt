@@ -26,3 +26,6 @@ yugajs
 Adak
 середу
 середа
+maggio
+Sonntag
+Montag
