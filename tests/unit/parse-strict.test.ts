@@ -222,10 +222,16 @@ describe("added tokens", () => {
       ["2024-05-15 10:20:30.005", "YYYY-MM-DD HH:mm:ss.SSS"],
       ["2024-05-15 10:20:30.99", "YYYY-MM-DD HH:mm:ss.SS"],
     ] as const) {
+      expect(yuga(value, format).isValid()).toBe(true);
       expect(+yuga(value, format)).toBe(day(value, format));
-      expect(+yuga(value, format, true)).toBe(day(value, format, true));
+      // NOTE: Day.js's strict check can't format `S` and `SS`, they are always invalid there.
+      expect(+yuga(value, format, true)).toBe(+yuga(value, format));
     }
 
+    expect(yuga("2024-05-15 10:20:30.5", "YYYY-MM-DD HH:mm:ss.S", true).millisecond()).toBe(500);
+    expect(yuga("2024-05-15 10:20:30.5 x", "YYYY-MM-DD HH:mm:ss.S", true).isValid()).toBe(false);
+    expect(yuga("2024-02-30 10:20:30.5", "YYYY-MM-DD HH:mm:ss.S", true).isValid()).toBe(false);
+    expect(yuga("10:20:30.5", "HH:mm:ss.S").millisecond()).toBe(500);
     expect(yuga("10:20:30.5", "HH:mm:ss.S").millisecond()).toBe(500);
     expect(yuga("10:20:30.05", "HH:mm:ss.SS").millisecond()).toBe(50);
   });
@@ -237,9 +243,15 @@ describe("added tokens", () => {
       ["+2024-05-15", "Y-MM-DD"],
       ["1999", "Y"],
     ] as const) {
+      expect(yuga(value, format).isValid()).toBe(true);
       expect(+yuga(value, format)).toBe(day(value, format));
     }
 
+    expect(yuga("12345-05-15", "Y-MM-DD", true).year()).toBe(12345);
+    expect(yuga("+2024-05-15", "Y-MM-DD", true).year()).toBe(2024);
+    expect(yuga("2024-02-30", "Y-MM-DD", true).isValid()).toBe(false);
+    expect(yuga("1700000000", "X", true).valueOf()).toBe(1.7e12);
+    expect(yuga("1700000000 x", "X", true).isValid()).toBe(false);
     expect(yuga("-2024-05-15", "Y-MM-DD").year()).toBe(-2024);
     expect(yuga("12345-05-15", "Y-MM-DD").year()).toBe(12345);
   });
@@ -252,8 +264,18 @@ describe("added tokens", () => {
       ["2024 52", "YYYY ww"],
       ["2023 30", "YYYY ww"],
     ] as const) {
+      expect(yuga(value, format).isValid()).toBe(true);
       expect(+yuga(value, format)).toBe(day(value, format));
     }
+  });
+
+  it("should move to the week in years 0-99, which stay as written", () => {
+    const value = yuga("0050 10", "YYYY ww");
+
+    expect(value.year()).toBe(50);
+    // NOTE: Week 10 of the year 50, Monday weeks (en's weeks start on Sunday).
+    expect(value.format("ww")).toBe("10");
+    expect(yuga("0050 01", "YYYY ww").format("ww")).toBe("01");
   });
 
   it("should parse an offset with hours only (Z, ZZ)", () => {

@@ -17,7 +17,13 @@ import {
 } from "./internal.js";
 import { current, en, locale, locales } from "./locale.js";
 import { boundsOf, valueOfAdd } from "./manipulate.js";
-import { localeNameOf, utils } from "./utils.js";
+import { localeNameOf, strictFormat, utils } from "./utils.js";
+
+/**
+ * Day.js's strict check, whether the input formats back to itself.
+ */
+const strictOf = (instance: yuga.Yuga, parsable: yuga.Parsable, pattern: string): boolean =>
+  instance.$valid && String(parsable) === instance.format(strictFormat(parsable, pattern));
 
 const yuga = <yuga.Factory>(
   ((
@@ -30,14 +36,25 @@ const yuga = <yuga.Factory>(
     if (typeof options === "object") {
       if (!Array.isArray(options)) return new Yuga({ ...options, parsable });
 
-      // NOTE: The first valid result wins, none is invalid (an empty list too).
-      for (const item of options) {
-        const result = yuga(parsable, item, <string>preset, strict);
+      // NOTE: The first valid result wins, none is invalid (an empty list too). Only the result is
+      // built, formats that don't match are just parsed.
+      const config: yuga.Config = {
+        parsable,
+        locale: typeof preset === "boolean" ? undefined : preset,
+      };
+      const zone = yuga.$.zone(config);
+      const localeName = localeNameOf(config);
 
-        if (result.$valid) return result;
+      for (const item of options) {
+        const epoch = yuga.$.parse({ ...config, format: item }, zone);
+        const result = Yuga.create(epoch, zone, undefined, localeName);
+
+        if (epoch === epoch && (!(preset === true || strict) || strictOf(result, parsable, item))) {
+          return result;
+        }
       }
 
-      return new Yuga({ parsable: null });
+      return Yuga.create(NaN, zone, undefined, localeName);
     }
 
     // NOTE: `yuga(value, format, strict)` has no locale.
@@ -47,8 +64,7 @@ const yuga = <yuga.Factory>(
       locale: typeof preset === "boolean" ? undefined : preset,
     });
 
-    // NOTE: Day.js's strict check, the input must format back to itself.
-    return options && (preset === true || strict) && String(parsable) !== instance.format(options)
+    return options && (preset === true || strict) && !strictOf(instance, parsable, options)
       ? Yuga.create(NaN, instance.$zone, undefined, instance.$locale)
       : instance;
   })

@@ -4,6 +4,7 @@ import {
   fromWall,
   isYuga,
   isUndefined,
+  offsetMinutes,
   shortUnits,
   timeClip,
   weekOfYear,
@@ -17,7 +18,12 @@ import { current, en, locale, locales, type Formats } from "./locale.js";
 /**
  * A compiled format: the regex that matches it, and the token of each capturing group.
  */
-type Parser = [regex: RegExp, tokens: string[]];
+type Parser = [regex: RegExp, tokens: string[], strict: string];
+
+/**
+ * The tokens that are only parsed, `format` can't write them.
+ */
+const PARSE_ONLY = /^(?:S|SS|Y|X|x)$/;
 
 /**
  * Compiled formats, the prototype is `null` so formats such as "constructor" are safe to use.
@@ -33,11 +39,15 @@ const parsers: Record<string, Parser> = Object.create(null);
  */
 const compileFormat = (format: string, tokensMap: Record<string, string>): Parser => {
   const tokens: string[] = [];
+  let strict = "";
   // NOTE: Each bracket, token or other character in turn, tokens come before single characters.
   const source = format.replace(
     new RegExp(`\\[([^\\]]*)]|${Object.keys(tokensMap).join("|")}|[^]`, "g"),
     (part, literal?: string) => {
       const pattern = isUndefined(literal) ? tokensMap[part] : undefined;
+
+      // NOTE: The format for the strict check, the tokens `format` can't write are placeholders.
+      strict += PARSE_ONLY.test(part) ? "[\0]" : part;
 
       if (isUndefined(pattern)) return (literal ?? part).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -47,7 +57,7 @@ const compileFormat = (format: string, tokensMap: Record<string, string>): Parse
     }
   );
 
-  return [new RegExp(`^${source}`), tokens];
+  return [new RegExp(`^${source}`), tokens, strict];
 };
 
 /**
@@ -129,28 +139,18 @@ const monthIndexOf = (name: string, token: string, localeData: Formats) => {
 };
 
 /**
- * The index of a weekday name (`Sunday` is 0), case-insensitively, among the names of the token
- * first (`dd` minimal, `ddd` short, `dddd` long) and the other names second. `-1` when unknown.
+ * Whether a name is one of the locale's weekdays (long, short or minimal), case-insensitively.
+ *
+ * NOTE: Locales without short or minimal names read the first 3 (or 2) letters of the long names.
  */
-const weekdayIndexOf = (name: string, token: string, localeData: yuga.Locale) => {
+const isWeekday = (name: string, { weekdays, weekdaysShort, weekdaysMin }: yuga.Locale) => {
   const lower = name.toLowerCase();
-  const { weekdays, weekdaysShort, weekdaysMin } = localeData;
-  // NOTE: Locales without short or minimal names read the first 3 (or 2) letters of the long names.
-  const by = (length: number) => {
-    const names = length > 2 ? weekdaysShort : weekdaysMin;
 
-    return !length || names
-      ? indexOfName(lower, length ? names : weekdays)
-      : indexOfName(lower, weekdays, length);
-  };
-
-  for (const length of [token === "dd" ? 2 : token === "ddd" ? 3 : 0, 0, 3, 2]) {
-    const index = by(length);
-
-    if (index > -1) return index;
-  }
-
-  return -1;
+  return (
+    indexOfName(lower, weekdays) > -1 ||
+    (weekdaysShort ? indexOfName(lower, weekdaysShort) : indexOfName(lower, weekdays, 3)) > -1 ||
+    (weekdaysMin ? indexOfName(lower, weekdaysMin) : indexOfName(lower, weekdays, 2)) > -1
+  );
 };
 
 /**
@@ -170,48 +170,41 @@ const fromMatch = (
   let pm: boolean | undefined;
   let offset: number | undefined;
   let week: number | undefined;
-  let weekday = false;
 
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]!;
     const raw = match[index + 1] ?? "";
     const value = parseInt(raw, 10);
 
-    if (token === "X" || token === "x") return timeClip(+raw * (token === "X" ? 1e3 : 1));
-    if (token === "A" || token === "a") {
+    const at = tokenIndexes[token];
+
+    if (!isUndefined(at)) {
+      wall[at] = at === 1 ? value - 1 : value;
+    } else if (token === "X" || token === "x") {
+      return timeClip(+raw * (token === "X" ? 1e3 : 1));
+    } else if (token === "A" || token === "a") {
       pm = isAfternoon(raw, localeOf());
 
       if (isUndefined(pm)) return NaN;
     } else if (token === "Z" || token === "ZZ") {
-      // NOTE: "+05:30", "-0800" and "Z" (minutes east of UTC).
-      // NOTE: "+05" (hours only) too.
-      offset =
-        raw === "Z"
-          ? 0
-          : (raw[0] === "-" ? -1 : 1) *
-            (+raw.slice(1, 3) * 60 + (raw.length > 3 ? +raw.slice(-2) : 0));
+      offset = offsetMinutes(raw);
     } else if (token === "MMM" || token === "MMMM") {
       const month = monthIndexOf(raw, token, localeOf());
 
       if (month < 0) return NaN;
       wall[1] = month;
     } else if (token[0] === "d") {
-      weekday = true;
       // NOTE: The weekday doesn't set the date, strict parsing checks it against the date.
-      if (token[1] && weekdayIndexOf(raw, token, localeOf()) < 0) return NaN;
+      if (token[1] && !isWeekday(raw, localeOf())) return NaN;
     } else if (token === "w" || token === "ww") {
       week = value;
-    } else if (token[0] === "S") {
-      // NOTE: "5" is 500ms, "05" is 50ms and "005" is 5ms.
-      wall[6] = value * 10 ** (3 - raw.length);
+    } else if (token === "S" || token === "SS") {
+      // NOTE: "5" is 500ms and "05" is 50ms.
+      wall[6] = value * (token === "S" ? 100 : 10);
     } else if (token === "YY") {
       wall[0] = utils.parseTwoDigitYear(raw);
     } else if (token === "Q") {
       wall[1] = (value - 1) * 3;
-    } else {
-      const at = tokenIndexes[token];
-
-      if (!isUndefined(at)) wall[at] = at === 1 ? value - 1 : value;
     }
   }
 
@@ -229,21 +222,13 @@ const fromMatch = (
   ];
 
   // NOTE: A weekday name alone doesn't say which date.
-  if (weekday && tokens.every((token) => token[0] === "d")) return NaN;
+  if (tokens[0] && tokens.every((token) => token[0] === "d")) return NaN;
   // NOTE: Moves to the week of the year within the year of the date, in the weeks of the locale.
   if (!isUndefined(week)) {
-    const day = new Date(Date.UTC(values[0], values[1], values[2]));
+    // NOTE: `fromWall` keeps years 0-99 as written.
+    const [y, M, D, d] = fieldsAt(fromWall(values, "UTC"), "UTC");
     const { weekStart = 0, yearStart = 1 } = localeOf();
-    const found = weekOfYear(
-      <yuga.Yuga>(<unknown>{
-        y: day.getUTCFullYear(),
-        M: day.getUTCMonth(),
-        D: day.getUTCDate(),
-        d: day.getUTCDay(),
-      }),
-      weekStart,
-      yearStart
-    );
+    const found = weekOfYear(<yuga.Yuga>(<unknown>{ y, M, D, d }), weekStart, yearStart);
 
     values[2] += (week - found) * 7;
   }
@@ -272,6 +257,7 @@ const tokenIndexes: Record<string, number> = {
   m: 4,
   ss: 5,
   s: 5,
+  SSS: 6,
 };
 
 /**
@@ -279,6 +265,25 @@ const tokenIndexes: Record<string, number> = {
  */
 const REGEX_PARSE =
   /^(\d{4})[-/]?(\d{1,2})?[-/]?(\d{0,2})[Tt\s]*(\d{1,2})?:?(\d{1,2})?:?(\d{1,2})?[.:]?(\d+)?$/;
+
+/**
+ * The format a strictly parsed string is compared with (Day.js's check, it must format back to
+ * itself): the format of a parsed string, with the text the parse-only tokens (`S SS Y X x`)
+ * matched as literals, `format` can't write them.
+ */
+export const strictFormat = (input: unknown, format: string): string => {
+  const parser = parsers[format];
+  const match = typeof input === "string" && parser?.[0].exec(input);
+
+  if (!parser || !match) return format;
+
+  const raws = parser[1].flatMap((token, index) =>
+    PARSE_ONLY.test(token) ? match[index + 1]! : []
+  );
+  let at = 0;
+
+  return parser[2].replace(/\0/g, () => raws[at++]!);
+};
 
 export const utils: yuga.Utils = {
   short: <yuga.Utils["short"]>(<unknown>shortUnits),
