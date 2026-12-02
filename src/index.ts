@@ -332,8 +332,11 @@ export class Yuga {
     // `Date#setMonth` and `Date#setFullYear` and clamp the date to the end of the month
     // (Jan 31 -> Feb 29). A quarter keeps the month within it, the same as Day.js's `quarterOfYear`
     // and Moment.js.
+    //
+    // The wall clock keeps the instance's offset when it is still valid (Temporal's `with`), see
+    // `fromWall`.
     if (unit === "w" || unit === "M" || unit === "y" || unit === "q") {
-      return this.add(value! - this[unit], unit);
+      return derive(this, valueOfAdd(this, value! - this[unit], unit, true));
     }
 
     const wall = wallOf(this);
@@ -348,7 +351,7 @@ export class Yuga {
       return this;
     }
 
-    return derive(this, fromWall(wall, this.$z));
+    return derive(this, fromWall(wall, this.$z, this));
   }
 
   add(value: number, unit?: yuga.Unit): yuga.Yuga {
@@ -700,6 +703,11 @@ declare namespace yuga {
      *
      * NOTE: Equivalent to `yuga()[unit](value)`.
      *
+     * In the repeated hour of a DST fall back the instance's offset is kept when it's valid for the
+     * new wall clock (`set("minute", 0)` of the second 01:30 is the second 01:00), the same as
+     * Temporal's `with` and Luxon. Other wall clocks the time zone repeats are the earlier offset,
+     * and ones it skips move forward.
+     *
      * @param { Unit } unit - The unit of the desired value to set.
      * @param { Number } value - The new value.
      */
@@ -735,8 +743,10 @@ declare namespace yuga {
      * - `"week"` starts on the `weekStart` of the instance's locale (Sunday for `en`, Monday for
      *   `en-gb`), `"isoWeek"` always starts on Monday.
      * - Calendar units are wall-clock midnights, a midnight the time zone skips moves forward.
-     * - `h`, `m` and `s` keep the instance's offset (the repeated hour of a DST fall back starts at
-     *   its own 01:00, the same as Moment.js).
+     * - `h`, `m` and `s` round the wall clock down, Temporal's `round` with `"floor"`: they keep the
+     *   instance's offset when it's valid (the repeated hour of a DST fall back starts at its own
+     *   01:00, the same as Moment.js), and start at the top of the wall-clock hour across a
+     *   30-minute offset change (Lord Howe).
      *
      * NOTE: Milliseconds, unknown and missing units return the same moment.
      */
