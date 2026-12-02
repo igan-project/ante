@@ -276,10 +276,12 @@ const tokenIndexes: Record<string, number> = {
 
 /**
  * Day.js core's loose `YYYY-MM-DD HH:mm:ss.SSS` regex, separators are optional. It also reads ISO
- * 8601 expanded years (`-000001`, `+010000`) and their offset.
+ * 8601 expanded years (`-000001`, `+010000`) and their offset. Three digits after the year
+ * (`2024-136`, `2024136T10:20`) are an ISO 8601 ordinal date, not a month and a date: it doesn't
+ * match them (`yugajs/extension/iso` reads them).
  */
 const REGEX_PARSE =
-  /^([+-]\d{6}|\d{4})[-/]?(\d{1,2})?[-/]?(\d{0,2})[t\s]*(\d{1,2})?:?(\d{1,2})?:?(\d{1,2})?[.:]?(\d+)?(Z|[+-]\d\d:?\d\d)?$/i;
+  /^([+-]\d{6}|\d{4})(?!-?\d{3}(?!\d))[-/]?(\d{1,2})?[-/]?(\d{0,2})[t\s]*(\d{1,2})?:?(\d{1,2})?:?(\d{1,2})?[.:]?(\d+)?(Z|[+-]\d\d:?\d\d)?$/i;
 
 /**
  * The format a strictly parsed string is compared with (Day.js's check, it must format back to
@@ -351,12 +353,15 @@ export const utils: yuga.Utils = {
 
     return yugaClass;
   },
-  zone({ parsable, utc, zone }) {
+  zone(config) {
+    const { parsable, utc, zone } = config;
+
     // NOTE: An empty time zone throws like any unknown one, only `undefined` is the system's.
     if (!isUndefined(zone)) return zoneIdOf(zone);
-    // NOTE: Most parsables have no time zone of their own, skip the checks for them.
+    // NOTE: Most parsables have no time zone of their own, skip the checks for them. Strings can
+    // (`zoneOf`, an RFC 9557 annotation with `yugajs/extension/iso`).
     if (typeof parsable !== "object" || parsable === null || parsable instanceof Date) {
-      return utc ? "UTC" : defaultZone;
+      return utc ? "UTC" : (this.zoneOf?.(config) ?? defaultZone);
     }
     if (isYuga(parsable)) return parsable.$z;
     if (parsable instanceof Temporal.ZonedDateTime) {
@@ -401,11 +406,10 @@ export const utils: yuga.Utils = {
       // NOTE: An offset has no separator in it, the separator is never after its start. Expanded years
       // (a sign first) are read here at their offset too, `Date` reads them in the system's time zone
       // and WebKit reads `-000001` as the year 1.
-      if (
-        offset === null ||
-        (offset && parsable.search(/[t\s]/i) < 0) ||
-        parsable.charCodeAt(0) < 48
-      ) {
+      const local =
+        offset === null || (offset && parsable.search(/[t\s]/i) < 0) || parsable.charCodeAt(0) < 48;
+
+      if (local) {
         const match = REGEX_PARSE.exec(parsable);
 
         // NOTE: Same as Day.js, local time, "00" is a valid (overflowing) date and only the first
@@ -419,7 +423,8 @@ export const utils: yuga.Utils = {
                 +(match[3] || 1),
                 ~~match[4]!,
                 ~~match[5]!,
-                ~~match[6]!,
+                // NOTE: A leap second (`:60`) is `:59`, the same as Temporal.
+                ~~match[6]! - +(match[6] === "60"),
                 ~~(<string>match[7]?.padEnd(match[8] ? 3 : 0, "0").slice(0, 3)),
               ],
               match[8] ? "UTC" : timeZone
@@ -428,7 +433,24 @@ export const utils: yuga.Utils = {
         }
       }
 
-      return Date.parse(parsable);
+      // NOTE: The same in every engine: Firefox's and WebKit's `Date` reject a lowercase `t` (after
+      // the date) or `z`, WebKit's reads a leap second (`23:59:60Z`) as the next minute. perf,
+      // checked at their place.
+      let input = parsable;
+
+      if (input.charCodeAt(10) === 116 || input.charCodeAt(input.length - 1) === 122) {
+        input = input.toUpperCase();
+      }
+      if (input.charCodeAt(17) === 54) input = input.replace(":60", ":59");
+
+      // NOTE: Strings the regex doesn't read go to `parseString` first (`Date` reads some ISO 8601
+      // week and ordinal dates as years), strings in UTC or with an offset only when `Date` can't
+      // read them (perf, they're the most common).
+      const epoch = local ? NaN : Date.parse(input);
+
+      return epoch === epoch
+        ? epoch
+        : (this.parseString?.(parsable, config, timeZone) ?? Date.parse(input));
     }
     if (parsable instanceof Date) return parsable.getTime();
     if (isYuga(parsable)) return parsable.$e;

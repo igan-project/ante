@@ -1,0 +1,100 @@
+import { yuga, type yuga as yugaType } from "yugajs";
+
+/**
+ * An ISO 8601 week date (`2024-W20-3`, `2024W203`, `2024-W20` is the Monday) or ordinal date
+ * (`2024-136`, `2024136`), and the rest of the string: a time, an offset, annotations.
+ */
+const DATE = /^(\d{4})(-?)(?:W(\d\d)(?:\2([1-7]))?|(\d{3}))([T [].*)?$/i;
+
+/**
+ * ISO 8601 and RFC 9557 (Temporal's `toString`), extended or basic: a date, a time with a `.` or
+ * `,` fraction, an offset (`Z`, `+02`, `+0200`, `+02:00`, `+05:30:15`), then a time zone annotation
+ * and other annotations (`[Europe/Paris][u-ca=iso8601]`). Every field is range-checked, so other
+ * strings never reach Temporal.
+ *
+ * NOTE: Groups: 1 and 2 are the separators of the date and the time (each the same throughout), 3
+ * the offset (`Z` included), 4 the time zone annotation, 5 the other annotations.
+ */
+const ISO =
+  /^\d{4}(?:(-?)(?:0[1-9]|1[0-2])(?:\1(?:0[1-9]|[12]\d|3[01]))?)?(?:[T ](?:[01]\d|2[0-3])(?:(:?)[0-5]\d(?:\2(?:[0-5]\d|60)(?:[.,]\d+)?)?)?(Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d(?::?[0-5]\d)?)?)?)?(?:\[!?([^\]=]+)])?((?:\[!?[^\]=]+=[^\]]+])*)$/i;
+
+/**
+ * A week or ordinal date string as a calendar date (`"2024-W20-3T10:20"` is `"2024-05-15T10:20"`),
+ * `undefined` when the date doesn't exist (week 53 of a year with 52, day 366 of a common year).
+ * Other strings are returned as they are.
+ */
+const calendar = (input: string): string | undefined => {
+  const match = DATE.exec(input);
+
+  if (!match) return input;
+
+  const [, y, , week, weekday = 1, ordinal, rest = ""] = match;
+  const year = +y!;
+  // NOTE: Week 1 is the week of January 4th, weeks start on Monday (day 1).
+  const start = new Temporal.PlainDate(year, 1, week ? 4 : 1);
+  const date = start.add({
+    days: week ? (+week - 1) * 7 + +weekday - start.dayOfWeek : +ordinal! - 1,
+  });
+  const exists = week
+    ? date.yearOfWeek === year && date.weekOfYear === +week
+    : date.year === year && +ordinal! > 0;
+
+  return exists ? `${date}${rest}` : undefined;
+};
+
+/**
+ * Reads the ISO 8601 and RFC 9557 strings core doesn't (`yuga()` keeps reading the rest the same):
+ *
+ * - RFC 9557 annotations, Temporal's `toString` (`2024-05-15T10:20:30+02:00[Europe/Paris]`): the
+ *   moment, and the instance is in that time zone. An offset the time zone doesn't have at that
+ *   wall clock is invalid (Temporal's `"reject"`), so are calendars other than ISO's.
+ *   `yuga(instance.toTemporal().toString())` is the same instance.
+ * - The basic format (`20240515T102030+0200`), hour-only offsets (`+02`), offsets with seconds
+ *   (`+05:30:15`) and comma fractions (`10:20:30,5`).
+ * - Week dates (`2024-W20-3`) and ordinal dates (`2024-136`), in the instance's time zone like
+ *   `2024-05-15`.
+ *
+ * NOTE: Core reads every string first and gives this extension the ones it can't (`parseString`,
+ * `zoneOf`). Week and ordinal dates become calendar dates that core reads, the other strings that
+ * `ISO` matches are read by Temporal (`ZonedDateTime`, `Instant`, or a `PlainDateTime` in the
+ * instance's time zone). Strings it doesn't match are left to `Date`.
+ */
+export const iso: yugaType.Extension<void> = () => {
+  yuga.$.parseString = function (this: yugaType.Utils, input, config, timeZone) {
+    const date = calendar(input);
+
+    if (date === undefined) return NaN;
+    if (date !== input) return this.parse({ ...config, parsable: date }, timeZone);
+
+    const match = ISO.exec(input);
+
+    if (!match) return undefined;
+    if (/u-ca=(?!iso8601])/i.test(match[5]!)) return NaN;
+
+    try {
+      return match[4]
+        ? Temporal.ZonedDateTime.from(input).epochMilliseconds
+        : match[3]
+          ? Temporal.Instant.from(input).epochMilliseconds
+          : this.parse({ ...config, parsable: Temporal.PlainDateTime.from(input) }, timeZone);
+    } catch {
+      // NOTE: An unknown time zone, or an offset it doesn't have.
+      return NaN;
+    }
+  };
+
+  // NOTE: The time zone of an annotation, `zone` asks only when the config sets none (`zone`, `utc`).
+  yuga.$.zoneOf = function (this: yugaType.Utils, { parsable, format }) {
+    const name =
+      !format && typeof parsable === "string" && parsable.endsWith("]")
+        ? ISO.exec(calendar(parsable) ?? "")?.[4]
+        : undefined;
+
+    try {
+      return name && this.zone({ zone: name });
+    } catch {
+      // NOTE: An unknown time zone, the string is invalid.
+      return undefined;
+    }
+  };
+};

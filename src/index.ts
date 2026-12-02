@@ -534,7 +534,19 @@ export class Yuga {
     return this.$v ? this.toISOString() : null;
   }
 
-  toISOString(): string {
+  toISOString(keepOffset?: boolean): string {
+    // NOTE: At the offset in whole minutes, the wall clock moves by it so the string is the same
+    // moment (Moment.js's). Apart from the UTC string, which is the hot path.
+    if (keepOffset) {
+      const minutes = Math.trunc(secondsOf(this) / 60);
+
+      return (
+        Yuga.create(this.$e + minutes * 6e4, "UTC")
+          .toISOString()
+          .slice(0, -1) + offsetString(minutes, ":")
+      );
+    }
+
     const epoch = this.$e;
     const day = Math.floor(epoch / 864e5);
     const time = epoch - day * 864e5;
@@ -980,11 +992,15 @@ declare namespace yuga {
     toJSON(): string | null;
 
     /**
-     * Formats to an ISO 8601 string in UTC with milliseconds (`"2024-05-15T10:00:00.000Z"`).
+     * Formats to an ISO 8601 string in UTC with milliseconds (`"2024-05-15T10:00:00.000Z"`), or at
+     * the instance's own offset with `keepOffset` (`"2024-05-15T12:00:00.000+02:00"`, Moment.js's
+     * `toISOString(true)`).
      *
-     * NOTE: Equivalent to `yuga().toDate().toISOString()`, throws a `RangeError` when invalid.
+     * NOTE: Equivalent to `yuga().toDate().toISOString()`, throws a `RangeError` when invalid. For
+     * the time zone too, RFC 9557's `"2024-05-15T12:00:00+02:00[Europe/Paris]"`, use
+     * `toTemporal().toString()`: `yuga()` parses it back to the same instance.
      */
-    toISOString(): string;
+    toISOString(keepOffset?: boolean): string;
 
     /**
      * Formats to a string in the instance's time zone (`"Wed May 15 2024 06:00:00 GMT-0400 (Eastern

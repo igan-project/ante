@@ -370,8 +370,8 @@ describe("Strings", () => {
   ];
   const utcAndOffsets = [
     "2024-05-15T10:20:30Z",
-    "2024-05-15T10:20:30z",
-    "2024-05-15t10:20:30z",
+    // NOTE: Lowercase `t` and `z` are read the same in every engine (Firefox's and WebKit's `Date`,
+    // so Day.js there, reject them), see `iso.test.ts`.
     "2024-05-15T10:20Z",
     "2024-05-15Z",
     "2024-05-15T10:20:30+02:00",
