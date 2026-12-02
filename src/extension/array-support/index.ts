@@ -1,4 +1,4 @@
-import { type yuga as yugaType, yuga } from "yugajs";
+import { Yuga, type yuga as yugaType, yuga } from "yugajs";
 
 declare module "yugajs" {
   export namespace yuga {
@@ -16,35 +16,22 @@ declare module "yugajs" {
 }
 
 /**
- * The wall clock `[year, month, date, hour, minute, second, millisecond]` (overflowing values
- * carry, `month: 13` is January of the next year) as a `PlainDateTime`, `undefined` when it is
- * invalid or out of its range. Used by object-support too.
+ * The epoch milliseconds of the wall clock `[year, month, date, hour, minute, second, millisecond]`
+ * (overflowing values carry, `month: 13` is January of the next year) in a time zone (`undefined`
+ * is the system's), `NaN` when it is invalid. Used by object-support too.
  *
  * NOTE: The wall clock is normalized as the UTC fields of a `Date`, which reads years 0-99 as
- * written with `setUTCFullYear` (the constructor and `Date.UTC` read them as 19xx). A time zone
- * then reads the `PlainDateTime`, it knows its offsets and gaps.
+ * written with `setUTCFullYear` (the constructor and `Date.UTC` read them as 19xx), then moved to
+ * the time zone keeping it, which knows its offsets and gaps.
  */
-export const wallToDateTime = (wall: readonly number[]): Temporal.PlainDateTime | undefined => {
+export const wallToEpoch = (wall: readonly number[], timeZone: string | undefined): number => {
   const date = new Date(0);
 
   date.setUTCFullYear(wall[0]!, wall[1], wall[2]);
 
-  if (date.setUTCHours(wall[3]!, wall[4], wall[5], wall[6]) !== date.getTime()) return undefined;
+  const instance = Yuga.create(date.setUTCHours(wall[3]!, wall[4], wall[5], wall[6]), "UTC");
 
-  try {
-    return new Temporal.PlainDateTime(
-      date.getUTCFullYear(),
-      date.getUTCMonth() + 1,
-      date.getUTCDate(),
-      date.getUTCHours(),
-      date.getUTCMinutes(),
-      date.getUTCSeconds(),
-      date.getUTCMilliseconds()
-    );
-  } catch {
-    // NOTE: The edges of the range of dates.
-    return undefined;
-  }
+  return (timeZone ? instance.tz(timeZone, true) : instance.local(true)).valueOf();
 };
 
 /**
@@ -66,9 +53,8 @@ export const arraySupport: yugaType.Extension<void> = () => {
       const wall = [0, 0, 1, 0, 0, 0, 0].map((start, index) =>
         index < parsable.length ? <number>parsable[index] : start
       );
-      const date = wallToDateTime(wall);
 
-      return date ? yuga.$.parse({ ...config, parsable: date }, timeZone) : NaN;
+      return wallToEpoch(wall, timeZone);
     },
   });
 };

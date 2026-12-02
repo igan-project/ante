@@ -169,14 +169,15 @@ declare module "yugajs" {
        *
        * - `undefined` is now, `null` is invalid, numbers are epoch milliseconds.
        * - Yuga instances, `Temporal.ZonedDateTime` and `Temporal.Instant` keep their epoch.
-       * - `Temporal.PlainDateTime` and `Temporal.PlainDate` are wall-clock values.
        * - Strings with a format use it (Day.js's `customParseFormat`, missing fields default to the
        *   current year, the 1st and midnight, mismatches are invalid). Strings without one use
        *   Day.js core's loose `YYYY-MM-DD HH:mm:ss.SSS` regex as wall-clock values (unless they end
        *   in `Z` or an offset). Years 0000-0099 stay as is.
        * - Strings go through `preparse` (and their format through `parseFormat`) first, when set.
-       * - The parsables of extensions (arrays, plain objects…) go to their `handlers`.
-       * - Everything else (dates, other strings) is read the same as the `Date` constructor.
+       * - The parsables of extensions (arrays, plain objects, `bigint`s, `Temporal.PlainDate`…) go to
+       *   their `handlers`.
+       * - Everything else is read the same as the `Date` constructor, and is invalid where it would
+       *   throw (a `bigint` or a `Temporal.PlainDate` without its extension).
        */
       parse(config: Config, timeZone: string | undefined): number;
 
@@ -187,9 +188,10 @@ declare module "yugajs" {
        *
        * - `parse` reads parsables `parse` doesn't read itself (`Array` for any array, otherwise the
        *   parsable's `constructor`: `Object` for plain objects only), right before reading the rest
-       *   as the `Date` constructor would. It returns the epoch milliseconds, `NaN` when invalid,
-       *   and can call `yuga.$.parse` with a parsable core knows. `undefined`, `null`, numbers,
-       *   strings, dates, instances, `Temporal` values and `bigint`s never get here.
+       *   as the `Date` constructor would. It returns the epoch milliseconds, `NaN` when invalid
+       *   (or when it throws), and can call `yuga.$.parse` with a parsable core knows. A `bigint`
+       *   is looked up by `BigInt`. `undefined`, `null`, numbers, strings, dates, instances,
+       *   `Temporal.ZonedDateTime`s and `Temporal.Instant`s never get here.
        * - `add` moves an instance by an object value of `add` (`sign` 1) and `subtract` (`sign` -1),
        *   by the value's `constructor` (`Object` for plain objects, a class). Numbers never get
        *   here, and objects without one are read as numbers.

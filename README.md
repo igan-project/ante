@@ -52,7 +52,9 @@ The unit tests also run in Chromium, Firefox and WebKit (`pnpm test:browser`, wi
 ```ts
 import { yuga } from "yugajs";
 
-// Parsing: now, dates, numbers, ISO 8601 and Day.js's loose strings, Temporal values.
+// Parsing: now, dates, numbers, ISO 8601 and Day.js's loose strings, Temporal values (`PlainDate`
+// and `PlainDateTime` with `yugajs/extension/plain-date-support`, a `bigint` with
+// `yugajs/extension/big-int-support`).
 yuga();
 yuga("2024-05-15 10:20");
 yuga("15/05/2024", "DD/MM/YYYY");
@@ -112,7 +114,7 @@ In Node.js, `console.log(yuga())` prints `Yuga<2024-05-15T10:20:30.040-04:00 Ame
 
 ## Size
 
-7.6 kB minified and brotlied, everything included (parsing formats, time zones, Intl locales). Day.js core is 2.8 kB, and 6.2 kB with the 8 plugins that add the same features, before locale files.
+7.5 kB minified and brotlied, everything included (parsing formats, time zones, Intl locales). Day.js core is 2.8 kB, and 6.2 kB with the 8 plugins that add the same features, before locale files.
 
 ## Performance
 

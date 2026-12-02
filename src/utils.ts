@@ -457,33 +457,20 @@ export const utils: yuga.Utils = {
     if (parsable instanceof Temporal.ZonedDateTime || parsable instanceof Temporal.Instant) {
       return parsable.epochMilliseconds;
     }
-    if (parsable instanceof Temporal.PlainDate || parsable instanceof Temporal.PlainDateTime) {
-      // NOTE: The fields of other calendars (Hebrew, …) aren't the ISO wall clock.
-      const {
-        year,
-        month,
-        day,
-        hour = 0,
-        minute = 0,
-        second = 0,
-        millisecond = 0,
-      } = <Temporal.PlainDateTime>(
-        (parsable.calendarId === "iso8601" ? parsable : parsable.withCalendar("iso8601"))
+
+    // NOTE: The extensions' parsables (arrays, plain objects, bigints…) by constructor, so the order
+    // they're installed in doesn't matter (the inputs above never get here, they pay nothing).
+    // Everything else is read the same as the `Date` constructor would, and is invalid rather than
+    // a throw (a bigint or a `Temporal.PlainDate` without its extension).
+    try {
+      return (
+        this.handlers
+          .get(Array.isArray(parsable) ? Array : (<object>(<unknown>parsable)).constructor)
+          ?.parse?.(config, timeZone) ?? new Date(<string>parsable).getTime()
       );
-
-      return fromWall([year, month - 1, day, hour, minute, second, millisecond], timeZone);
+    } catch {
+      return NaN;
     }
-    // NOTE: BigInt epoch milliseconds (Day.js's `bigIntSupport`), last so the other paths pay nothing.
-    if (typeof parsable === "bigint") return timeClip(Number(parsable));
-
-    // NOTE: The extensions' parsables (arrays, plain objects…) by constructor, so the order they're
-    // installed in doesn't matter (the inputs above never get here, they pay nothing). Everything
-    // else is read the same as the `Date` constructor would.
-    return (
-      this.handlers
-        .get(Array.isArray(parsable) ? Array : (<object>(<unknown>parsable)).constructor)
-        ?.parse?.(config, timeZone) ?? new Date(<string>parsable).getTime()
-    );
   },
 };
 

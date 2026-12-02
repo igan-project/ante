@@ -1,3 +1,4 @@
+import { plainDateSupport } from "@/extension/plain-date-support/index.js";
 import { Yuga, yuga } from "@/index.js";
 import dayjs from "dayjs";
 import utcPlugin from "dayjs/plugin/utc.js";
@@ -8,6 +9,7 @@ import * as arb from "./arbitraries.js";
 import { temporalCache as cache } from "./helpers.js";
 
 dayjs.extend(utcPlugin);
+yuga.extend(plainDateSupport);
 
 /**
  * An offset in minutes the way the `Z` token formats it (`"+05:45"`).

@@ -1,3 +1,4 @@
+import { plainDateSupport } from "@/extension/plain-date-support/index.js";
 import { Yuga, yuga } from "@/index.js";
 import dayjs from "dayjs";
 import "dayjs/locale/es.js";
@@ -12,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 dayjs.extend(customParseFormat);
 dayjs.extend(utc);
 dayjs.extend(timezone);
+yuga.extend(plainDateSupport);
 // NOTE: Loading a Moment.js locale makes it the global one.
 moment.locale("en");
 
