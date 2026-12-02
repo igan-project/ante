@@ -215,6 +215,9 @@ const stringsOf = (locale: yuga.Locale): RelativeTimeStrings | undefined => {
   }
 };
 
+// NOTE: The options of the installed extension, what `relativeWords` uses without a `config`.
+let options: RelativeTimeConfig = {};
+
 /**
  * A difference in words, what `fromNow`, `from`, `toNow` and `to` use (and what a duration's
  * `humanize` can reuse).
@@ -224,7 +227,8 @@ const stringsOf = (locale: yuga.Locale): RelativeTimeStrings | undefined => {
  *   only called for the units the steps reach.
  * @param localeName - A registered locale (an unknown one is English).
  * @param withoutSuffix - Drop the "ago" / "in".
- * @param config - The thresholds and rounding, Day.js's defaults when omitted.
+ * @param config - The thresholds and rounding, the ones `relativeTime` was installed with when
+ *   omitted (Day.js's defaults without them).
  * @returns The words, or the locale's `invalidDate` when the difference is `NaN`. NOTE: The same as
  *   Day.js's `fromToBase`, including a step without a unit reusing the previous count, and a count
  *   of 1 or less using the previous step ("1 minute" is "a minute").
@@ -237,8 +241,9 @@ export const relativeWords = (
 ): string => {
   const locale = yuga.locales[localeName] ?? yuga.en;
   const strings = stringsOf(locale);
-  const thresholds = config?.thresholds ?? defaultThresholds;
-  const round = config?.rounding ?? Math.round;
+  const used = config ?? options;
+  const thresholds = used.thresholds ?? defaultThresholds;
+  const round = used.rounding ?? Math.round;
   let result = 0;
   let step = thresholds[0]!;
   let count = 0;
@@ -271,8 +276,6 @@ export const relativeWords = (
 
   return typeof wrap === "function" ? wrap(words) : wrap.replace("%s", words);
 };
-
-let options: RelativeTimeConfig = {};
 
 /**
  * The words from `from` to `to`, the difference is `from - to`. It is measured once and shared by

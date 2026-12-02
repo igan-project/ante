@@ -33,3 +33,5 @@ preparse
 maggio
 Sonntag
 Montag
+bivariant
+YMDHMS

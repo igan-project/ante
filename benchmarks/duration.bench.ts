@@ -1,0 +1,113 @@
+import dayjsDuration from "dayjs/plugin/duration.js";
+import dayjsRelativeTime from "dayjs/plugin/relativeTime.js";
+import { Duration } from "luxon";
+// NOTE: The source, not the package path: the types of `dist` would declare the plugin twice. It
+// imports `yugajs` (the built bundle here), the same instance as `libraries`.
+import { duration } from "../src/plugin/duration/index.js";
+import { describe, test } from "vitest";
+import { compare, fixtures, libraries } from "./libraries.js";
+
+const { yuga, dayjs } = libraries;
+const { date } = fixtures;
+
+yuga.plug(duration);
+dayjs.extend(dayjsDuration);
+dayjs.extend(dayjsRelativeTime);
+
+describe("Duration", () => {
+  const yugaDuration = yuga.duration({ hours: 1, minutes: 30 });
+  const dayjsValue = dayjs.duration({ hours: 1, minutes: 30 });
+  const luxonDuration = Duration.fromObject({ hours: 1, minutes: 30 });
+  const yugaDate = yuga(date);
+  const dayjsDate = dayjs(date);
+
+  test(
+    "from milliseconds",
+    compare({
+      yugajs: () => yuga.duration(90_061_001),
+      dayjs: () => dayjs.duration(90_061_001),
+      luxon: () => Duration.fromMillis(90_061_001),
+    })
+  );
+
+  test(
+    "from an object",
+    compare({
+      yugajs: () => yuga.duration({ hours: 1, minutes: 30 }),
+      dayjs: () => dayjs.duration({ hours: 1, minutes: 30 }),
+      luxon: () => Duration.fromObject({ hours: 1, minutes: 30 }),
+    })
+  );
+
+  test(
+    "from an ISO string",
+    compare({
+      yugajs: () => yuga.duration("P1DT2H"),
+      dayjs: () => dayjs.duration("P1DT2H"),
+      luxon: () => Duration.fromISO("P1DT2H"),
+    })
+  );
+
+  test(
+    "hours()",
+    compare({
+      yugajs: () => yugaDuration.hours(),
+      dayjs: () => dayjsValue.hours(),
+      luxon: () => luxonDuration.hours,
+    })
+  );
+
+  test(
+    "asMinutes()",
+    compare({
+      yugajs: () => yugaDuration.asMinutes(),
+      dayjs: () => dayjsValue.asMinutes(),
+      luxon: () => luxonDuration.as("minutes"),
+    })
+  );
+
+  test(
+    "add",
+    compare({
+      yugajs: () => yugaDuration.add(5, "minutes"),
+      dayjs: () => dayjsValue.add(5, "minutes"),
+      luxon: () => luxonDuration.plus({ minutes: 5 }),
+    })
+  );
+
+  test(
+    "format",
+    compare({
+      yugajs: () => yugaDuration.format("HH:mm:ss"),
+      dayjs: () => dayjsValue.format("HH:mm:ss"),
+      luxon: () => luxonDuration.toFormat("hh:mm:ss"),
+    })
+  );
+
+  test(
+    "toISOString",
+    compare({
+      yugajs: () => yugaDuration.toISOString(),
+      dayjs: () => dayjsValue.toISOString(),
+      luxon: () => luxonDuration.toISO(),
+    })
+  );
+
+  test(
+    "humanize",
+    compare({
+      yugajs: () => yugaDuration.humanize(true),
+      dayjs: () => dayjsValue.humanize(true),
+      luxon: () => luxonDuration.toHuman(),
+    })
+  );
+
+  // NOTE: Luxon adds durations with `DateTime#plus` (a date, not comparable with a duration here).
+  test(
+    "instance.add(duration)",
+    compare({
+      yugajs: () => yugaDate.add(yugaDuration),
+      dayjs: () => dayjsDate.add(dayjsValue),
+    })
+  );
+});
