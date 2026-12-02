@@ -323,7 +323,7 @@ describe("parseTwoDigitYear", () => {
 
 describe("the factory", () => {
   it("should not change plain construction", () => {
-    expect(yuga("2024-05-15", { utc: true }).$zone).toBe("UTC");
+    expect(yuga("2024-05-15", { utc: true }).$z).toBe("UTC");
     expect(yuga("2024-05-15", { format: "YYYY-MM-DD", locale: "fr" }).locale()).toBe("fr");
     expect(time(yuga(0))).toBe(0);
     expect(time(yuga(new Date(5)))).toBe(5);

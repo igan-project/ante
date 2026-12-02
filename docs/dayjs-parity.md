@@ -2,7 +2,7 @@
 
 How yugajs matches the API of `dayjs.min.js` (Day.js core, version 1.11.23, without plugins), and what it adds.
 
-yugajs is built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API: every instance is epoch milliseconds (`$epoch`, `NaN` when invalid) in a time zone (`$zone`, `undefined` for the system's) with a locale (`$locale`, the global locale when it was created), and `$Temporal` is its `Temporal.ZonedDateTime` (`null` when invalid), built on first access. The system's time zone and UTC are read off `Date`, other time zones use cached offsets between transitions, so `Temporal` stays off the hot paths. **`Temporal` is a runtime requirement**, native in Node.js 26+ and current browsers, elsewhere from [`temporal-polyfill`](https://www.npmjs.com/package/temporal-polyfill); yugajs doesn't bundle one (see the README's [Requirements](../README.md#requirements)).
+yugajs is built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API: every instance is epoch milliseconds (`$e`, `NaN` when invalid) in a time zone (`$z`, `undefined` for the system's) with a locale (`$l`, the global locale when it was created), and `$T` is its `Temporal.ZonedDateTime` (`null` when invalid), built on first access. The system's time zone and UTC are read off `Date`, other time zones use cached offsets between transitions, so `Temporal` stays off the hot paths. **`Temporal` is a runtime requirement**, native in Node.js 26+ and current browsers, elsewhere from [`temporal-polyfill`](https://www.npmjs.com/package/temporal-polyfill); yugajs doesn't bundle one (see the README's [Requirements](../README.md#requirements)).
 
 Every row below is tested against Day.js (and Moment.js where Day.js core has no equivalent) in `tests/unit`.
 
@@ -331,15 +331,15 @@ The bucket is the float day difference from the start of the reference's day, in
 
 Day.js plugins reach into the instance and its prototype. To run Day.js-style plugins unchanged, yugajs would need equivalents of:
 
-| Day.js     | Status | What plugins use it for                                                                                   |
-| ---------- | ------ | --------------------------------------------------------------------------------------------------------- |
-| `$utils()` | ❌     | Unit normalizing, padding, month-difference and other helpers.                                            |
-| `$g()`     | ❌     | Shared getter/setter used by the unit methods.                                                            |
-| `$set()`   | ❌     | Mutating setter used inside `set`, `startOf` and plugins.                                                 |
-| `init()`   | ❌     | Re-reads the fields from `$d`. yugajs's equivalent is `yuga.$.cascade`, which reads `$epoch` and `$zone`. |
-| `parse()`  | ❌     | Overridden by parsing plugins such as `customParseFormat` and `utc`.                                      |
+| Day.js     | Status | What plugins use it for                                                                            |
+| ---------- | ------ | -------------------------------------------------------------------------------------------------- |
+| `$utils()` | ❌     | Unit normalizing, padding, month-difference and other helpers.                                     |
+| `$g()`     | ❌     | Shared getter/setter used by the unit methods.                                                     |
+| `$set()`   | ❌     | Mutating setter used inside `set`, `startOf` and plugins.                                          |
+| `init()`   | ❌     | Re-reads the fields from `$d`. yugajs's equivalent is `yuga.$.cascade`, which reads `$e` and `$z`. |
+| `parse()`  | ❌     | Overridden by parsing plugins such as `customParseFormat` and `utc`.                               |
 
-yugajs exposes its internals through `yuga.$` (`zone`, `parse`, `cascade`, `short`, `wall`, `tokensMap`, `format`, `formatToken`) and `Yuga.create(epoch, zone?, zoned?, locale?)` instead, so Day.js plugins would need porting rather than running as-is.
+yugajs exposes its internals through `yuga.$` (`zone`, `parse`, `cascade`, `short`, `wall`, `tokensMap`, `format`, `formatToken`) and `Yuga.create(epoch, zone?, locale?, temporal?)` instead, so Day.js plugins would need porting rather than running as-is.
 
 Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale) => …)`: Day.js plugins do it by wrapping `format`. A token that stands for a template in each locale (`LT`) formats it with `instance.format(template)`, and parsing plugins wrap `yuga.$.parse`.
 
@@ -410,4 +410,4 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 - `.isToday()`, `.isTomorrow()` and `.isYesterday()` in one extension, `yugajs/extension/is-today` (three plugins in Day.js, in the system's time zone, see the intentional differences).
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
 - A readable `console.log` in Node.js (`Yuga<2024-05-15T10:20:30.040-04:00 America/New_York>`).
-- Size: 6.97 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
+- Size: 6.93 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.

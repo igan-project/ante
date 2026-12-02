@@ -235,8 +235,8 @@ describe("diff", () => {
       for (const [index, epoch] of samples(7, 30).entries()) {
         const a = Yuga.create(epoch, zone);
         const b = Yuga.create(others[index] as number, zone);
-        const start = b.$Temporal as Temporal.ZonedDateTime;
-        const end = a.$Temporal as Temporal.ZonedDateTime;
+        const start = b.$T as Temporal.ZonedDateTime;
+        const end = a.$T as Temporal.ZonedDateTime;
 
         for (const [unit, temporalUnit] of Object.entries(temporalUnits)) {
           const total = start
@@ -278,7 +278,7 @@ describe("diff", () => {
       }
       // NOTE: Mar 1 12:00 to Mar 31 12:00 in Tokyo.
       expect(tokyo.diff(newYork, "d", { exact: true })).toBe(30);
-      expect(tokyo.diff(yuga("2024-02-29 22:00").$epoch, "M", { exact: true, float: true })).toBe(
+      expect(tokyo.diff(yuga("2024-02-29 22:00").$e, "M", { exact: true, float: true })).toBe(
         30 / 31
       );
     });

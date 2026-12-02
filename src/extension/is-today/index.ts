@@ -31,7 +31,7 @@ const isDayFromToday = (that: yugaType.Yuga, offset: number): boolean => {
   // NOTE: perf, "now" is built straight in the instance's zone (`undefined` is the system's, no
   // `Temporal.Now` lookup). The offset is calendar days of the date (UTC `Date` math has no DST), so
   // a 23 or 25 hour day still moves by one day, and the date fields are compared, not bounds.
-  const now = Yuga.create(Date.now(), that.$zone);
+  const now = Yuga.create(Date.now(), that.$z);
 
   if (!offset) return that.y === now.y && that.M === now.M && that.D === now.D;
 

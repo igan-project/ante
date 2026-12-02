@@ -13,28 +13,27 @@ declare module "yugajs" {
       /*
        * A boolean that marks the Yuga class and valid (not "Invalid Date").
        */
-      export type Valid = "$valid";
+      export type Valid = "$v";
 
       /**
        * Milliseconds since the Unix Epoch, `NaN` when invalid (`yuga(null)`, "Invalid Date").
        */
-      export type Epoch = "$epoch";
+      export type Epoch = "$e";
 
       /**
        * The IANA time zone, `undefined` is the system's (followed the same as `Date` does).
        */
-      export type Zone = "$zone";
+      export type Zone = "$z";
 
       /**
        * The name of the locale (`"en"`), the global locale when the instance was created.
        */
-      export type Locale = "$locale";
+      export type Locale = "$l";
 
       /**
-       * The zoned date time of `$epoch` in `$zone`, `null` when invalid. Built on first access and
-       * cached.
+       * The zoned date time of `$e` in `$z`, `null` when invalid. Built on first access and cached.
        */
-      export type Temporal = "$Temporal";
+      export type Temporal = "$T";
 
       export type Values = Record<Unit.Short, number>;
 

@@ -31,8 +31,8 @@ export type Wall = [
  * fields cache (see `cachedFields`).
  */
 export type Writable = yuga.Mutable & {
-  $zoned: Temporal.ZonedDateTime | null | undefined;
-  $cache: number[] | undefined;
+  $d: Temporal.ZonedDateTime | null | undefined;
+  $c: number[] | undefined;
 };
 
 /**
@@ -130,7 +130,7 @@ export const timeClip = (epoch: number): number =>
  * Builds the zoned date time of epoch milliseconds, `null` when invalid. An `undefined` time zone
  * is the system's (`Temporal.Now.timeZoneId()`).
  *
- * NOTE: This is the only place instances build a `Temporal.ZonedDateTime`, see `Yuga#$Temporal`.
+ * NOTE: This is the only place instances build a `Temporal.ZonedDateTime`, see `Yuga#$T`.
  */
 export const fromEpoch = (
   epoch: number,
