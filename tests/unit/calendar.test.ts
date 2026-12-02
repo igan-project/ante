@@ -1,0 +1,213 @@
+// cspell:ignore aujourd demain hier mañana
+import { calendar } from "@/extension/calendar/index.js";
+import { yuga } from "@/index.js";
+import dayjs from "dayjs";
+import dayjsCalendar from "dayjs/plugin/calendar.js";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+dayjs.extend(dayjsCalendar);
+
+beforeAll(() => {
+  yuga.extend(calendar);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const reference = "2024-05-15T10:20:30";
+const start = new Date("2024-05-15T00:00:00").getTime();
+// NOTE: Each bucket's edges (-6, -1, 0, 1, 2 and 7 days from the start of the reference's day), a
+// millisecond either side, plus the middle of every bucket.
+const edges = [-7, -6, -2, -1, 0, 1, 2, 7];
+const offsets = [
+  ...edges.flatMap((days) => [days * 864e5 - 1, days * 864e5, days * 864e5 + 1]),
+  ...[-10, -5, -3, -1.5, -0.5, 0.25, 0.75, 1.5, 3, 5, 6.5, 8, 30].map((days) => days * 864e5),
+];
+
+describe("calendar (en, against Day.js)", () => {
+  it("Should match Day.js in every bucket and at its edges", () => {
+    for (const offset of offsets) {
+      const at = start + offset;
+
+      expect(yuga(at).calendar(reference), `${offset}`).toBe(dayjs(at).calendar(reference));
+    }
+  });
+
+  it("Should match Day.js on and around the DST days", () => {
+    // NOTE: 2024-03-10 is 23 hours and 2024-11-03 is 25 in New York.
+    for (const day of ["2024-03-10", "2024-03-09", "2024-03-11", "2024-11-03", "2024-11-02"]) {
+      const base = new Date(`${day}T00:00:00`).getTime();
+
+      for (const hours of [-1, 0, 1, 12, 23, 24, 25, 47, 48, 49, 144, 145, 167, 168, 169]) {
+        for (const sign of [-1, 1]) {
+          const at = base + sign * hours * 36e5;
+
+          for (const ref of [`${day}T12:00:00`, `${day}T00:00:00`, `${day}T23:59:59.999`]) {
+            expect(yuga(at).calendar(ref), `${day} ${sign * hours}h ${ref}`).toBe(
+              dayjs(at).calendar(ref)
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it("Should use a reference of any kind", () => {
+    const at = yuga("2024-05-16T09:00");
+
+    expect(at.calendar(yuga(reference))).toBe(dayjs("2024-05-16T09:00").calendar(dayjs(reference)));
+    expect(at.calendar(new Date(reference))).toBe(
+      dayjs("2024-05-16T09:00").calendar(new Date(reference))
+    );
+    expect(at.calendar(reference)).toBe("Tomorrow at 9:00 AM");
+  });
+
+  it("Should use now without a reference", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2024-05-15T10:20:30"));
+
+    for (const offset of offsets) {
+      const at = start + offset;
+
+      expect(yuga(at).calendar()).toBe(dayjs(at).calendar());
+    }
+  });
+
+  it("Should use custom template formats", () => {
+    const formats = {
+      sameDay: "[Now] HH:mm",
+      nextDay: "[Next] D MMM",
+      lastDay: "[Prev] D MMM",
+      nextWeek: "ddd",
+      lastWeek: "[Was] ddd",
+      sameElse: "YYYY/M/D",
+    };
+
+    for (const offset of offsets) {
+      const at = start + offset;
+
+      expect(yuga(at).calendar(reference, formats), `${offset}`).toBe(
+        dayjs(at).calendar(reference, formats)
+      );
+    }
+  });
+
+  it("Should fall back to English for the missing keys of the formats", () => {
+    const formats = { sameDay: "[Now]" };
+
+    for (const offset of offsets) {
+      const at = start + offset;
+
+      expect(yuga(at).calendar(reference, formats), `${offset}`).toBe(
+        dayjs(at).calendar(reference, formats)
+      );
+    }
+  });
+
+  it("Should use function formats, with the instance as this and now as the argument", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2024-06-01T08:00:00"));
+
+    const seen: string[] = [];
+    const formats = {
+      sameDay(this: yuga.Yuga, now: yuga.Yuga) {
+        seen.push(now.format());
+
+        return `same ${this.format("HH")}`;
+      },
+      nextWeek: "[Next] dddd",
+    };
+
+    expect(yuga("2024-05-15T09:00").calendar(reference, formats)).toBe("same 09");
+    expect(seen).toEqual([yuga().format()]);
+    expect(yuga("2024-05-20T09:00").calendar(reference, formats)).toBe(
+      dayjs("2024-05-20T09:00").calendar(reference, formats as never)
+    );
+  });
+
+  it("Should be invalid like format when invalid", () => {
+    expect(yuga("nope").calendar(reference)).toBe("Invalid Date");
+  });
+});
+
+describe("calendar (time zones)", () => {
+  it("Should compare days in the instance's time zone", () => {
+    // NOTE: 2024-05-16T02:00Z is the 15th in New York and the 16th in Tokyo.
+    const at = "2024-05-16T02:00:00Z";
+    const ref = "2024-05-15T10:00:00Z";
+
+    expect(yuga.tz(at, "America/New_York").calendar(ref)).toBe("Today at 10:00 PM");
+    expect(yuga.tz(at, "Asia/Tokyo").calendar(ref)).toBe("Tomorrow at 11:00 AM");
+  });
+});
+
+const word = (name: string, offset: number) => {
+  const text = new Intl.RelativeTimeFormat(name, { numeric: "auto" }).format(offset, "day");
+
+  return text.charAt(0).toLocaleUpperCase(name) + text.slice(1);
+};
+
+describe("calendar (other locales)", () => {
+  it.each(["fr", "de", "es", "ja", "ar", "pt-br", "ru", "he", "zh-cn"])(
+    "Should say the days of %s with Intl",
+    (name) => {
+      const at = (days: number) => yuga("2024-05-15T10:20").add(days, "day").locale(name);
+
+      for (const days of [0, 1, -1]) {
+        expect(at(days).calendar(reference)).toBe(`${word(name, days)} ${at(days).format("LT")}`);
+      }
+
+      for (const days of [3, -3]) {
+        expect(at(days).calendar(reference)).toBe(
+          `${at(days).format("dddd")} ${at(days).format("LT")}`
+        );
+      }
+
+      for (const days of [10, -10]) {
+        expect(at(days).calendar(reference)).toBe(at(days).format("L"));
+      }
+    }
+  );
+
+  it("Should have the known French words", () => {
+    const at = yuga("2024-05-15T14:05").locale("fr");
+
+    expect(at.calendar(reference)).toBe("Aujourd’hui 14:05");
+    expect(at.add(1, "day").calendar(reference)).toBe("Demain 14:05");
+    expect(at.add(-1, "day").calendar(reference)).toBe("Hier 14:05");
+    expect(at.add(3, "day").calendar(reference)).toBe("samedi 14:05");
+    expect(at.add(30, "day").calendar(reference)).toBe("14/06/2024");
+  });
+
+  it("Should use the formats over Intl", () => {
+    const at = yuga("2024-05-16T09:00").locale("fr");
+
+    expect(at.calendar(reference, { nextDay: "[Mañana] HH:mm" })).toBe("Mañana 09:00");
+    expect(at.calendar(reference, { sameDay: "[x]" })).toBe("Demain 09:00");
+  });
+
+  it("Should use a custom locale's calendar object", () => {
+    yuga.locale({
+      name: "xx-cal",
+      months: yuga.en.months,
+      weekdays: yuga.en.weekdays,
+      ordinal: yuga.en.ordinal,
+      calendar: {
+        sameDay: "[Hoy] HH:mm",
+        nextDay: () => "mañana",
+        sameElse: "YYYY",
+      },
+    });
+
+    const at = yuga("2024-05-15T09:00").locale("xx-cal");
+
+    expect(at.calendar(reference)).toBe("Hoy 09:00");
+    expect(at.add(1, "day").calendar(reference)).toBe("mañana");
+    expect(at.add(30, "day").calendar(reference)).toBe("2024");
+    // NOTE: Its other buckets are English's, `Intl` doesn't know the name.
+    expect(at.add(-1, "day").calendar(reference)).toBe("Yesterday at 9:00 AM");
+    // NOTE: The formats argument wins over the locale's.
+    expect(at.calendar(reference, { sameDay: "[Now]" })).toBe("Now");
+  });
+});

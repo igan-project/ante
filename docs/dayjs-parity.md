@@ -265,6 +265,17 @@ The same comparison against Moment.js's locale files is in the same test file.
 
 `en` is Day.js's English ("a few seconds ago"). Other locales use `Intl.RelativeTimeFormat` with `numeric: "always"` ("il y a 2 heures"), and `withoutSuffix` uses `Intl.NumberFormat` long units ("2 heures"), since the relative format's parts can't drop the suffix. A custom locale `Intl` can't build uses the English strings. Differences from Day.js: invalid instances give the locale's `invalidDate` ("Invalid Date") rather than "NaN years ago", and Day.js's locales that ship their own `relativeTime` words (`en-gb`'s, "a few seconds ago") read from `Intl` here. `relativeWords(measure, locale, withoutSuffix?, config?)` is exported for reuse (a duration's `humanize`).
 
+## Calendar extension
+
+`yuga.extend(calendar)` from `yugajs/extension/calendar`, Day.js's `calendar` plugin.
+
+| Day.js                                | yugajs | Status | Notes                                                                                                                   |
+| ------------------------------------- | ------ | ------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `.calendar(referenceTime?, formats?)` | same   | ✅     | Tested against Day.js in every bucket and at each edge (a millisecond either side), with template and function formats. |
+| Locale `calendar` object              | same   | ✅     | Wins over the words built from `Intl`; `formats` win over the locale's.                                                 |
+
+The bucket is the float day difference from the start of the reference's day, in the instance's time zone (below -6 `sameElse`, below -1 `lastWeek`, below 0 `lastDay`, below 1 `sameDay`, below 2 `nextDay`, below 7 `nextWeek`, otherwise `sameElse`). `en` uses Day.js's templates exactly. Other locales are built from `Intl`, which has no joining words: "today", "tomorrow" and "yesterday" from `Intl.RelativeTimeFormat` (`numeric: "auto"`, capitalized), the weekday name for the days around, each followed by the locale's `LT`, and `L` for anything farther ("Demain 14:05", "samedi 14:05"). They read less naturally than Day.js's hand-written locale files ("Last" and "at" don't exist in `Intl`), a locale's own `calendar` object fixes that. The extension installs `localized-format` for `LT` and `L`.
+
 ## Plugin internals
 
 Day.js plugins reach into the instance and its prototype. To run Day.js-style plugins unchanged, yugajs would need equivalents of:
@@ -316,6 +327,7 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 14. `tz.setDefault(zone)` is the time zone of every new instance that doesn't set one (Day.js only uses it for `dayjs.tz`).
 15. `offsetName()` is the name in the instance's time zone, `"UTC"` for UTC instances (Day.js gives the system's name for them), and throws a `RangeError` when invalid.
 16. `weeks()` and `isoWeeks()` of `yugajs/extension/plural-get-set` are the ISO week, aliases of `week()` (Day.js's `weeks()` is the locale's week from `weekOfYear`).
+17. `calendar()` (the `yugajs/extension/calendar` extension) in a locale without a `calendar` object is built from `Intl` ("Demain 14:05"), Day.js uses its hand-written locale files. It compares days in the instance's time zone, and a `formats` object missing a key uses the locale's words for it (Day.js uses English's).
 
 ## What yugajs has that Day.js core doesn't
 
