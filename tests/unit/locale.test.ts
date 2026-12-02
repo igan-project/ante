@@ -402,6 +402,42 @@ describe("month names in a date", () => {
     }
   );
 
+  // NOTE: Intl's pl has no period after the day ("15 stycznia 2024").
+  it.each([
+    ["cs", "D. MMMM YYYY"],
+    ["sk", "D. MMMM YYYY"],
+    ["de", "D. MMMM YYYY"],
+    ["pl", "D MMMM YYYY"],
+  ])("should use them after a day and a period, the same as Intl in %s", (name, template) => {
+    const options = <const>{ day: "numeric", month: "long", year: "numeric" };
+
+    for (let month = 1; month <= 12; month += 1) {
+      const date = new Date(2024, month - 1, 15);
+      const intl = new Intl.DateTimeFormat(name, options)
+        .formatToParts(date)
+        .map(({ type, value }) => (type === "literal" ? value.replace(/\s/g, " ") : value))
+        .join("");
+
+      expect(yuga(date).locale(name).format(template)).toBe(intl);
+    }
+  });
+
+  // NOTE: Moment.js's sk has no names used in a date, its cs and pl only match `D.` and a space.
+  it.each(["cs", "pl"] as const)(
+    "should use them after a day and a period, the same as Moment.js's %s",
+    (name) => {
+      for (let month = 1; month <= 12; month += 1) {
+        const date = `2024-${pad(month)}-15`;
+
+        for (const template of ["D. MMMM YYYY", "dddd, D. MMMM YYYY"]) {
+          expect(yuga(date).locale(name).format(template)).toBe(
+            moment(date).locale(name).format(template)
+          );
+        }
+      }
+    }
+  );
+
   it("should use them after a day and escaped text, unlike Day.js's and Moment.js's pl", () => {
     expect(yuga("2024-05-15").locale("pl").format("D [r.] MMMM")).toBe("15 r. maja");
     expect(moment("2024-05-15").locale("pl").format("D [r.] MMMM")).toBe("15 r. maj");

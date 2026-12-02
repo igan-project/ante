@@ -153,7 +153,6 @@ The differences:
 - A locale object's `formats` (`{ LT, LTS, L, LL, LLL, LLLL }`) win over `Intl`. A short form is its long one with `MMM`, `ddd`, `M` and `D`, unless it has its own template.
 - Parsing `LLLL` and `llll` reads the weekday name with the core's weekday tokens: it is checked against the locale's names (an unknown one is invalid, like Moment.js), where Day.js's `customParseFormat` can't parse it (the date is invalid).
 - A custom locale whose name `Intl` rejects (`"x_y"`) and has no `formats` uses `en`'s templates, the same as Day.js.
-- Czech's `LL` is `15. květen 2024` where `Intl` has `15. května` (the core uses the genitive month after `D ` and not `D. `), it is left out of the `Intl` comparison.
 
 ## UTC & time zones
 
@@ -201,7 +200,7 @@ An invalid instance is only between `"[]"` bounds, the same as Day.js (`!isBefor
 
 Day.js ships a file per locale; yugajs builds any BCP 47 tag out of `Intl` on first use (`yuga().locale("fr")`), with no locale files: month and weekday names (long, short, minimal), the meridiem, `weekStart` (`Intl.Locale#getWeekInfo`) and `yearStart` (CLDR's territories whose first week needs 4 days, since Node.js 26's `getWeekInfo` has no `minimalDays`). Each list of names (and the meridiem) is built on its first use, so registering a locale is cheap.
 
-Like Day.js's `ru`, `uk` and `pl` files (`months.f` and `months.s`), `Intl` locales also have the month names used in a date where they differ (Russian's genitive `15 мая` next to `май`, read off `Intl` formatting a day with its month). `MMMM` and `MMM` use them when the template has a day before the month, with Day.js's own rule (`/D[oD]?(\[[^[\]]*\]|\s)+MMMM?/`, tested against the whole template), and parsing reads both forms (Day.js's `customParseFormat` reads December in a date as month 24, December of the next year; yugajs reads it as December, the same as Moment.js). Custom locale objects only have the standalone names. `Intl` has no ordinal suffixes, so only English has them. A locale object (`yuga.locale({ name, months, … })`) overrides `Intl`.
+Like Day.js's `ru`, `uk` and `pl` files (`months.f` and `months.s`), `Intl` locales also have the month names used in a date where they differ (Russian's genitive `15 мая` next to `май`, read off `Intl` formatting a day with its month). `MMMM` and `MMM` use them when the template has a day before the month, with Day.js's rule extended with `.` and `,` between the day and the month (`/D[oD]?(\[[^[\]]*\]|[\s.,])+MMMM?/`, tested against the whole template; Czech's `15. května` where Day.js has `15. květen`), and parsing reads both forms (Day.js's `customParseFormat` reads December in a date as month 24, December of the next year; yugajs reads it as December, the same as Moment.js). Custom locale objects only have the standalone names. `Intl` has no ordinal suffixes, so only English has them. A locale object (`yuga.locale({ name, months, … })`) overrides `Intl`.
 
 ### Intl versus Day.js's locale files
 
