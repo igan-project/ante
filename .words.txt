@@ -24,3 +24,5 @@ SSSZZ
 yuga
 yugajs
 Adak
+середу
+середа
