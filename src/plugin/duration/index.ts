@@ -177,9 +177,6 @@ for (const [key, letter] of <const>[
 const isoPattern =
   /^(-|\+)?P(?:([-+]?[0-9,.]*)Y)?(?:([-+]?[0-9,.]*)M)?(?:([-+]?[0-9,.]*)W)?(?:([-+]?[0-9,.]*)D)?(?:T(?:([-+]?[0-9,.]*)H)?(?:([-+]?[0-9,.]*)M)?(?:([-+]?[0-9,.]*)S)?)?$/;
 const formatPattern = /\[([^\]]+)]|YYYY|YY|Y|M{1,2}|D{1,2}|H{1,2}|m{1,2}|s{1,2}|SSS/g;
-// NOTE: The parts of an ISO string in order (the regex's groups).
-const isoParts = ["y", "M", "w", "d", "h", "m", "s"];
-
 /**
  * Rounds toward zero, `0` for `-0.5` (not `-0`).
  */
@@ -203,8 +200,9 @@ const lengthOf = (unit: string): number => lengths[<string>factory.$.unit(unit)]
 interface Duration extends yugaType.Duration {}
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 class Duration {
-  $ms = 0;
-  $d: Parts = {};
+  // NOTE: perf, set once by `balance` or `assign` (no initial empty object).
+  declare $ms: number;
+  declare $d: Parts;
   $locale: string;
 
   constructor(input: unknown, unit: string | undefined, locale: string) {
@@ -215,56 +213,25 @@ class Duration {
     // NOTE: A duration is rebalanced from its milliseconds, the same as Day.js's `clone`.
     else if (input instanceof Duration) input = input.$ms;
 
-    if (input === undefined || typeof input === "number") {
+    // NOTE: perf, the other inputs are parsed outside, a small constructor is inlined (and its
+    // object optimized away when unused).
+    if (input === undefined || typeof input === "number")
       this.balance(input === undefined ? 0 : <number>input);
-    } else if (input instanceof Temporal.Duration) {
-      this.assign({
-        y: input.years,
-        M: input.months,
-        w: input.weeks,
-        d: input.days,
-        h: input.hours,
-        m: input.minutes,
-        s: input.seconds,
-        // NOTE: Sub-millisecond parts are a fraction of a millisecond.
-        ms: input.milliseconds + input.microseconds / 1e3 + input.nanoseconds / 1e6,
-      });
-    } else if (typeof input === "object" && input) {
-      const parts: Parts = {};
-
-      for (const key of Object.keys(input)) {
-        parts[factory.$.unit(key) ?? key] = (<Parts>input)[key]!;
-      }
-
-      this.assign(parts);
-    } else if (typeof input === "string" && isoPattern.test(input)) {
-      const [, sign, ...groups] = isoPattern.exec(input)!;
-      const parts: Parts = {};
-
-      // NOTE: A leading `-` negates every part (Day.js ignores it, `-P1D` is a day there).
-      for (let index = 0; index < isoParts.length; index++) {
-        parts[isoParts[index]!] = Number(groups[index] ?? 0) * (sign === "-" ? -1 : 1) + 0;
-      }
-
-      this.assign(parts);
-    } else {
-      // NOTE: Anything else is an invalid duration: no parts and `NaN` milliseconds.
-      this.$ms = NaN;
-    }
+    else this.assign(partsOf(input));
   }
 
   /**
-   * Sets the parts as given, the total is each part's length (`NaN` for an unknown unit).
+   * Sets the parts as given, the total is each part's length (`NaN` for an unknown unit). No parts
+   * is an invalid duration: `NaN` milliseconds.
    */
-  private assign(parts: Parts): void {
-    let total = 0;
-    this.$d = parts;
+  private assign(parts: Parts | undefined): void {
+    let total = parts ? 0 : NaN;
 
-    for (const key of Object.keys(parts)) {
-      total += (parts[key] || 0) * <number>lengths[key];
-    }
+    for (const key in parts) total += (parts[key] || 0) * <number>lengths[key];
 
+    // NOTE: perf, `$ms` before `$d` the same as `balance`, one shape for every duration.
     this.$ms = total;
+    this.$d = parts ?? {};
   }
 
   /**
@@ -400,6 +367,47 @@ class Duration {
     });
   }
 }
+
+/**
+ * The parts of an object, an ISO 8601 string or a `Temporal.Duration`, nothing for anything else.
+ */
+const partsOf = (input: unknown): Parts | undefined => {
+  if (input instanceof Temporal.Duration) {
+    return {
+      y: input.years,
+      M: input.months,
+      w: input.weeks,
+      d: input.days,
+      h: input.hours,
+      m: input.minutes,
+      s: input.seconds,
+      // NOTE: Sub-millisecond parts are a fraction of a millisecond.
+      ms: input.milliseconds + input.microseconds / 1e3 + input.nanoseconds / 1e6,
+    };
+  }
+
+  if (typeof input === "object" && input) {
+    const parts: Parts = {};
+
+    for (const key of Object.keys(input)) {
+      parts[factory.$.unit(key) ?? key] = (<Parts>input)[key]!;
+    }
+
+    return parts;
+  }
+
+  // NOTE: perf, one match (not `test` then `exec`).
+  const match = typeof input === "string" && isoPattern.exec(input);
+
+  if (!match) return;
+
+  // NOTE: A leading `-` negates every part (Day.js ignores it, `-P1D` is a day there).
+  const sign = match[1] === "-" ? -1 : 1;
+  const at = (index: number): number => (match[index] ? Number(match[index]) * sign + 0 : 0);
+
+  // NOTE: perf, one object literal (one shape, no keyed stores).
+  return { y: at(2), M: at(3), w: at(4), d: at(5), h: at(6), m: at(7), s: at(8) };
+};
 
 /**
  * A part of a duration by short unit: `ms` is the total modulo 1000 and `w` the total's weeks
