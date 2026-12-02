@@ -91,7 +91,7 @@ In Node.js, `console.log(ante())` prints `Ante<2024-05-15T10:20:30.040-04:00 Ame
 
 ## Size
 
-6.06 kB minified and brotlied, everything included (parsing formats, time zones, Intl locales). Day.js core is 2.8 kB, and 6.4 kB with the 9 plugins that add the same features, before locale files.
+6.15 kB minified and brotlied, everything included (parsing formats, time zones, Intl locales). Day.js core is 2.8 kB, and 6.4 kB with the 9 plugins that add the same features, before locale files.
 
 ## Performance
 
