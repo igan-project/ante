@@ -107,6 +107,14 @@ describe("advanced-format extension", () => {
     );
   });
 
+  it("should strip the brackets of ordinals, as Day.js's locales wrap them", () => {
+    expect(
+      yuga("2024-05-15")
+        .locale({ ...yuga.en, name: "brackets", ordinal: (n) => `[${n}th]` })
+        .format("wo")
+    ).toBe("20th");
+  });
+
   it("should format invalid instances as Invalid Date", () => {
     expect(yuga(null).format("X k z")).toBe("Invalid Date");
   });

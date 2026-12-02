@@ -11,7 +11,8 @@ const formatters: Record<string, Intl.DateTimeFormat> = Object.create(null);
  *
  * NOTE: `Intl` falls back to the offset (`GMT+9`) for zones without a short name, as in Day.js.
  */
-// TODO: Use `.offsetName()` once the time zone plugin has it (#38).
+// NOTE: This can switch to `instance.offsetName()` once #87 is merged. A formatter per zone and
+// length, the names are read for each instance (exact, not cached by offset).
 const zoneName = (instance: yuga.Yuga, style: "short" | "long"): string =>
   (formatters[`${style}|${instance.$zone ?? ""}`] ??= new Intl.DateTimeFormat("en-US", {
     timeZone: instance.$zone,
@@ -21,19 +22,18 @@ const zoneName = (instance: yuga.Yuga, style: "short" | "long"): string =>
     .find(({ type }) => type === "timeZoneName")!.value;
 
 /**
- * The year of the week an instance is in, given the week of the year (`gggg` is the locale's,
- * `GGGG` the ISO one).
- *
- * NOTE: Only the first days of January and the last of December are in another year's week.
- */
-// TODO: Use the shared week-year helper once the weeks extension has it (#66).
-const weekYear = ({ y, M }: yuga.Yuga, week: number): number =>
-  M === 11 && week === 1 ? y + 1 : M === 0 && week >= 52 ? y - 1 : y;
-
-/**
  * The week of the year in the instance's locale (the core's `w`).
  */
-const localeWeek = (instance: yuga.Yuga): number => +instance.format("w");
+const localeWeek = (instance: yuga.Yuga, { weekStart, yearStart }: yuga.Locale): number =>
+  yuga.$.weekOfYear(instance, weekStart ?? 0, yearStart ?? 1);
+
+/**
+ * The year a week belongs to, derived from its number: week 1 in December is the next year's, a
+ * week of 52 or more in January the previous year's.
+ */
+// NOTE: The same as `weekYear` of `yugajs/extension/weeks`, kept here so extensions stay independent.
+const weekYear = ({ y, M }: yuga.Yuga, week: number): number =>
+  M === 11 && week === 1 ? y + 1 : M === 0 && week > 51 ? y - 1 : y;
 
 /**
  * Day.js's `advancedFormat` tokens that the core doesn't format (`Q`, `Do`, `w`, `ww`, `W` and `WW`
@@ -50,9 +50,14 @@ export const advancedFormat: yuga.Extension<void> = () => {
   yuga.$.formatToken("x", ({ $epoch }) => $epoch);
   yuga.$.formatToken("k", ({ h }) => h || 24);
   yuga.$.formatToken("kk", ({ h }) => String(h || 24).padStart(2, "0"));
-  yuga.$.formatToken("wo", (instance, locale) => String(locale.ordinal(localeWeek(instance), "W")));
-  yuga.$.formatToken("gggg", (instance) => weekYear(instance, localeWeek(instance)));
-  yuga.$.formatToken("GGGG", (instance) => weekYear(instance, instance.week()));
+  // NOTE: Day.js-style locales wrap ordinals in brackets (`[20th]`), the same as `Do`.
+  yuga.$.formatToken("wo", (instance, locale) =>
+    String(locale.ordinal(localeWeek(instance, locale), "W")).replace(/^\[|]$/g, "")
+  );
+  yuga.$.formatToken("gggg", (instance, locale) =>
+    weekYear(instance, localeWeek(instance, locale))
+  );
+  yuga.$.formatToken("GGGG", (instance) => weekYear(instance, yuga.$.weekOfYear(instance, 1, 4)));
   yuga.$.formatToken("z", (instance) => zoneName(instance, "short"));
   yuga.$.formatToken("zzz", (instance) => zoneName(instance, "long"));
 };
