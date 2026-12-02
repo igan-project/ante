@@ -1,6 +1,10 @@
 name: Package Pull Request 📦
 on:
+  # NOTE: Pushes to `main` publish a preview of every commit there; branches publish through their pull
+  # request only, a push to a branch with a pull request would otherwise publish the same commit twice.
   push:
+    branches:
+      - main
     paths:
       - "src/**"
       - "templates/**"
@@ -42,6 +46,9 @@ jobs:
         run: pnpm build
 
       - name: Publish Package 📄
+        # NOTE: Previews are a convenience, an outage of pkg.pr.new (its "There is no workflow defined"
+        # check) mustn't fail the run or block merges; the step still shows as failed in the log.
+        continue-on-error: true
         # NOTE: `templates/default` replaces pkg.pr.new's default StackBlitz template (a TypeScript
         # playground, see its README), with this build of yugajs as its dependency.
         run: pnpm exec pkg-pr-new publish --commentWithSha --template "./templates/*"
