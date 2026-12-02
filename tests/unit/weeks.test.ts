@@ -1,6 +1,6 @@
 import { weeks } from "@/extension/weeks/index.js";
 import { yuga } from "@/index.js";
-import { weekYearOf } from "@/internal.js";
+import { weekYear as weekYearOf } from "@/extension/weeks/index.js";
 import dayjs from "dayjs";
 import ar from "dayjs/locale/ar.js";
 import de from "dayjs/locale/de.js";

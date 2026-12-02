@@ -58,6 +58,13 @@ declare module "yugajs" {
       };
 
       /**
+       * The week of the year of an instance, for weeks starting on `weekStart` (0 is Sunday) whose
+       * first week of the year has at least `yearStart` days in it (a locale's `weekStart` and
+       * `yearStart`, ISO weeks are 1 and 4). `NaN` when invalid.
+       */
+      readonly weekOfYear: (instance: yuga.Yuga, weekStart: number, yearStart: number) => number;
+
+      /**
        * The regex of each format parsing token, every token has a single capturing group. The order
        * of the keys is the order of the alternation, longer tokens come first (`YYYY` before
        * `YY`).
