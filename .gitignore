@@ -45,3 +45,6 @@ site/
 
 # Size map build (CI reports)
 .size/
+
+# Claude Code (agent worktrees, local settings)
+.claude/
