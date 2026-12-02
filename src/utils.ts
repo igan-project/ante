@@ -75,6 +75,41 @@ const indexOfName = (
 };
 
 /**
+ * A word in a parsed string (a month name), and words separated by spaces (a meridiem: `Intl`'s
+ * aren't 2 Latin letters, "ДП", "午後", "a. m.").
+ */
+const word = "([^\\d\\s\\-_:/,()]+)";
+const words = "([^\\d\\s\\-_:/,()]+(?:\\s[^\\d\\s\\-_:/,()]+)*)";
+
+/**
+ * The lowercase meridiems of each locale and whether they're after noon, built once per locale from
+ * what `format` gives for every hour (`AM` / `PM` without a `meridiem`).
+ */
+const meridiems = new WeakMap<ante.Locale, Map<string, boolean>>();
+
+/**
+ * Whether a meridiem is after noon in a locale, case-insensitively (Day.js's `customParseFormat`
+ * matches the locale's `meridiem` too). `undefined` when it isn't one of the locale's.
+ */
+const isAfternoon = (input: string, localeData: ante.Locale): boolean | undefined => {
+  let periods = meridiems.get(localeData);
+
+  if (!periods) {
+    meridiems.set(localeData, (periods = new Map()));
+    // NOTE: Some locales name more than two periods (Day.js's `ru` has times of day), the first
+    // hour with a word decides it, so the hours go backwards.
+    for (let hour = 24; hour--;) {
+      periods.set(
+        (localeData.meridiem?.(hour, 0, false) ?? (hour < 12 ? "am" : "pm")).toLowerCase(),
+        hour > 11
+      );
+    }
+  }
+
+  return periods.get(input.toLowerCase());
+};
+
+/**
  * The index of a month name, case-insensitively, among the names of the token first and the other
  * names second (`MMM` also reads "May" and "September"), then the names used in a date (Russian's
  * "мая" next to "май", see `Formats`), the same as Day.js's `customParseFormat`. `-1` when
@@ -120,7 +155,9 @@ const fromMatch = (
 
     if (token === "X" || token === "x") return timeClip(+raw * (token === "X" ? 1e3 : 1));
     if (token === "A" || token === "a") {
-      pm = raw.toLowerCase() === "pm";
+      pm = isAfternoon(raw, localeOf());
+
+      if (isUndefined(pm)) return NaN;
     } else if (token === "Z" || token === "ZZ") {
       // NOTE: "+05:30", "-0800" and "Z" (minutes east of UTC).
       offset =
@@ -196,8 +233,8 @@ export const utils: ante.Utils = {
   tokensMap: {
     YYYY: "(\\d{4})",
     YY: "(\\d{2})",
-    MMMM: "([^\\d\\s\\-_:/,()]+)",
-    MMM: "([^\\d\\s\\-_:/,()]+)",
+    MMMM: word,
+    MMM: word,
     MM: "(\\d{2})",
     M: "(\\d{1,2})",
     Do: "(\\d{1,2})[^\\d\\s]*",
@@ -214,8 +251,8 @@ export const utils: ante.Utils = {
     ss: "(\\d{2})",
     s: "(\\d{1,2})",
     SSS: "(\\d{3})",
-    A: "([A-Za-z]{2})",
-    a: "([A-Za-z]{2})",
+    A: words,
+    a: words,
     ZZ: "([+-]\\d\\d:?\\d\\d|Z)",
     Z: "([+-]\\d\\d:?\\d\\d|Z)",
     X: "(-?\\d+(?:\\.\\d+)?)",

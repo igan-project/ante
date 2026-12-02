@@ -593,3 +593,56 @@ describe("Intl versus Moment.js's locale files", () => {
     expect(intl?.weekStart).toBe(moment.localeData(name).firstDayOfWeek());
   });
 });
+
+describe("meridiems in parsing", () => {
+  const times = ["00:00", "11:59", "12:00", "23:59"];
+
+  it.each(["en", "en-gb", "fr", "de", "es", "uk", "ru", "ja", "ko", "zh", "ar", "he", "hi", "el"])(
+    "should read %s meridiems back",
+    (name) => {
+      for (const template of ["hh:mm A", "h:mm a", "A h:mm"]) {
+        for (const time of times) {
+          const instance = ante(`2024-05-15T${time}`).locale(name);
+          const parsed = ante(instance.format(template), template, name);
+
+          expect(parsed.isValid()).toBe(true);
+          expect(parsed.format("HH:mm")).toBe(time);
+        }
+      }
+    }
+  );
+
+  it("should read Day.js's en meridiems the same as Day.js", () => {
+    for (const value of ["10:30 AM", "10:30 PM", "12:00 AM", "12:00 PM"]) {
+      expect(+ante(`2024-05-15 ${value}`, "YYYY-MM-DD hh:mm A")).toBe(
+        +dayjs(`2024-05-15 ${value}`, "YYYY-MM-DD hh:mm A")
+      );
+    }
+  });
+
+  it("should read meridiems case-insensitively, the same as Moment.js", () => {
+    expect(ante("10:30 pm", "hh:mm A").format("HH:mm")).toBe("22:30");
+    expect(ante("10:30 Pm", "hh:mm a").format("HH:mm")).toBe(
+      moment("10:30 Pm", "hh:mm a").format("HH:mm")
+    );
+    expect(ante("10:30 дп", "hh:mm A", "uk").format("HH:mm")).toBe("10:30");
+  });
+
+  it("should not read words that aren't the locale's meridiems", () => {
+    expect(ante("10:30 xx", "hh:mm A").isValid()).toBe(false);
+    expect(ante("10:30 PM", "hh:mm A", "uk").isValid()).toBe(false);
+  });
+
+  it("should read a custom locale's meridiem, the first hour with a word deciding it", () => {
+    const custom = {
+      ...en,
+      name: "en-periods",
+      meridiem: (hour: number) => (hour < 6 ? "night" : hour < 12 ? "morning" : "evening"),
+    };
+
+    locale(custom, undefined, true);
+    expect(ante("05:00 night", "hh:mm A", "en-periods").format("HH:mm")).toBe("05:00");
+    expect(ante("07:00 evening", "hh:mm A", "en-periods").format("HH:mm")).toBe("19:00");
+    delete locales["en-periods"];
+  });
+});

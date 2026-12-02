@@ -198,6 +198,7 @@ antejs exposes its internals through `ante.$` (`zone`, `parse`, `cascade`, `shor
 7. `add("M")` into a DST gap on the 1st of the target month keeps the time (Moment.js); Day.js moves it forward (a bug).
 8. Locale names come from `Intl` rather than locale files (see the table above).
 9. `utcOffset()` of an invalid instance is `NaN` in every time zone (Day.js's `utc` plugin gives `0` in UTC).
+10. Meridiems (`A` / `a`) parse case-insensitively against the locale's own words, and any other word is invalid (Day.js's `en` is case-sensitive and ignores unknown words).
 
 ## What antejs has that Day.js core doesn't
 
@@ -209,4 +210,4 @@ antejs exposes its internals through `ante.$` (`zone`, `parse`, `cascade`, `shor
 - `isSameOrBefore` and `isSameOrAfter`, plugins in Day.js.
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
 - A readable `console.log` in Node.js (`Ante<2024-05-15T10:20:30.040-04:00 America/New_York>`).
-- Size: 6.06 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
+- Size: 6.15 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
