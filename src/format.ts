@@ -120,17 +120,26 @@ const inDate: Record<string, Token> = {
  * shorter ones that share their prefix. The capturing group makes `split` keep the tokens at the
  * odd indexes.
  */
-const REGEX_FORMAT = new RegExp(
-  `(\\[[^\\]]+]|${Object.keys(tokens)
-    .toSorted((a, b) => b.length - a.length)
-    .join("|")})`
-);
+const tokenRegex = (names: string[]): RegExp =>
+  new RegExp(`(\\[[^\\]]+]|${names.toSorted((a, b) => b.length - a.length).join("|")})`);
+
+let REGEX_FORMAT = tokenRegex(Object.keys(tokens));
 
 /**
  * Compiled templates: literal text, and the tokens' formatters. The prototype is `null` so
  * templates such as "constructor" are safe to use.
  */
-const templates: Record<string, (string | Token)[]> = Object.create(null);
+let templates: Record<string, (string | Token)[]> = Object.create(null);
+
+/**
+ * Adds (or replaces) a format token, see `yuga.$.formatToken`. Templates compiled before it are
+ * dropped, they may have read the token as literal text.
+ */
+export const formatToken = (token: string, formatter: Token): void => {
+  tokens[token] = formatter;
+  REGEX_FORMAT = tokenRegex(Object.keys(tokens));
+  templates = Object.create(null);
+};
 
 /**
  * Splits a template into literal text and the tokens' formatters.

@@ -74,6 +74,28 @@ declare module "yugajs" {
       readonly format: string;
 
       /**
+       * Adds a format token, or replaces one: `format` calls `formatter` with the instance and its
+       * locale. This is how plugins and extensions add tokens (e.g. `k`, the hour from 1 to 24):
+       *
+       * ```ts
+       * yuga.$.formatToken("k", ({ h }) => h || 24);
+       * ```
+       *
+       * Templates already used are compiled again, they may have read the token as literal text.
+       * Parsing doesn't read the token (see `tokensMap`).
+       *
+       * A token that stands for a template in each locale (`LT` is `h:mm A` in `en`) formats it:
+       *
+       * ```ts
+       * yuga.$.formatToken("LT", (instance, locale) => instance.format(templateOf(locale)));
+       * ```
+       */
+      formatToken(
+        token: string,
+        formatter: (instance: Yuga, locale: Locale) => string | number
+      ): void;
+
+      /**
        * The time zone an instance of the config is in, `undefined` is the system's.
        *
        * `config.zone` comes first (validated, a `RangeError` when unknown), then Yuga instances and

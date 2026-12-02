@@ -185,7 +185,9 @@ Day.js plugins reach into the instance and its prototype. To run Day.js-style pl
 | `init()`   | ❌     | Re-reads the fields from `$d`. yugajs's equivalent is `yuga.$.cascade`, which reads `$epoch` and `$zone`. |
 | `parse()`  | ❌     | Overridden by parsing plugins such as `customParseFormat` and `utc`.                                      |
 
-yugajs exposes its internals through `yuga.$` (`zone`, `parse`, `cascade`, `short`, `wall`, `tokensMap`, `format`) and `Yuga.create(epoch, zone?, zoned?, locale?)` instead, so Day.js plugins would need porting rather than running as-is.
+yugajs exposes its internals through `yuga.$` (`zone`, `parse`, `cascade`, `short`, `wall`, `tokensMap`, `format`, `formatToken`) and `Yuga.create(epoch, zone?, zoned?, locale?)` instead, so Day.js plugins would need porting rather than running as-is.
+
+Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale) => …)`: Day.js plugins do it by wrapping `format`. A token that stands for a template in each locale (`LT`) formats it with `instance.format(template)`, and parsing plugins wrap `yuga.$.parse`.
 
 ## Intentional differences
 
@@ -210,4 +212,4 @@ yugajs exposes its internals through `yuga.$` (`zone`, `parse`, `cascade`, `shor
 - `isSameOrBefore` and `isSameOrAfter`, plugins in Day.js.
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
 - A readable `console.log` in Node.js (`Yuga<2024-05-15T10:20:30.040-04:00 America/New_York>`).
-- Size: 6.15 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
+- Size: 6.18 kB brotli for all of it, versus 2.8 kB for Day.js core alone and 6.4 kB for Day.js core with the 9 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
