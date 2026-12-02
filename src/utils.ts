@@ -438,6 +438,8 @@ export const utils: yuga.Utils = {
 
       return fromWall([year, month - 1, day, hour, minute, second, millisecond], timeZone);
     }
+    // NOTE: BigInt epoch milliseconds (Day.js's `bigIntSupport`), last so the other paths pay nothing.
+    if (typeof parsable === "bigint") return timeClip(Number(parsable));
     // NOTE: Everything else is read the same as the `Date` constructor would (Dates, ISO 8601, …).
     return new Date(<string>parsable).getTime();
   },
