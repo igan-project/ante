@@ -585,20 +585,27 @@ for (const [unit, name] of unitEntries) {
  */
 const installed = Symbol();
 
-const install = (installable: object, run: () => void) => {
+/**
+ * Installs an extension or a plugin once, with its config and target (the class or the factory).
+ *
+ * NOTE: perf, the arguments are passed on rather than closed over, no closure per call.
+ */
+const install = <T, U>(
+  installable: (config: T, target: U) => void,
+  config: T | undefined,
+  target: U
+) => {
   const marked = <{ [installed]?: true }>installable;
 
   if (!marked[installed]) {
     marked[installed] = true;
-    run();
+    installable(config as T, target);
   }
 };
 
-yuga.extend = <T>(extension: yuga.Extension<T>, config?: T) =>
-  install(extension, () => extension(config as T, Yuga));
+yuga.extend = <T>(extension: yuga.Extension<T>, config?: T) => install(extension, config, Yuga);
 
-yuga.plug = <T>(plugin: yuga.Plugin<T>, config?: T) =>
-  install(plugin, () => plugin(config as T, yuga));
+yuga.plug = <T>(plugin: yuga.Plugin<T>, config?: T) => install(plugin, config, yuga);
 
 // NOTE: `Number()` first, a BigInt (Day.js's `bigIntSupport`) can't be multiplied by a number.
 yuga.unix = (timestamp: number | bigint) => new Yuga({ parsable: Number(timestamp) * 1e3 });
