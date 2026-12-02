@@ -326,7 +326,9 @@ export class Yuga {
     return this[shortUnit(uglyUnit)];
   }
 
-  set(uglyUnit: yuga.Unit, value: number): yuga.Yuga {
+  // NOTE: The value is optional for the object form extensions add (`set({ hour: 1 })`), the class
+  // must stay assignable to the interface once they add overloads.
+  set(uglyUnit: yuga.Unit, value?: number): yuga.Yuga {
     if (!this.$valid) return this;
 
     const unit = shortUnit(uglyUnit);
@@ -337,17 +339,17 @@ export class Yuga {
     // (Jan 31 -> Feb 29). A quarter keeps the month within it, the same as Day.js's `quarterOfYear`
     // and Moment.js.
     if (unit === "w" || unit === "M" || unit === "y" || unit === "q") {
-      return this.add(value - this[unit], unit);
+      return this.add(value! - this[unit], unit);
     }
 
     const wall = wallOf(this);
 
     if (unit === "d") {
       // NOTE: Moves within the current Sunday to Saturday week.
-      wall[2] += value - this.d;
+      wall[2] += value! - this.d;
     } else if (unit in yuga.$.wall) {
       // NOTE: Out of range values overflow the same as `Date`'s setters (`date(32)`, `hour(25)`).
-      wall[yuga.$.wall[<keyof yuga.Utils["wall"]>unit]] = value;
+      wall[yuga.$.wall[<keyof yuga.Utils["wall"]>unit]] = value!;
     } else {
       return this;
     }
@@ -611,7 +613,8 @@ yuga.extend = <T>(extension: yuga.Extension<T>, config?: T) =>
 yuga.plug = <T>(plugin: yuga.Plugin<T>, config?: T) =>
   install(plugin, () => plugin(config as T, yuga));
 
-yuga.unix = (timestamp: number) => new Yuga({ parsable: timestamp * 1e3 });
+// NOTE: `Number()` first, a BigInt (Day.js's `bigIntSupport`) can't be multiplied by a number.
+yuga.unix = (timestamp: number | bigint) => new Yuga({ parsable: Number(timestamp) * 1e3 });
 
 yuga.tz = Object.assign(
   (parsable: yuga.Parsable, formatOrZone?: string, zone?: string) =>
@@ -1076,7 +1079,7 @@ declare namespace yuga {
     /**
      * Create a Yuga object from a Unix timestamp, 10 digits, seconds since the Unix Epoch.
      */
-    unix(value: number): Yuga;
+    unix(value: number | bigint): Yuga;
 
     /**
      * Create an instance in a time zone (Day.js's `dayjs.tz`): wall-clock values (strings without
@@ -1184,6 +1187,10 @@ declare namespace yuga {
      */
     dateString: string;
     timestamp: number;
+    /**
+     * Epoch milliseconds as a BigInt (Day.js's `bigIntSupport`).
+     */
+    bigInt: bigint;
     dateClass: Date;
     itself: Yuga;
     zonedDateTime: Temporal.ZonedDateTime;

@@ -100,10 +100,12 @@ for (const [token, value] of [
  * The month names of templates with a day before the month (`"D MMMM"`, `"Do [de] MMMM"`): the
  * names used in a date where the locale has them (Russian's genitive "15 мая", see `Formats`).
  *
- * NOTE: Day.js's (and Moment.js's) `MONTHS_IN_FORMAT` of its `ru` and `uk` locale files, tested
- * against the whole template, so every month name of a template uses the same form.
+ * NOTE: Day.js's (and Moment.js's) `MONTHS_IN_FORMAT` of its `ru` and `uk` locale files, with an
+ * optional `.` or `,` before the space after the day (Czech's "15. května"); `DD.MMM` has no space
+ * and keeps the standalone names, as in Day.js. Tested against the whole template, so every month
+ * name of a template uses the same form.
  */
-const MONTHS_IN_FORMAT = /D[oD]?(\[[^[\]]*]|\s)+MMMM?/;
+const MONTHS_IN_FORMAT = /D[oD]?(\[[^[\]]*]|[.,]?\s)+MMMM?/;
 
 /**
  * `MMM` and `MMMM` of templates with a day before the month (see `MONTHS_IN_FORMAT`), the

@@ -111,6 +111,18 @@ yugajs also has `.week()` (the ISO week) and `.quarter()`, which Day.js only off
 | `.weekYear()`                      | same   | ⚠️     | The week year of the locale's `weekStart` and `yearStart`. Day.js's `week()` is 0 in the last millisecond before the first week, yugajs is exact. |
 | `.isoWeeksInYear()`                | same   | ✅     | 52 or 53, without Day.js's `isLeapYear` plugin.                                                                                                   |
 
+### Helper extensions
+
+Five small extensions, one each so apps load only what they use, compared against Day.js's plugins over leap and common years (centuries included), the year ends, DST days and five time zones (`tests/unit/helpers-extensions.test.ts`). They read the instance's cached fields in its time zone.
+
+| Day.js                           | yugajs                                  | Status | Notes                                                                                                                                                                                                                |
+| -------------------------------- | --------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.dayOfYear()` / `.dayOfYear(n)` | same, `yugajs/extension/day-of-year`    | ✅     | 1 to 366, the setter adds the difference in days. `NaN` when invalid.                                                                                                                                                |
+| `.isLeapYear()`                  | same, `yugajs/extension/is-leap-year`   | ✅     | `false` when invalid.                                                                                                                                                                                                |
+| `.toArray()`                     | same, `yugajs/extension/to-array`       | ✅     | `[year, month, date, hour, minute, second, millisecond]`, month 0-based.                                                                                                                                             |
+| `.toObject()`                    | same, `yugajs/extension/to-object`      | ✅     | `{ years, months, date, hours, minutes, seconds, milliseconds }`.                                                                                                                                                    |
+| `.milliseconds()` … `.dates()`   | same, `yugajs/extension/plural-get-set` | ⚠️     | Aliases of the singular getters and setters. **Intentional:** `weeks()` and `isoWeeks()` are the ISO week (core's `week()`, no weeks extension needed); Day.js's `weeks()` is its `weekOfYear` plugin's locale week. |
+
 ## Manipulate
 
 | Day.js                    | yugajs           | Status | Notes                                                                                                                                                                                                                   |
@@ -153,7 +165,6 @@ The differences:
 - A locale object's `formats` (`{ LT, LTS, L, LL, LLL, LLLL }`) win over `Intl`. A short form is its long one with `MMM`, `ddd`, `M` and `D`, unless it has its own template.
 - Parsing `LLLL` and `llll` reads the weekday name with the core's weekday tokens: it is checked against the locale's names (an unknown one is invalid, like Moment.js), where Day.js's `customParseFormat` can't parse it (the date is invalid).
 - A custom locale whose name `Intl` rejects (`"x_y"`) and has no `formats` uses `en`'s templates, the same as Day.js.
-- Czech's `LL` is `15. květen 2024` where `Intl` has `15. května` (the core uses the genitive month after `D ` and not `D. `), it is left out of the `Intl` comparison.
 
 ## UTC & time zones
 
@@ -201,7 +212,7 @@ An invalid instance is only between `"[]"` bounds, the same as Day.js (`!isBefor
 
 Day.js ships a file per locale; yugajs builds any BCP 47 tag out of `Intl` on first use (`yuga().locale("fr")`), with no locale files: month and weekday names (long, short, minimal), the meridiem, `weekStart` (`Intl.Locale#getWeekInfo`) and `yearStart` (CLDR's territories whose first week needs 4 days, since Node.js 26's `getWeekInfo` has no `minimalDays`). Each list of names (and the meridiem) is built on its first use, so registering a locale is cheap.
 
-Like Day.js's `ru`, `uk` and `pl` files (`months.f` and `months.s`), `Intl` locales also have the month names used in a date where they differ (Russian's genitive `15 мая` next to `май`, read off `Intl` formatting a day with its month). `MMMM` and `MMM` use them when the template has a day before the month, with Day.js's own rule (`/D[oD]?(\[[^[\]]*\]|\s)+MMMM?/`, tested against the whole template), and parsing reads both forms (Day.js's `customParseFormat` reads December in a date as month 24, December of the next year; yugajs reads it as December, the same as Moment.js). Custom locale objects only have the standalone names. `Intl` has no ordinal suffixes, so only English has them. A locale object (`yuga.locale({ name, months, … })`) overrides `Intl`.
+Like Day.js's `ru`, `uk` and `pl` files (`months.f` and `months.s`), `Intl` locales also have the month names used in a date where they differ (Russian's genitive `15 мая` next to `май`, read off `Intl` formatting a day with its month). `MMMM` and `MMM` use them when the template has a day before the month, with Day.js's rule extended with an optional `.` or `,` before the space after the day (`/D[oD]?(\[[^[\]]*\]|[.,]?\s)+MMMM?/`, tested against the whole template; Czech's `15. května` where Day.js has `15. květen`), and parsing reads both forms (Day.js's `customParseFormat` reads December in a date as month 24, December of the next year; yugajs reads it as December, the same as Moment.js). Custom locale objects only have the standalone names. `Intl` has no ordinal suffixes, so only English has them. A locale object (`yuga.locale({ name, months, … })`) overrides `Intl`.
 
 ### Intl versus Day.js's locale files
 
@@ -241,6 +252,23 @@ The same comparison against Moment.js's locale files is in the same test file.
 - Any invalid input makes the result invalid (the last invalid one, as in Day.js and Moment.js), and no input returns `null` (Day.js).
 - Any parsable is accepted and read with `yuga(…)` (`yuga.max("2024-01-01", new Date())`), Day.js throws on non-instances. `undefined` is now and `null` is invalid, Day.js's `minMax` drops falsy inputs instead.
 
+### `yugajs/plugin/locale-data`
+
+`yuga.plug(localeData)` adds Day.js's `localeData` and `updateLocale` statics and installs `yugajs/extension/locale-data` (the `.localeData()` instance method; `longDateFormat` reads the templates of `yugajs/extension/localized-format`, install it too for the `LT`… format tokens). Tested against Day.js for `en` and `fr`, `de` and `ru` (plus names against `Intl`).
+
+| Day.js                                                                                     | yugajs | Status | Notes                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------ | ------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dayjs.localeData()`                                                                       | same   | ✅     | The global locale's `months()`, `monthsShort()`, `weekdays()`, `weekdaysShort()`, `weekdaysMin()` (they ignore an argument), `firstDayOfWeek()`, `longDateFormat(token)`, `meridiem` and `ordinal`.       |
+| `.localeData()`                                                                            | same   | ✅     | The same for the instance's locale; `months(instance)` and its siblings return that instance's name (`format("MMMM")`).                                                                                   |
+| `dayjs.months()` / `monthsShort()`                                                         | same   | ✅     | Always a copy of the names.                                                                                                                                                                               |
+| `dayjs.weekdays(localeOrder?)`, `weekdaysShort(localeOrder?)`, `weekdaysMin(localeOrder?)` | same   | ✅     | `localeOrder` starts on the locale's first day of the week.                                                                                                                                               |
+| `dayjs.updateLocale(name, partial)`                                                        | same   | ✅     | Merges into a loaded locale (objects such as `formats` are merged, the rest is replaced) and returns it; `undefined` and no change for a locale that isn't loaded. Applies to new and existing instances. |
+
+- `Intl` locales' names are getters on the locale, so they're replaced with plain properties. Replacing `months` or `monthsShort` also replaces the names used in a date (Russian's genitive), so `D MMMM` shows the new names.
+- `longDateFormat` is `undefined` for tokens other than the localized ones (Day.js throws), and `l`, `ll`… give their short templates.
+- `meridiem` of `en` is `"AM"` / `"PM"` (Day.js's is `undefined`), and `ordinal` has no brackets (`"1st"`, Day.js's `en` gives `"[1st]"`, the brackets are removed when formatting).
+- `updateLocale` replaces the locale in `yuga.locales` with a new merged object (Day.js mutates it in place), so caches keyed by the locale start over; hold `yuga.locales[name]` again after an update. Locale names are lowercase (`updateLocale("EN-gb", …)` is `"en-gb"`; Day.js's are case-sensitive).
+
 ### `yugajs/plugin/duration`
 
 `yuga.plug(duration)` adds Day.js's `duration` plugin: `yuga.duration(value, unit?)`, `yuga.isDuration(value)` and `instance.add(duration)` / `instance.subtract(duration)`. It is tested against Day.js (with `relativeTime` for `humanize`) for every constructor form, getter, `as*` total, `add` / `subtract`, `format`, `toISOString`, `humanize` and `instance.add(duration)`, with random inputs (`tests/unit/duration.test.ts`).
@@ -254,7 +282,7 @@ The same comparison against Moment.js's locale files is in the same test file.
 | `.add(value, unit?)`, `.subtract(…)`, `.clone()`, `.locale(name)` | same            | ✅     | `.locale()` without an argument returns the name.                                                                                               |
 | `.format(template?)`, `.toISOString()`, `.toJSON()`               | same            | ⚠️     | **Intentional:** a missing part is `0` in `format` (Day.js prints "undefined"); a leading `-` of an ISO string negates it (Day.js ignores it).  |
 | `.humanize(withSuffix?)`                                          | same            | ⚠️     | Months and years use the fixed lengths (Day.js measures them from today); an invalid duration is "Invalid Date" (Day.js: "a month").            |
-| `instance.add(duration)`, `.subtract(duration)`                   | same            | ⚠️     | **Intentional:** weeks are added (Day.js drops them), and every part is added once (see difference 18).                                         |
+| `instance.add(duration)`, `.subtract(duration)`                   | same            | ⚠️     | **Intentional:** weeks are added (Day.js drops them), and every part is added once (see difference 23).                                         |
 | not in Day.js                                                     | `.toTemporal()` | ➕     | A `Temporal.Duration` of the parts. Whole years, months, weeks and days only (`RangeError` otherwise); time part fractions go to smaller parts. |
 
 `humanize` reuses `relativeWords` of `yugajs/extension/relative-time`.
@@ -271,6 +299,33 @@ The same comparison against Moment.js's locale files is in the same test file.
 | Locale `relativeTime` object              | same   | ✅     | Strings with `%d` / `%s`, or functions; used instead of `Intl` when a locale has it.         |
 
 `en` is Day.js's English ("a few seconds ago"). Other locales use `Intl.RelativeTimeFormat` with `numeric: "always"` ("il y a 2 heures"), and `withoutSuffix` uses `Intl.NumberFormat` long units ("2 heures"), since the relative format's parts can't drop the suffix. A custom locale `Intl` can't build uses the English strings. Differences from Day.js: invalid instances give the locale's `invalidDate` ("Invalid Date") rather than "NaN years ago", and Day.js's locales that ship their own `relativeTime` words (`en-gb`'s, "a few seconds ago") read from `Intl` here. `relativeWords(measure, locale, withoutSuffix?, config?)` is exported for reuse (a duration's `humanize`).
+
+## Calendar extension
+
+`yuga.extend(calendar)` from `yugajs/extension/calendar`, Day.js's `calendar` plugin.
+
+| Day.js                                | yugajs | Status | Notes                                                                                                                   |
+| ------------------------------------- | ------ | ------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `.calendar(referenceTime?, formats?)` | same   | ✅     | Tested against Day.js in every bucket and at each edge (a millisecond either side), with template and function formats. |
+| Locale `calendar` object              | same   | ✅     | Wins over the words built from `Intl`; `formats` win over the locale's.                                                 |
+
+The bucket is the float day difference from the start of the reference's day, in the instance's time zone (below -6 `sameElse`, below -1 `lastWeek`, below 0 `lastDay`, below 1 `sameDay`, below 2 `nextDay`, below 7 `nextWeek`, otherwise `sameElse`). `en` uses Day.js's templates exactly. Other locales are built from `Intl`, which has no joining words: "today", "tomorrow" and "yesterday" from `Intl.RelativeTimeFormat` (`numeric: "auto"`, capitalized), the weekday name for the days around, each followed by the locale's `LT`, and `L` for anything farther ("Demain 14:05", "samedi 14:05"). They read less naturally than Day.js's hand-written locale files ("Last" and "at" don't exist in `Intl`), a locale's own `calendar` object fixes that. The extension installs `localized-format` for `LT` and `L`.
+
+## Array and object support extensions
+
+`yuga.extend(arraySupport)` from `yugajs/extension/array-support` and `yuga.extend(objectSupport)` from `yugajs/extension/object-support`, Day.js's `arraySupport` and `objectSupport` plugins. Both wrap `yuga.$.parse`, and objectSupport wraps `set`, `add` and `subtract`, delegating to the previous ones for anything that isn't theirs. Compared against Day.js's plugins (including `utc`).
+
+| Day.js                                               | yugajs     | Status | Notes                                                                                                                                                                                      |
+| ---------------------------------------------------- | ---------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `dayjs([2024, 4, 15, 10, 20, 30, 40])`               | same       | ✅     | The `Date` constructor's order, month 0-based. `[]` is now, `[2024]` is January 1st, missing parts are the start, overflow carries (`[2024, 13]`).                                         |
+| `dayjs.utc([…])`                                     | same       | ✅     | Also `yuga.tz([…], zone)` and `yuga([…], { zone })`: the wall clock is read in the instance's time zone.                                                                                   |
+| Years 0-99 in arrays and objects (read as 1900-1999) | as written | ⚠️     | See difference 20.                                                                                                                                                                         |
+| `dayjs({ year, month, date, hour, … })`              | same       | ✅     | Day.js's unit names (`y`, `years`, `Month`), only plain objects (`constructor.name === "Object"`). `{}` is now.                                                                            |
+| `day` / `d` in an object                             | same       | ✅     | The date of the month, as in Day.js (`set({ day })` is the weekday, as everywhere).                                                                                                        |
+| Defaults of an object                                | same       | ✅     | Missing parts are the start, except that the ones above the greatest unit given are now (`{ hour: 10 }` is today at 10:00). Falsy values count as missing (`year: 0` is the current year). |
+| `.set({ … })`, `.add({ … })`, `.subtract({ … })`     | same       | ✅     | Applied in the object's key order (`{ months: 1, days: 1 }` and `{ days: 1, months: 1 }` differ on January 30th).                                                                          |
+
+"Now" in an object is read in the instance's time zone (Day.js reads the system's, or UTC for `dayjs.utc`).
 
 ## Plugin internals
 
@@ -305,6 +360,18 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 
 `z` of a `utc()` instance is `UTC`, Day.js's is the system's time zone name (it only knows the zone of `tz()`).
 
+## Niche Day.js plugins
+
+| Day.js plugin        | yugajs                                   | Notes                                                                                                                                                                                                                                                                                                                        |
+| -------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bigIntSupport`      | ✅ in the core                           | `yuga(1715767200000n)` (epoch milliseconds) and `yuga.unix(1715767200n)`, out of range is invalid. No plugin, it costs 0.02 kB and no speed on the other inputs.                                                                                                                                                             |
+| `negativeYear`       | ✅ in the core                           | `"-002024-05-15"` parses and `YYYY` formats `"-2024"`, tested against Day.js's plugin (local and UTC).                                                                                                                                                                                                                       |
+| `buddhistEra`        | `yugajs/extension/buddhist-era`          | `yuga.extend(buddhistEra)` adds `BBBB` (the year plus 543, 4 digits) and `BB` (its last 2 digits) as format tokens, tested against Day.js. Calendars other than Buddhist are not covered, use `Intl` / `Temporal` for them.                                                                                                  |
+| `preParsePostFormat` | `yugajs/extension/pre-parse-post-format` | `yuga.extend(preParsePostFormat)` runs the locale's `preparse` on string parsables (the config's locale, or the global one) and `postformat` on `format` results, tested against Day.js. `Intl` locales have none of them, register a locale object that does. `fromNow` and `toNow` don't apply `postformat` (Day.js does). |
+| `badMutable`         | not planned                              | yugajs is immutable by design.                                                                                                                                                                                                                                                                                               |
+| `isMoment`           | not planned                              | A Moment.js migration helper.                                                                                                                                                                                                                                                                                                |
+| `devHelper`          | not planned                              | A Moment.js migration helper (it warns about deprecated usage).                                                                                                                                                                                                                                                              |
+
 ## Intentional differences
 
 1. `toString()` returns the local string in the instance's time zone (Day.js's is `toUTCString()`).
@@ -322,10 +389,15 @@ Formatting plugins add tokens with `yuga.$.formatToken(token, (instance, locale)
 13. `utcOffset(offset)` is exact across the DST changes of the system's time zone, and `"+05"` is `+05:00` (Day.js is an hour off, and gives an invalid date for `"+05"`).
 14. `tz.setDefault(zone)` is the time zone of every new instance that doesn't set one (Day.js only uses it for `dayjs.tz`).
 15. `offsetName()` is the name in the instance's time zone, `"UTC"` for UTC instances (Day.js gives the system's name for them), and throws a `RangeError` when invalid.
-16. `yuga.duration(duration)` is a copy of it, rebalanced from its milliseconds like Day.js's `clone` (Day.js gives `NaN`), `clone()` of an invalid duration stays invalid (Day.js gives a zero one), and `yuga.duration(temporal)` takes a `Temporal.Duration`.
-17. `duration.format()` prints `0` for a part the duration doesn't have (Day.js prints "undefined", `duration({ minutes: 90 }).format("HH:mm")` is `"undefined:90"`).
-18. `instance.add(duration)` and `subtract` add the duration's weeks (Day.js adds nothing for `duration({ weeks: 1 })`) and every part once (Day.js adds the total's milliseconds modulo 1000 on top of the seconds, `{ seconds: 0.5 }` adds a second).
-19. `duration("-P1D")` is negative (Day.js ignores the sign), and `duration.humanize()` (with `relativeTime`'s thresholds) uses the fixed lengths of a month and a year, and gives "Invalid Date" for an invalid duration.
+16. `weeks()` and `isoWeeks()` of `yugajs/extension/plural-get-set` are the ISO week, aliases of `week()` (Day.js's `weeks()` is the locale's week from `weekOfYear`).
+17. `calendar()` (the `yugajs/extension/calendar` extension) in a locale without a `calendar` object is built from `Intl` ("Demain 14:05"), Day.js uses its hand-written locale files. It compares days in the instance's time zone, and a missing or empty format in a given `formats` or locale `calendar` is English's, the same as Day.js.
+18. `localeData()` (`yugajs/plugin/locale-data`): `longDateFormat` of a non-localized token is `undefined` (Day.js throws), `meridiem` of `en` is `"AM"` / `"PM"` (Day.js's is `undefined`), `ordinal` has no brackets, and names are copies.
+19. `updateLocale` replaces the locale object instead of mutating it, and locale names are case-insensitive (lowercase keys) while Day.js's are case-sensitive.
+20. Years 0-99 in arrays and objects (the `yugajs/extension/array-support` and `yugajs/extension/object-support` extensions) stay as written, `[50, 0, 1]` is the year 50 (Day.js reads it as 1950, like the `Date` constructor). "Now" of an object is read in the instance's time zone.
+21. `yuga.duration(duration)` is a copy of it, rebalanced from its milliseconds like Day.js's `clone` (Day.js gives `NaN`), `clone()` of an invalid duration stays invalid (Day.js gives a zero one), and `yuga.duration(temporal)` takes a `Temporal.Duration`.
+22. `duration.format()` prints `0` for a part the duration doesn't have (Day.js prints "undefined", `duration({ minutes: 90 }).format("HH:mm")` is `"undefined:90"`).
+23. `instance.add(duration)` and `subtract` add the duration's weeks (Day.js adds nothing for `duration({ weeks: 1 })`) and every part once (Day.js adds the total's milliseconds modulo 1000 on top of the seconds, `{ seconds: 0.5 }` adds a second).
+24. `duration("-P1D")` is negative (Day.js ignores the sign), and `duration.humanize()` (with `relativeTime`'s thresholds) uses the fixed lengths of a month and a year, and gives "Invalid Date" for an invalid duration.
 
 ## What yugajs has that Day.js core doesn't
 

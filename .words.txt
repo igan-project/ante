@@ -26,5 +26,12 @@ yugajs
 Adak
 середу
 середа
+demain
+samedi
+postformat
+preparse
+maggio
+Sonntag
+Montag
 bivariant
 YMDHMS

@@ -109,7 +109,20 @@ const intl = (name: string, token: string, date: string): string => {
 };
 
 // NOTE: Latin digits, formatting writes them for every locale.
-const locales = ["fr", "de", "en-GB", "es", "ja", "ru", "pl", "uk", "he", "ar-u-nu-latn", "en-US"];
+const locales = [
+  "fr",
+  "de",
+  "en-GB",
+  "es",
+  "ja",
+  "ru",
+  "cs",
+  "pl",
+  "uk",
+  "he",
+  "ar-u-nu-latn",
+  "en-US",
+];
 
 describe("localized formats in other locales", () => {
   it.each(locales)("should format %s the same as Intl", (name) => {

@@ -469,12 +469,14 @@ export const duration: yugaType.Plugin<undefined> = (_, yuga) => {
     );
   };
 
-  prototype.add = function (value: number | yugaType.Duration, unit?: yugaType.Unit) {
+  // NOTE: `object` rather than `Duration`, other extensions add their own forms (`add({ days })` of
+  // `yugajs/extension/object-support`), they're passed on.
+  prototype.add = function (value: number | object, unit?: yugaType.Unit) {
     return value instanceof Duration
       ? shift(value, this, 1)
       : previousAdd.call(this, <number>value, unit);
   };
-  prototype.subtract = function (value: number | yugaType.Duration, unit?: yugaType.Unit) {
+  prototype.subtract = function (value: number | object, unit?: yugaType.Unit) {
     return value instanceof Duration
       ? shift(value, this, -1)
       : previousSubtract.call(this, <number>value, unit);
