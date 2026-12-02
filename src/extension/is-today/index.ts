@@ -1,5 +1,4 @@
 import { yuga } from "yugajs";
-import { defineExtension } from "yugajs/extension";
 
 declare module "yugajs" {
   export namespace yuga {
@@ -36,7 +35,7 @@ const isDayFromToday = (that: yuga.Yuga, offset: number): boolean =>
 /**
  * Adds `isToday()`, `isTomorrow()` and `isYesterday()`.
  */
-const isToday: yuga.Extension<void> = defineExtension<void>((_, yugaClass) => {
+export const isToday: yuga.Extension<void> = (_, yugaClass) => {
   Object.assign(yugaClass.prototype, {
     isToday(this: yuga.Yuga) {
       return isDayFromToday(this, 0);
@@ -48,6 +47,4 @@ const isToday: yuga.Extension<void> = defineExtension<void>((_, yugaClass) => {
       return isDayFromToday(this, -1);
     },
   });
-});
-
-export default isToday;
+};

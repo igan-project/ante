@@ -1,4 +1,4 @@
-import isToday from "@/extension/is-today/index.js";
+import { isToday } from "@/extension/is-today/index.js";
 import { yuga } from "@/index.js";
 import dayjs from "dayjs";
 import isTodayPlugin from "dayjs/plugin/isToday.js";
