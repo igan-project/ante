@@ -159,30 +159,24 @@ const REGEX_TOKEN = /(\[[^\]]{1,256}])|(LTS?|l{1,4}|L{1,4})/g;
  */
 export const localizedFormat = (): void => {
   ["LT", "LTS", "L", "LL", "LLL", "LLLL", "l", "ll", "lll", "llll"].forEach((token) =>
-    yuga.$.formatToken(token, (instance, locale) => instance.format(templateFor(locale, token)))
+    yuga.$.formatToken(token, (instance, locale, format) =>
+      format(instance, templateFor(locale, token), locale)
+    )
   );
 
-  const { parse } = yuga.$;
+  // NOTE: Most formats have no localized token, they skip the locale.
+  yuga.$.parseFormat = (format, { locale: preset }) => {
+    if (!/l/i.test(format)) return format;
 
-  yuga.$.parse = function (config, zone) {
-    const { format } = config;
+    // NOTE: The locale of a string parsable is the same as core's (`localeNameOf`).
+    const locale =
+      yuga.locales[(preset && yuga.locale(preset, undefined, true)) || yuga.locale()] ?? yuga.en;
+    const formats = expanded.get(locale) ?? {};
 
-    // NOTE: Most formats have no localized token, they skip the locale and the config copy.
-    if (typeof format === "string" && /l/i.test(format) && typeof config.parsable === "string") {
-      const { locale: preset } = config;
-      // NOTE: The locale of a string parsable is the same as core's (`localeNameOf`).
-      const locale =
-        yuga.locales[(preset && yuga.locale(preset, undefined, true)) || yuga.locale()] ?? yuga.en;
-      const formats = expanded.get(locale) ?? {};
-      const result = (formats[format] ??= format.replace(REGEX_TOKEN, (token, text?: string) =>
-        text ? token : templateFor(locale, token)
-      ));
+    expanded.set(locale, formats);
 
-      expanded.set(locale, formats);
-
-      if (result !== format) config = { ...config, format: result };
-    }
-
-    return parse.call(this, config, zone);
+    return (formats[format] ??= format.replace(REGEX_TOKEN, (token, text?: string) =>
+      text ? token : templateFor(locale, token)
+    ));
   };
 };

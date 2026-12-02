@@ -1,4 +1,4 @@
-import { Yuga, yuga } from "yugajs";
+import { yuga } from "yugajs";
 
 declare module "yugajs" {
   export namespace yuga {
@@ -27,32 +27,7 @@ declare module "yugajs" {
  * `postformat`.
  */
 export const preParsePostFormat: yuga.Extension<void> = () => {
-  const { parse } = yuga.$;
-  const { format } = Yuga.prototype;
-
-  yuga.$.parse = function (this: typeof yuga.$, config, timeZone) {
-    if (typeof config.parsable === "string") {
-      const { preparse } = yuga.$.localeOf(config);
-
-      if (preparse) config = { ...config, parsable: preparse(config.parsable) };
-    }
-
-    return parse.call(this, config, timeZone);
-  };
-
-  // NOTE: Formats can call `format` again (`LT`, `L`, …), `postformat` only applies to the
-  // outermost result, or it would run twice on the same text.
-  let depth = 0;
-
-  Yuga.prototype.format = function (this: yuga.Yuga, template) {
-    depth++;
-
-    try {
-      const result = format.call(this, template);
-
-      return depth === 1 ? (yuga.$.localeOf(this).postformat?.(result) ?? result) : result;
-    } finally {
-      depth--;
-    }
-  };
+  yuga.$.preparse = (input, config) => yuga.$.localeOf(config).preparse?.(input) ?? input;
+  yuga.$.postformat = (output, instance) =>
+    yuga.$.localeOf(instance).postformat?.(output) ?? output;
 };

@@ -80,64 +80,55 @@ const each = (
  * current year, also the same).
  */
 export const objectSupport: yugaType.Extension<void> = () => {
-  const previousParse = yuga.$.parse;
-  const { set, add, subtract } = Yuga.prototype;
+  const { set } = Yuga.prototype;
 
-  yuga.$.parse = function (this: yugaType.Utils, config, timeZone) {
-    const { parsable } = config;
+  yuga.$.handlers.set(Object, {
+    parse(config, timeZone) {
+      const parsable = <yugaType.UnitValues>config.parsable;
+      const keys = Object.keys(parsable);
 
-    if (!isObject(parsable)) return previousParse.call(this, config, timeZone);
+      // NOTE: An empty object is now, the same as `undefined`.
+      if (!keys.length) return yuga.$.parse({ ...config, parsable: undefined }, timeZone);
 
-    const keys = Object.keys(parsable);
+      const values: Partial<Record<string, number>> = {};
 
-    // NOTE: An empty object is now, the same as `undefined`.
-    if (!keys.length) return previousParse.call(this, { ...config, parsable: undefined }, timeZone);
+      for (const key of keys) {
+        // NOTE: `day` and `d` are the date inside objects (Day.js renames `date` to `day`).
+        const unit = yuga.$.unit(key);
 
-    const values: Partial<Record<string, number>> = {};
+        if (unit) values[unit === "d" ? "D" : unit] = (<Record<string, number>>parsable)[key];
+      }
 
-    for (const key of keys) {
-      // NOTE: `day` and `d` are the date inside objects (Day.js renames `date` to `day`).
-      const unit = yuga.$.unit(key);
+      // NOTE: The same quirks as Day.js: the current values come from the instance's time zone, and
+      // falsy values are missing (`year: 0` is the current year), the date and month depend on each
+      // other.
+      const now = (): yugaType.Yuga => Yuga.create(Date.now(), timeZone);
+      const { y: year, M: month, D: day } = values;
+      const date = wallToDateTime([
+        year || now().year(),
+        month! >= 0 ? month! : !year && !day ? now().month() : 0,
+        day || (!year && !(month! >= 0) ? now().date() : 1),
+        values["h"] || 0,
+        values["m"] || 0,
+        values["s"] || 0,
+        values["ms"] || 0,
+      ]);
 
-      if (unit) values[unit === "d" ? "D" : unit] = (<Record<string, number>>parsable)[key];
-    }
-
-    // NOTE: The same quirks as Day.js: the current values come from the instance's time zone, and
-    // falsy values are missing (`year: 0` is the current year), the date and month depend on each
-    // other.
-    const now = (): yugaType.Yuga => Yuga.create(Date.now(), timeZone);
-    const { y: year, M: month, D: day } = values;
-    const date = wallToDateTime([
-      year || now().year(),
-      month! >= 0 ? month! : !year && !day ? now().month() : 0,
-      day || (!year && !(month! >= 0) ? now().date() : 1),
-      values["h"] || 0,
-      values["m"] || 0,
-      values["s"] || 0,
-      values["ms"] || 0,
-    ]);
-
-    return date ? previousParse.call(this, { ...config, parsable: date }, timeZone) : NaN;
-  };
-
-  // NOTE: perf, the methods only check for an object first and delegate to the ones installed
-  // before (a duration extension wraps `add` and `subtract` the same way).
-  Object.assign(Yuga.prototype, {
-    set(this: yugaType.Yuga, unit: yugaType.Unit | yugaType.UnitValues, value?: number) {
-      return isObject(unit)
-        ? each(this, unit, (instance, number, key) => set.call(instance, key, number), 1)
-        : set.call(this, unit, value!);
+      return date ? yuga.$.parse({ ...config, parsable: date }, timeZone) : NaN;
     },
-    add(this: yugaType.Yuga, value: number | yugaType.UnitValues, unit?: yugaType.Unit) {
-      return isObject(value)
-        ? each(this, value, (instance, number, key) => add.call(instance, number, key), 1)
-        : add.call(this, value, unit);
-    },
-    subtract(this: yugaType.Yuga, value: number | yugaType.UnitValues, unit?: yugaType.Unit) {
-      // NOTE: Day.js adds the negated values, `subtract` of a number is the same.
-      return isObject(value)
-        ? each(this, value, (instance, number, key) => add.call(instance, number, key), -1)
-        : subtract.call(this, value, unit);
-    },
+    // NOTE: Day.js adds the negated values to subtract, the same as `subtract` of a number.
+    add: (instance, values: yugaType.UnitValues, sign) =>
+      each(instance, values, (chain, number, key) => chain.add(number, key), sign),
   });
+
+  // NOTE: perf, `set` only checks for an object first and delegates to the one installed before.
+  Yuga.prototype.set = function (
+    this: yugaType.Yuga,
+    unit: yugaType.Unit | yugaType.UnitValues,
+    value?: number
+  ) {
+    return isObject(unit)
+      ? each(this, unit, (instance, number, key) => set.call(instance, key, number), 1)
+      : set.call(this, unit, value!);
+  };
 };

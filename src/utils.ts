@@ -371,15 +371,20 @@ export const utils: yuga.Utils = {
 
     return utc ? "UTC" : defaultZone;
   },
+  handlers: new Map(),
   parse(config, timeZone) {
-    const { parsable, format } = config;
+    let { parsable, format } = config;
 
     if (parsable === null) return NaN; // NOTE: null is invalid.
     // NOTE: `Date.now` rather than `Temporal.Now` so fake timers apply.
     if (isUndefined(parsable)) return Date.now();
     if (typeof parsable === "number") return timeClip(parsable);
     if (typeof parsable === "string") {
+      // NOTE: The config keeps the string as given, strict parsing compares it with the result.
+      if (this.preparse) parsable = this.preparse(parsable, config);
       if (format) {
+        if (this.parseFormat) format = this.parseFormat(format, config);
+
         const parser = (parsers[format] ??= compileFormat(format, this.tokensMap));
         const match = parser[0].exec(parsable);
 
@@ -451,8 +456,15 @@ export const utils: yuga.Utils = {
     }
     // NOTE: BigInt epoch milliseconds (Day.js's `bigIntSupport`), last so the other paths pay nothing.
     if (typeof parsable === "bigint") return timeClip(Number(parsable));
-    // NOTE: Everything else is read the same as the `Date` constructor would (Dates, ISO 8601, …).
-    return new Date(<string>parsable).getTime();
+
+    // NOTE: The extensions' parsables (arrays, plain objects…) by constructor, so the order they're
+    // installed in doesn't matter (the inputs above never get here, they pay nothing). Everything
+    // else is read the same as the `Date` constructor would.
+    return (
+      this.handlers
+        .get(Array.isArray(parsable) ? Array : (<object>(<unknown>parsable)).constructor)
+        ?.parse?.(config, timeZone) ?? new Date(<string>parsable).getTime()
+    );
   },
 };
 

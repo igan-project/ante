@@ -1,4 +1,4 @@
-import { Yuga, type yuga as yugaType } from "yugajs";
+import type { yuga as yugaType } from "yugajs";
 import { relativeWords } from "yugajs/extension/relative-time";
 
 declare module "yugajs" {
@@ -449,13 +449,6 @@ export const duration: yugaType.Plugin<undefined> = (_, yuga) => {
   yuga.duration = (input, unit) => new Duration(input, unit, yuga.locale());
   yuga.isDuration = (value): value is yugaType.Duration => value instanceof Duration;
 
-  const prototype = <yugaType.Mutable>Yuga.prototype;
-  // NOTE: Always the previous `add`, other extensions wrap the same methods and each delegates to
-  // what it found. perf, the check is one `instanceof`.
-  type Shift = (this: yugaType.Yuga, value: number, unit?: yugaType.Unit) => yugaType.Yuga;
-  const previousAdd = <Shift>prototype.add;
-  const previousSubtract = <Shift>prototype.subtract;
-
   /**
    * The instance moved by the parts of a duration, in order: years, months, weeks, days (wall
    * clock), then the time as one absolute amount.
@@ -463,30 +456,18 @@ export const duration: yugaType.Plugin<undefined> = (_, yuga) => {
    * NOTE: Raw parts rather than the getters, `weeks()` is the total's weeks (a duration of 10 days
    * has 1) and `milliseconds()` is the total modulo 1000. perf, no temporary arrays.
    */
-  const shift = ({ $d: d }: Duration, instance: yugaType.Yuga, sign: 1 | -1): yugaType.Yuga => {
-    let result = instance;
+  yuga.$.handlers.set(Duration, {
+    add(instance, { $d: d }: Duration, sign) {
+      let result = instance;
 
-    if (d["y"]) result = previousAdd.call(result, d["y"] * sign, "y");
-    if (d["M"]) result = previousAdd.call(result, d["M"] * sign, "M");
-    if (d["w"]) result = previousAdd.call(result, d["w"] * sign, "w");
-    if (d["d"]) result = previousAdd.call(result, d["d"] * sign, "d");
+      if (d["y"]) result = result.add(d["y"] * sign, "y");
+      if (d["M"]) result = result.add(d["M"] * sign, "M");
+      if (d["w"]) result = result.add(d["w"] * sign, "w");
+      if (d["d"]) result = result.add(d["d"] * sign, "d");
 
-    return previousAdd.call(
-      result,
-      ((d["h"] || 0) * 36e5 + (d["m"] || 0) * 6e4 + (d["s"] || 0) * 1e3 + (d["ms"] || 0)) * sign
-    );
-  };
-
-  // NOTE: `object` rather than `Duration`, other extensions add their own forms (`add({ days })` of
-  // `yugajs/extension/object-support`), they're passed on.
-  prototype.add = function (value: number | object, unit?: yugaType.Unit) {
-    return value instanceof Duration
-      ? shift(value, this, 1)
-      : previousAdd.call(this, <number>value, unit);
-  };
-  prototype.subtract = function (value: number | object, unit?: yugaType.Unit) {
-    return value instanceof Duration
-      ? shift(value, this, -1)
-      : previousSubtract.call(this, <number>value, unit);
-  };
+      return result.add(
+        ((d["h"] || 0) * 36e5 + (d["m"] || 0) * 6e4 + (d["s"] || 0) * 1e3 + (d["ms"] || 0)) * sign
+      );
+    },
+  });
 };

@@ -1,0 +1,184 @@
+import { arraySupport } from "@/extension/array-support/index.js";
+import { localizedFormat } from "@/extension/localized-format/index.js";
+import { objectSupport } from "@/extension/object-support/index.js";
+import { preParsePostFormat } from "@/extension/pre-parse-post-format/index.js";
+import { Yuga, yuga } from "@/index.js";
+
+import { duration } from "@/plugin/duration/index.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const names = [
+  "arraySupport",
+  "objectSupport",
+  "preParsePostFormat",
+  "localizedFormat",
+  "duration",
+] as const;
+
+type Name = (typeof names)[number];
+
+const { set } = Yuga.prototype;
+
+/**
+ * Each extension's install, called directly: `yuga.extend` installs once.
+ */
+const installers: Record<Name, () => void> = {
+  arraySupport: () => arraySupport(undefined, Yuga),
+  objectSupport: () => objectSupport(undefined, Yuga),
+  preParsePostFormat: () => preParsePostFormat(undefined, Yuga),
+  localizedFormat: () => localizedFormat(),
+  duration: () => duration(undefined, yuga),
+};
+
+/**
+ * Removes every hook the extensions set (and object-support's `set`), then installs the extensions
+ * in `order`.
+ *
+ * NOTE: The same module instance throughout, `vi.resetModules` doesn't run modules again in the
+ * browser project.
+ */
+const install = (order: readonly Name[]): void => {
+  yuga.$.handlers.clear();
+  delete yuga.$.preparse;
+  delete yuga.$.parseFormat;
+  delete yuga.$.postformat;
+  Yuga.prototype.set = set;
+
+  for (const name of order) installers[name]();
+};
+
+/**
+ * Every order of a list.
+ */
+const permutations = <T>(list: readonly T[]): T[][] =>
+  list.length
+    ? list.flatMap((item, index) =>
+        permutations(list.toSpliced(index, 1)).map((rest) => rest.toSpliced(0, 0, item))
+      )
+    : [[]];
+
+/**
+ * What each extension changes, as plain values, with the extensions installed in `order`.
+ */
+const results = (order: readonly Name[]) => {
+  install(order);
+
+  const arabic = "٠١٢٣٤٥٦٧٨٩";
+
+  yuga.locale(
+    {
+      name: "hooks",
+      months: "Jan_Feb_Mar_Apr_May_Jun_Jul_Aug_Sep_Oct_Nov_Dec".split("_"),
+      weekdays: "Sun_Mon_Tue_Wed_Thu_Fri_Sat".split("_"),
+      ordinal: (n: number) => n,
+      preparse: (input) => input.replace(/[٠-٩]/g, (digit) => String(arabic.indexOf(digit))),
+      postformat: (output) => output.replace(/\d/g, (digit) => arabic[+digit]!),
+    },
+    undefined,
+    true
+  );
+
+  const base = yuga("2024-01-30T10:00:00");
+
+  return [
+    yuga([2024, 4, 15, 10, 20]).valueOf(),
+    yuga([]).isValid(),
+    yuga({ year: 2024, month: 4, day: 15, hour: 10 }).valueOf(),
+    yuga({}).isValid(),
+    yuga.utc([2024, 0, 1]).valueOf(),
+    base.add({ months: 1, days: 1 }).valueOf(),
+    base.subtract({ days: 1, hours: 2 }).valueOf(),
+    base.add(yuga.duration({ months: 1, days: 2, hours: 3 })).valueOf(),
+    base.subtract(yuga.duration(90, "minutes")).valueOf(),
+    base.add(1, "day").valueOf(),
+    base.subtract(1, "month").valueOf(),
+    yuga("٢٠٢٤-٠٥-١٥", { locale: "hooks" }).valueOf(),
+    base.locale("hooks").format("YYYY-MM-DD"),
+    base.format("YYYY-MM-DD"),
+    yuga("2024-05-15").valueOf(),
+    yuga("05/15/2024 10:20 AM", "L LT").valueOf(),
+    yuga("٠٥/١٥/٢٠٢٤", "L", "hooks").valueOf(),
+    base.locale("hooks").format("LLL"),
+  ];
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  install([]);
+});
+
+describe("core hooks", () => {
+  it("should read the extensions' values", () => {
+    const values = results(names);
+
+    expect(values[0]).toBe(new Date(2024, 4, 15, 10, 20).getTime());
+    expect(values[2]).toBe(new Date(2024, 4, 15, 10).getTime());
+    expect(values[11]).toBe(new Date(2024, 4, 15).getTime());
+    expect(values[12]).toBe("٢٠٢٤-٠١-٣٠");
+    expect(values[15]).toBe(new Date(2024, 4, 15, 10, 20).getTime());
+    expect(values[16]).toBe(new Date(2024, 4, 15).getTime());
+  });
+
+  it.each(permutations(names))(
+    "should give the same results installed in the order %s, %s, %s, %s, %s",
+    (...order) => {
+      expect(results(order)).toEqual(results(names));
+    }
+  );
+
+  it("should keep the core paths off the registries", () => {
+    install(names);
+    const handlers = vi.spyOn(yuga.$.handlers, "get");
+    const instance = yuga("2024-05-15T10:20:30");
+
+    yuga();
+    yuga(1715767200000);
+    yuga(new Date());
+    yuga(1715767200000n);
+    yuga(instance);
+    yuga(Temporal.Now.instant());
+    instance.add(1, "day");
+    instance.subtract(2, "hours");
+    instance.add(1);
+    instance.format();
+
+    expect(handlers).not.toHaveBeenCalled();
+
+    yuga([2024]);
+    yuga({ year: 2024 });
+    instance.add({ days: 1 });
+    instance.subtract(yuga.duration(1, "day"));
+
+    expect(handlers.mock.calls.map(([key]) => key)).toEqual([
+      Array,
+      Object,
+      Object,
+      yuga.duration().constructor,
+    ]);
+  });
+
+  it("should read other values as before without the extensions", () => {
+    install([]);
+    const instance = yuga("2024-05-15T10:20:30");
+
+    expect(yuga.$.preparse).toBeUndefined();
+    expect(yuga.$.postformat).toBeUndefined();
+    expect(yuga.$.parseFormat).toBeUndefined();
+    expect(yuga([2024, 4, 15]).valueOf()).toBe(new Date(<never>[2024, 4, 15]).getTime());
+    expect(yuga(<never>{ year: 2024 }).isValid()).toBe(false);
+    expect(instance.add(<never>{ days: 1 }).isValid()).toBe(false);
+    expect(instance.add(<never>"2", "day").valueOf()).toBe(instance.add(2, "day").valueOf());
+    expect(instance.subtract(<never>1n, "day").valueOf()).toBe(instance.add(-1, "day").valueOf());
+  });
+
+  it("should apply postformat once, to the outermost format", () => {
+    install([]);
+    const postformat = vi.fn<(output: string) => string>((output) => `(${output})`);
+
+    yuga.$.postformat = postformat;
+    yuga.$.formatToken("NESTED", (instance, locale, format) => format(instance, "YYYY", locale));
+
+    expect(yuga("2024-05-15").format("NESTED-MM")).toBe("(2024-05)");
+    expect(postformat).toHaveBeenCalledTimes(1);
+  });
+});
