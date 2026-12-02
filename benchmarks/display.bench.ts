@@ -1,5 +1,5 @@
 import { describe, test } from "vitest";
-import { compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
 const { date, zone } = fixtures;
@@ -121,16 +121,17 @@ describe("Display", () => {
   );
 
   test(
-    "format invalid",
+    "format invalid (×100)",
     (() => {
       const yugaInvalid = yuga(null);
       const dayjsInvalid = dayjs(null);
+      const luxonInvalid = DateTime.invalid("null");
       const momentInvalid = moment.invalid();
 
-      return compare({
+      return batch({
         yugajs: () => yugaInvalid.format("YYYY"),
         dayjs: () => dayjsInvalid.format("YYYY"),
-        luxon: () => DateTime.invalid("null").toFormat("yyyy"),
+        luxon: () => luxonInvalid.toFormat("yyyy"),
         moment: () => momentInvalid.format("YYYY"),
       });
     })()
@@ -177,21 +178,18 @@ describe("Display", () => {
   );
 
   test(
-    "valueOf",
-    compare(
-      {
-        yugajs: () => yugaDate.valueOf(),
-        dayjs: () => dayjsDate.valueOf(),
-        luxon: () => luxonDate.valueOf(),
-        moment: () => momentDate.valueOf(),
-      },
-      25
-    )
+    "valueOf (×100)",
+    batch({
+      yugajs: () => yugaDate.valueOf(),
+      dayjs: () => dayjsDate.valueOf(),
+      luxon: () => luxonDate.valueOf(),
+      moment: () => momentDate.valueOf(),
+    })
   );
 
   test(
-    "unix",
-    compare({
+    "unix (×100)",
+    batch({
       yugajs: () => yugaDate.unix(),
       dayjs: () => dayjsDate.unix(),
       luxon: () => luxonDate.toUnixInteger(),

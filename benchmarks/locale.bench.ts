@@ -1,7 +1,7 @@
 import { describe, test } from "vitest";
-import { compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, fixtures, libraries } from "./libraries.js";
 
-const { yuga, DateTime, dayjs, moment } = libraries;
+const { yuga, DateTime, Settings, dayjs, moment } = libraries;
 const { date } = fixtures;
 
 describe("Locale", () => {
@@ -11,16 +11,13 @@ describe("Locale", () => {
   const momentDate = moment(date);
 
   test(
-    "get the instance's locale",
-    compare(
-      {
-        yugajs: () => yugaDate.locale(),
-        dayjs: () => dayjsDate.locale(),
-        luxon: () => luxonDate.locale,
-        moment: () => momentDate.locale(),
-      },
-      25
-    )
+    "get the instance's locale (×100)",
+    batch({
+      yugajs: () => yugaDate.locale(),
+      dayjs: () => dayjsDate.locale(),
+      luxon: () => luxonDate.locale,
+      moment: () => momentDate.locale(),
+    })
   );
 
   test(
@@ -34,27 +31,26 @@ describe("Locale", () => {
   );
 
   test(
-    "get the global locale",
-    compare(
-      {
-        yugajs: () => yuga.locale(),
-        dayjs: () => dayjs.locale(),
-        moment: () => moment.locale(),
-      },
-      25
-    )
+    "get the global locale (×100)",
+    batch({
+      yugajs: () => yuga.locale(),
+      dayjs: () => dayjs.locale(),
+      moment: () => moment.locale(),
+    })
   );
 
   test(
-    "set the global locale and back",
-    compare({
+    "set the global locale and back (×100)",
+    batch({
       yugajs: () => yuga.locale(yuga.locale("fr") && "en"),
       dayjs: () => dayjs.locale(dayjs.locale("fr") && "en"),
       moment: () => moment.locale(moment.locale("fr") && "en"),
     })
   );
 
-  // NOTE: A locale is built out of Intl on its first use, then registered (cold versus warm).
+  // NOTE: A locale is built out of Intl on its first use, then registered (cold versus warm). Luxon
+  // caches its locales and Intl formatters, they're reset every time. Day.js and Moment.js have no
+  // equivalent, their locales are files.
   test(
     "build a locale out of Intl (cold)",
     compare({
@@ -63,7 +59,11 @@ describe("Locale", () => {
 
         return yuga.locale("de", undefined, true);
       },
-      luxon: () => DateTime.now().setLocale("de").toFormat("MMMM"),
+      luxon: () => {
+        Settings.resetCaches();
+
+        return DateTime.now().setLocale("de").toFormat("MMMM");
+      },
     })
   );
 
@@ -78,11 +78,11 @@ describe("Locale", () => {
   );
 
   test(
-    "format in en versus fr",
+    "format in en versus fr (×100)",
     (() => {
       const yugaFrench = yugaDate.locale("fr");
 
-      return compare({
+      return batch({
         yugajs: () => yugaDate.format("MMMM"),
         "yugajs (fr)": () => yugaFrench.format("MMMM"),
       });

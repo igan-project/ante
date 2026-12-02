@@ -1,5 +1,5 @@
 import { describe, test } from "vitest";
-import { compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, compile, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
 const { date, monthEnd, zone } = fixtures;
@@ -10,16 +10,15 @@ describe("Units", () => {
   const luxonDate = DateTime.fromJSDate(date);
   const momentDate = moment(date);
 
-  test("get", async ({ bench }) => {
-    await bench.compare(
-      bench("yugajs", () => yugaDate.year() + yugaDate.month() + yugaDate.date()),
-      bench("dayjs", () => dayjsDate.year() + dayjsDate.month() + dayjsDate.date()),
-      bench("luxon", () => luxonDate.year + luxonDate.month + luxonDate.day),
-      bench("moment", () => momentDate.year() + momentDate.month() + momentDate.date()),
-      // NOTE: Getters are fast enough to overflow tinybench's samples array in the default 1s.
-      { time: 250 }
-    );
-  });
+  test(
+    "get (×100)",
+    batch({
+      yugajs: () => yugaDate.year() + yugaDate.month() + yugaDate.date(),
+      dayjs: () => dayjsDate.year() + dayjsDate.month() + dayjsDate.date(),
+      luxon: () => luxonDate.year + luxonDate.month + luxonDate.day,
+      moment: () => momentDate.year() + momentDate.month() + momentDate.date(),
+    })
+  );
 
   test("set", async ({ bench }) => {
     await bench.compare(
@@ -31,15 +30,16 @@ describe("Units", () => {
     );
   });
 
-  test("clone", async ({ bench }) => {
-    await bench.compare(
-      bench("yugajs", () => yugaDate.clone()),
-      bench("dayjs", () => dayjsDate.clone()),
+  test(
+    "clone (×100)",
+    batch({
+      yugajs: () => yugaDate.clone(),
+      dayjs: () => dayjsDate.clone(),
       // NOTE: luxon has no `clone`, `set` with no changes is the closest equivalent.
-      bench("luxon", () => luxonDate.set({})),
-      bench("moment", () => momentDate.clone())
-    );
-  });
+      luxon: () => luxonDate.set({}),
+      moment: () => momentDate.clone(),
+    })
+  );
 
   test("toISOString", async ({ bench }) => {
     await bench.compare(
@@ -87,46 +87,37 @@ describe("Units", () => {
   );
 
   test(
-    "get in UTC",
-    compare(
-      {
-        yugajs: () => yugaUTC.hour() + yugaUTC.date(),
-        dayjs: () => dayjsUTC.hour() + dayjsUTC.date(),
-        luxon: () => luxonUTC.hour + luxonUTC.day,
-        moment: () => momentUTC.hour() + momentUTC.date(),
-      },
-      25
-    )
+    "get in UTC (×100)",
+    batch({
+      yugajs: () => yugaUTC.hour() + yugaUTC.date(),
+      dayjs: () => dayjsUTC.hour() + dayjsUTC.date(),
+      luxon: () => luxonUTC.hour + luxonUTC.day,
+      moment: () => momentUTC.hour() + momentUTC.date(),
+    })
   );
 
   test(
-    "get in a time zone",
-    compare(
-      {
-        yugajs: () => yugaZoned.hour() + yugaZoned.date(),
-        dayjs: () => dayjsZoned.hour() + dayjsZoned.date(),
-        luxon: () => luxonZoned.hour + luxonZoned.day,
-      },
-      25
-    )
+    "get in a time zone (×100)",
+    batch({
+      yugajs: () => yugaZoned.hour() + yugaZoned.date(),
+      dayjs: () => dayjsZoned.hour() + dayjsZoned.date(),
+      luxon: () => luxonZoned.hour + luxonZoned.day,
+    })
   );
 
   test(
-    "get with a unit",
-    compare(
-      {
-        yugajs: () => yugaDate.get("hours"),
-        dayjs: () => dayjsDate.get("hour"),
-        luxon: () => luxonDate.get("hour"),
-        moment: () => momentDate.get("hours"),
-      },
-      25
-    )
+    "get with a unit (×100)",
+    batch({
+      yugajs: () => yugaDate.get("hours"),
+      dayjs: () => dayjsDate.get("hour"),
+      luxon: () => luxonDate.get("hour"),
+      moment: () => momentDate.get("hours"),
+    })
   );
 
   test(
-    "week and quarter",
-    compare({
+    "week and quarter (×100)",
+    batch({
       yugajs: () => yugaDate.week() + yugaDate.quarter(),
       dayjs: () => dayjsDate.isoWeek() + dayjsDate.quarter(),
       luxon: () => luxonDate.weekNumber + luxonDate.quarter,
@@ -194,8 +185,8 @@ describe("Units", () => {
   );
 
   test(
-    "set invalid",
-    compare({
+    "set invalid (×100)",
+    batch({
       yugajs: () => yugaInvalid.month(0),
       dayjs: () => dayjsInvalid.month(0),
       moment: () => momentInvalid.clone().month(0),
@@ -203,21 +194,18 @@ describe("Units", () => {
   );
 
   test(
-    "isValid",
-    compare(
-      {
-        yugajs: () => yugaDate.isValid(),
-        dayjs: () => dayjsDate.isValid(),
-        luxon: () => luxonDate.isValid,
-        moment: () => momentDate.isValid(),
-      },
-      25
-    )
+    "isValid (×100)",
+    batch({
+      yugajs: () => yugaDate.isValid(),
+      dayjs: () => dayjsDate.isValid(),
+      luxon: () => luxonDate.isValid,
+      moment: () => momentDate.isValid(),
+    })
   );
 
   test(
-    "daysInMonth",
-    compare({
+    "daysInMonth (×100)",
+    batch({
       yugajs: () => yugaDate.daysInMonth(),
       dayjs: () => dayjsDate.daysInMonth(),
       luxon: () => luxonDate.daysInMonth,
@@ -226,8 +214,8 @@ describe("Units", () => {
   );
 
   test(
-    "utcOffset",
-    compare({
+    "utcOffset (×100)",
+    batch({
       yugajs: () => yugaDate.utcOffset(),
       dayjs: () => dayjsDate.utcOffset(),
       luxon: () => luxonDate.offset,
@@ -236,8 +224,8 @@ describe("Units", () => {
   );
 
   test(
-    "utcOffset in a time zone",
-    compare({
+    "utcOffset in a time zone (×100)",
+    batch({
       yugajs: () => yugaZoned.utcOffset(),
       dayjs: () => dayjsZoned.utcOffset(),
       luxon: () => luxonZoned.offset,
@@ -259,29 +247,28 @@ describe("Units", () => {
     ["year", "year", "year", 2020],
   ] as const;
 
+  // NOTE: Each case is compiled on its own (see `compile`), closures of the loop would share their
+  // feedback and slow each other down.
   for (const [name, other, luxonName, value] of accessors) {
     test(
-      `${name}()`,
-      compare(
-        {
-          yugajs: () => yugaDate[name](),
-          dayjs: () => dayjsDate[other](),
-          luxon: () => luxonDate[luxonName],
-          moment: () => momentDate[other](),
-        },
-        25
-      )
+      `${name}() (×100)`,
+      batch({
+        yugajs: compile(`$.${name}()`, yugaDate),
+        dayjs: compile(`$.${other}()`, dayjsDate),
+        luxon: compile(`$.${luxonName}`, luxonDate),
+        moment: compile(`$.${other}()`, momentDate),
+      })
     );
 
     test(
       `${name}(${value})`,
       compare(
         {
-          yugajs: () => yugaDate[name](value),
-          dayjs: () => dayjsDate[other](value),
+          yugajs: compile(`$.${name}(${value})`, yugaDate),
+          dayjs: compile(`$.${other}(${value})`, dayjsDate),
           // NOTE: Luxon's weekday is 1 (Monday) to 7, and its month 1-indexed, close enough here.
-          luxon: () => luxonDate.set({ [luxonName]: value }),
-          moment: () => momentDate.clone()[other](value),
+          luxon: compile(`$.set({ ${luxonName}: ${value} })`, luxonDate),
+          moment: compile(`$.clone().${other}(${value})`, momentDate),
         },
         25
       )
@@ -300,26 +287,23 @@ describe("Units", () => {
       ["month", "month"],
     ] as const) {
       test(
-        `${name}() in ${zoneName}`,
-        compare(
-          {
-            yugajs: () => yugaValue[name](),
-            dayjs: () => dayjsValue[name](),
-            luxon: () => luxonValue[luxonName],
-            ...(momentValue && { moment: () => momentValue[name]() }),
-          },
-          25
-        )
+        `${name}() in ${zoneName} (×100)`,
+        batch({
+          yugajs: compile(`$.${name}()`, yugaValue),
+          dayjs: compile(`$.${name}()`, dayjsValue),
+          luxon: compile(`$.${luxonName}`, luxonValue),
+          ...(momentValue && { moment: compile(`$.${name}()`, momentValue) }),
+        })
       );
 
       test(
         `${name}(1) in ${zoneName}`,
         compare(
           {
-            yugajs: () => yugaValue[name](1),
-            dayjs: () => dayjsValue[name](1),
-            luxon: () => luxonValue.set({ [luxonName]: 1 }),
-            ...(momentValue && { moment: () => momentValue.clone()[name](1) }),
+            yugajs: compile(`$.${name}(1)`, yugaValue),
+            dayjs: compile(`$.${name}(1)`, dayjsValue),
+            luxon: compile(`$.set({ ${luxonName}: 1 })`, luxonValue),
+            ...(momentValue && { moment: compile(`$.clone().${name}(1)`, momentValue) }),
           },
           25
         )
@@ -367,24 +351,21 @@ describe("Units", () => {
   // NOTE: Units are short (`D` and `M` are case-sensitive), long, plural or capitalized.
   for (const unit of ["h", "hour", "hours", "Hour", "M"] as const) {
     test(
-      `get("${unit}")`,
-      compare(
-        {
-          yugajs: () => yugaDate.get(unit),
-          dayjs: () => dayjsDate.get(unit as "hour"),
-          moment: () => momentDate.get(unit as "hour"),
-        },
-        25
-      )
+      `get("${unit}") (×100)`,
+      batch({
+        yugajs: compile(`$.get("${unit}")`, yugaDate),
+        dayjs: compile(`$.get("${unit}")`, dayjsDate),
+        moment: compile(`$.get("${unit}")`, momentDate),
+      })
     );
 
     test(
       `set("${unit}", 1)`,
       compare(
         {
-          yugajs: () => yugaDate.set(unit, 1),
-          dayjs: () => dayjsDate.set(unit as "hour", 1),
-          moment: () => momentDate.clone().set(unit as "hour", 1),
+          yugajs: compile(`$.set("${unit}", 1)`, yugaDate),
+          dayjs: compile(`$.set("${unit}", 1)`, dayjsDate),
+          moment: compile(`$.clone().set("${unit}", 1)`, momentDate),
         },
         25
       )

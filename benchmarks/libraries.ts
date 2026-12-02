@@ -10,7 +10,7 @@ import quarterOfYear from "dayjs/plugin/quarterOfYear.js";
 import timezone from "dayjs/plugin/timezone.js";
 import utc from "dayjs/plugin/utc.js";
 import weekOfYear from "dayjs/plugin/weekOfYear.js";
-import { DateTime } from "luxon";
+import { DateTime, Settings } from "luxon";
 import moment from "moment";
 import "moment/locale/fr.js";
 import type { TestContext } from "vitest";
@@ -41,8 +41,9 @@ export const libraries: {
   yuga: typeof yuga;
   dayjs: typeof dayjs;
   DateTime: typeof DateTime;
+  Settings: typeof Settings;
   moment: typeof moment;
-} = { yuga, dayjs, DateTime, moment };
+} = { yuga, dayjs, DateTime, Settings, moment };
 
 export const fixtures: {
   iso: string;
@@ -76,3 +77,47 @@ export const compare =
     if (rest.length) await bench.compare(first, ...rest, { time });
     else await first.run({ time });
   };
+
+/**
+ * The number of calls in each sample of a `batch` benchmark.
+ */
+const calls = 100;
+
+/**
+ * A function calling another `calls` times.
+ *
+ * NOTE: Every batch shares this one loop, warmed below with more functions than V8 can inline at a
+ * call site, so each call stays a real call: an inlined getter could otherwise be hoisted out of
+ * the loop and run once. The call costs the same for every library.
+ */
+const repeat =
+  (fn: () => unknown): (() => unknown) =>
+  () => {
+    let result: unknown;
+
+    for (let index = 0; index < calls; index++) result = fn();
+
+    return result;
+  };
+
+for (const fn of [() => 0, () => "", () => null, () => ({}), () => [], () => true]) repeat(fn)();
+
+/**
+ * The same as `compare`, for operations too fast to time one at a time (a few nanoseconds against
+ * the timer's ~25 ns per sample): each sample makes `calls` calls, the times are per 100 calls.
+ */
+export const batch = (
+  fns: Record<string, () => unknown>,
+  time?: number
+): ((context: TestContext) => Promise<void>) =>
+  compare(Object.fromEntries(Object.entries(fns).map(([name, fn]) => [name, repeat(fn)])), time);
+
+/**
+ * A benchmark function compiled from its own source, where `$` is the given value.
+ *
+ * NOTE: Closures created in a loop share their type feedback in V8, so the cases of a loop that
+ * reads a different property each (`date[name]()`) slow each other down (the accesses become
+ * polymorphic). Each compiled function has its own.
+ */
+export const compile = (source: string, value: unknown): (() => unknown) =>
+  (<($: unknown) => () => unknown>new Function("$", `return () => ${source}`))(value);

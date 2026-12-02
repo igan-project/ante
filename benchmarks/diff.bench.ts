@@ -1,5 +1,5 @@
 import { describe, test } from "vitest";
-import { compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
 const { date, monthEnd, zone } = fixtures;
@@ -15,8 +15,8 @@ describe("Diff", () => {
   const momentEnd = moment(monthEnd);
 
   test(
-    "milliseconds",
-    compare({
+    "milliseconds (×100)",
+    batch({
       yugajs: () => yugaDate.diff(yugaEnd),
       dayjs: () => dayjsDate.diff(dayjsEnd),
       luxon: () => luxonDate.diff(luxonEnd).milliseconds,
@@ -104,13 +104,13 @@ describe("Diff", () => {
   );
 
   test(
-    "invalid",
+    "invalid (×100)",
     (() => {
       const yugaInvalid = yuga(null);
       const dayjsInvalid = dayjs(null);
       const momentInvalid = moment.invalid();
 
-      return compare({
+      return batch({
         yugajs: () => yugaDate.diff(yugaInvalid, "d"),
         dayjs: () => dayjsDate.diff(dayjsInvalid, "d"),
         moment: () => momentDate.diff(momentInvalid, "d"),
