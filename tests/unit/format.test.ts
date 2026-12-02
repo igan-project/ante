@@ -137,11 +137,36 @@ describe("format", () => {
 
   it("should pad years the same as Day.js", () => {
     // NOTE: Day.js reads "0050" as 1950 when parsing, build both from the same epoch.
-    for (const year of [5, 50, 999, 2024, 12345]) {
+    for (const year of [50, 999, 2024]) {
       const epoch = new Date(0).setFullYear(year, 0, 1);
 
       expect(yuga(epoch).format("YYYY YY")).toBe(dayjs(epoch).format("YYYY YY"));
     }
+  });
+
+  it("should write 2 digits for YY of the years 0-9 like Moment.js", () => {
+    // NOTE: Day.js gives "5", see the intentional differences.
+    expect(yuga(new Date(0).setFullYear(5, 0, 1)).format("YYYY YY")).toBe("0005 05");
+  });
+
+  // NOTE: The year tokens table of `docs/dayjs-parity.md`.
+  it.each([
+    [-1, "-000001 01", "00-1 -1", "-01"],
+    [-100, "-000100 00", "-100 00", "00"],
+    [5, "0005 05", "0005 5", "05"],
+    [2024, "2024 24", "2024 24", "24"],
+    [10000, "+010000 00", "10000 00", "00"],
+  ])("should format the year %d as ISO 8601", (year, expected, dayjsFormat, momentYY) => {
+    const epoch = new Date(0).setFullYear(year, 0, 1);
+
+    expect(yuga(epoch).format("YYYY YY")).toBe(expected);
+    expect(dayjs(epoch).format("YYYY YY")).toBe(dayjsFormat);
+    expect(moment(epoch).format("YY")).toBe(momentYY);
+  });
+
+  it("should write years past 9999 as ISO 8601 expanded years", () => {
+    // NOTE: Day.js gives "12345", see the intentional differences.
+    expect(yuga(new Date(0).setFullYear(12345, 0, 1)).format("YYYY YY")).toBe("+012345 45");
   });
 
   describe("Time zones", () => {

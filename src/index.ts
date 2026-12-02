@@ -1,5 +1,5 @@
 import { diff } from "./diff.js";
-import { format, offsetString, pad } from "./format.js";
+import { format, isoYear, offsetString, pad } from "./format.js";
 import {
   cachedFields,
   daysInMonth,
@@ -520,10 +520,10 @@ export class Yuga {
     if (day !== isoDay) {
       const [year, month, date] = <Fields>fieldsAt(epoch, "UTC");
 
-      if (!(year >= 0 && year < 1e4)) return this.toDate().toISOString();
+      if (year !== year) return this.toDate().toISOString();
 
       isoDay = day;
-      isoDate = `${pad(year, 4)}-${pad(month + 1)}-${pad(date)}`;
+      isoDate = `${isoYear(year)}-${pad(month + 1)}-${pad(date)}`;
     }
 
     return `${isoDate}T${pad(Math.floor(time / 36e5))}:${pad(Math.floor(time / 6e4) % 60)}:${pad(Math.floor(time / 1e3) % 60)}.${pad(time % 1e3, 3)}Z`;

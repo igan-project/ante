@@ -276,10 +276,11 @@ const tokenIndexes: Record<string, number> = {
 };
 
 /**
- * Day.js core's loose `YYYY-MM-DD HH:mm:ss.SSS` regex, separators are optional.
+ * Day.js core's loose `YYYY-MM-DD HH:mm:ss.SSS` regex, separators are optional. It also reads ISO
+ * 8601 expanded years (`-000001`, `+010000`) and their offset.
  */
 const REGEX_PARSE =
-  /^(\d{4})[-/]?(\d{1,2})?[-/]?(\d{0,2})[Tt\s]*(\d{1,2})?:?(\d{1,2})?:?(\d{1,2})?[.:]?(\d+)?$/;
+  /^([+-]\d{6}|\d{4})[-/]?(\d{1,2})?[-/]?(\d{0,2})[t\s]*(\d{1,2})?:?(\d{1,2})?:?(\d{1,2})?[.:]?(\d+)?(Z|[+-]\d\d:?\d\d)?$/i;
 
 /**
  * The format a strictly parsed string is compared with (Day.js's check, it must format back to
@@ -309,7 +310,7 @@ export const utils: yuga.Utils = {
   // NOTE: Longer tokens must come before shorter tokens that share their prefix (`YYYY` before `YY`),
   // the order of the keys is the order of the alternation in the tokens regex.
   tokensMap: {
-    YYYY: "(\\d{4})",
+    YYYY: "([+-]\\d{6}|\\d{4})",
     YY: "(\\d{2})",
     Y: "([+-]?\\d+)",
     MMMM: word,
@@ -395,24 +396,32 @@ export const utils: yuga.Utils = {
         (parsable.charCodeAt(parsable.length - 1) | 32) === 122
           ? undefined
           : /[+-]\d\d:?\d\d$/.exec(parsable);
-      const separator = offset ? parsable.search(/[t\s]/i) : -1;
-      if (offset !== undefined && (separator < 0 || separator > offset!.index)) {
+      // NOTE: An offset has no separator in it, the separator is never after its start. Expanded years
+      // (a sign first) are read here at their offset too, `Date` reads them in the system's time zone
+      // and WebKit reads `-000001` as the year 1.
+      if (
+        offset === null ||
+        (offset && parsable.search(/[t\s]/i) < 0) ||
+        parsable.charCodeAt(0) < 48
+      ) {
         const match = REGEX_PARSE.exec(parsable);
 
         // NOTE: Same as Day.js, local time, "00" is a valid (overflowing) date and only the first
-        // 3 digits of the fraction are read as is ("5" is 5ms).
-        if (match) {
-          return fromWall(
-            [
-              +match[1]!,
-              +(match[2] ?? 1) - 1,
-              +(match[3] || 1),
-              ~~match[4]!,
-              ~~match[5]!,
-              ~~match[6]!,
-              ~~(<string>match[7]?.slice(0, 3)),
-            ],
-            timeZone
+        // 3 digits of the fraction are read as is ("5" is 5ms), with an offset as ISO 8601 (500ms).
+        if (match && (!match[8] || parsable.charCodeAt(0) < 48)) {
+          return (
+            fromWall(
+              [
+                +match[1]!,
+                +(match[2] ?? 1) - 1,
+                +(match[3] || 1),
+                ~~match[4]!,
+                ~~match[5]!,
+                ~~match[6]!,
+                ~~(<string>match[7]?.padEnd(match[8] ? 3 : 0, "0").slice(0, 3)),
+              ],
+              match[8] ? "UTC" : timeZone
+            ) - (match[8] ? offsetMinutes(match[8]) * 6e4 : 0)
           );
         }
       }
