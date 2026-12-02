@@ -1,7 +1,8 @@
 allowBuilds:
   esbuild: true
 
+# NOTE: igan's own packages, released from their own repositories, skip the minimum release age.
 minimumReleaseAgeExclude:
-  - "@igan/vitest-report@0.1.0"
+  - "@igan/vitest-report"
 
 savePrefix: ""

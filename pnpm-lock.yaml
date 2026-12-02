@@ -189,8 +189,8 @@ importers:
         specifier: 3.1.0
         version: 3.1.0
       '@igan/vitest-report':
-        specifier: 0.1.0
-        version: 0.1.0(vitest@5.1.2)
+        specifier: 0.2.0
+        version: 0.2.0(vitest@5.1.2)
       '@size-limit/preset-small-lib':
         specifier: 14.3.0
         version: 14.3.0(size-limit@14.3.0)
@@ -574,8 +574,8 @@ packages:
   '@emnapi/wasi-threads@1.2.2':
     resolution: {integrity: sha512-c95qOXkHdydNKhscBTebqEC1CVAZpyqOfVfBzQ1qgzyl3gfeldUjIggDbIZgDKsHLgnsM+igH7TJ/eAasaVuMA==}
 
-  '@igan/vitest-report@0.1.0':
-    resolution: {integrity: sha512-2E636OUbgob6YEVcdZs0Oxu5fLQB5uFT1sioIgQk3++ASJmQuPW3vQE116aw3Va5EUrSfxlQHJVFNOGsp/4ipg==}
+  '@igan/vitest-report@0.2.0':
+    resolution: {integrity: sha512-/LHxi2zzFVjtgMPJT0Uo7nZ6Wc0EA+lMUSb2jFvkZdyOe+xfse5HoBHP3hd4tKqAO5XUjwlZoKfSMkwZc32+aQ==}
     engines: {node: ^22.12.0 || ^24.0.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
@@ -2648,8 +2648,9 @@ snapshots:
       tslib: 2.8.1
     optional: true
 
-  '@igan/vitest-report@0.1.0(vitest@5.1.2)':
+  '@igan/vitest-report@0.2.0(vitest@5.1.2)':
     dependencies:
+      tinybench: 6.2.5
       vitest: 5.1.2(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.0.14(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
 
   '@jridgewell/resolve-uri@3.1.2': {}
