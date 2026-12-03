@@ -40,12 +40,9 @@ jobs:
           fi
           git init -q
           remote="https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}"
-          git fetch -q --no-tags "${remote}" "+refs/pull/${NUMBER}/head:refs/remotes/pull"
-          # NOTE: Only the commit that was approved, a later push needs the label again.
-          if [ "$(git rev-parse refs/remotes/pull)" != "${SHA}" ]; then
-            echo "::error::The pull request moved on from ${SHA}, label it again."
-            exit 1
-          fi
+          # NOTE: Only the commit that was approved is fetched, by its sha rather than the pull
+          # request's ref, so a push after the label can't swap it. A later push needs the label again.
+          git fetch -q --no-tags --depth 1 "${remote}" "${SHA}"
           git push -q --force "${remote}" "${SHA}:refs/heads/reports/pr-${NUMBER}"
           echo "Publishing at https://vitest.igan.dev/yuga/${SHA}/ once CircleCI finishes." >> "${GITHUB_STEP_SUMMARY}"
 
