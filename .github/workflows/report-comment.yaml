@@ -1,0 +1,55 @@
+name: Report Comment 🔗
+# NOTE: CircleCI's `deploy-reports` publishes every commit's reports at https://vitest.igan.dev/yuga/<sha>/
+# (see `.circleci/deploy-reports.sh`). Once it succeeds, the pull request of that commit gets one comment
+# with the links, edited on every later commit. CircleCI holds no GitHub token for this, the comment is
+# written here with this workflow's own.
+#
+# `status` runs this file from `main`, nothing from the commit is checked out or run.
+on:
+  status:
+
+permissions: {}
+
+jobs:
+  comment:
+    if: >-
+      github.event.context == 'ci/circleci: deploy-reports' && github.event.state == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment the report's url 🔗
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.event.sha }}
+          BRANCHES: ${{ toJSON(github.event.branches.*.name) }}
+        run: |
+          # NOTE: A forked pull request's commit is published from `reports/pr-<number>` (see
+          # `fork-reports.yaml`), any other commit through the open pull requests that hold it.
+          numbers="$(jq -r '.[] | capture("^reports/pr-(?<number>[0-9]+)$").number' <<< "${BRANCHES}")"
+          if [ -z "${numbers}" ]; then
+            numbers="$(gh api "repos/${REPOSITORY}/commits/${SHA}/pulls" --jq '.[] | select(.state == "open") | .number')"
+          fi
+          if [ -z "${numbers}" ]; then
+            echo "No open pull request holds ${SHA}."
+            exit 0
+          fi
+
+          marker="<!-- yuga-reports -->"
+          url="https://vitest.igan.dev/yuga/${SHA:0:7}/"
+          body="${marker}
+          🧾 Tests, benchmarks and bundle size for ${SHA:0:7}: ${url}
+
+          <sub>GitHub Pages can take a minute to publish a new commit. Reports are kept for 30 days.</sub>"
+
+          for number in ${numbers}; do
+            id="$(gh api "repos/${REPOSITORY}/issues/${number}/comments" --paginate \
+              --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"${marker}\"))) | .id" | head -n 1)"
+            if [ -n "${id}" ]; then
+              gh api -X PATCH "repos/${REPOSITORY}/issues/comments/${id}" -f body="${body}" > /dev/null
+            else
+              gh api "repos/${REPOSITORY}/issues/${number}/comments" -f body="${body}" > /dev/null
+            fi
+            echo "Commented ${url} on #${number}."
+          done
