@@ -112,15 +112,57 @@ jobs:
           # `REPORT=1` adds `@igan/vitest-report` (see `vitest.config.ts`), which writes `site/`.
           command: REPORT=1 pnpm test || true
       - run:
+          name: Benchmark Inputs 🔑
+          # NOTE: Benchmarks only change with what they run: the bundle, the benchmarks, the libraries they
+          # compare against and Node.js. A commit that changes none of them (docs, tests, CI) reuses the
+          # reports of the last commit that measured them instead of spending about 10 minutes again.
+          command: |
+            {
+              find dist -type f | sort | xargs sha256sum
+              git ls-files -s benchmarks vitest.config.ts pnpm-lock.yaml
+              node --version
+            } > .benchmarks-key
+      - restore_cache:
+          keys:
+            # NOTE: The exact inputs only, reports of other inputs would be wrong.
+            - benchmarks-v1-{{ checksum ".benchmarks-key" }}
+      - run:
           name: Benchmark Report ⏱️
-          # NOTE: `|| true` so failed benchmarks are still published and listed on the page.
-          command: REPORT=1 pnpm vitest bench --project="bundle (bench)" || true
+          # NOTE: `|| true` so failed benchmarks are still published and listed on the page, a run with
+          # failures isn't cached.
+          command: |
+            if [ -d .benchmarks ]; then
+              echo "Reusing the benchmarks of $(node -p 'require("./.benchmarks/meta.json").sha')."
+              exit 0
+            fi
+            REPORT=1 pnpm vitest bench --project="bundle (bench)" && touch .benchmarks-passed || true
       - run:
           name: Benchmark Profiles 🔥
           # NOTE: A pass of its own after the measured one (profiling slows the code down), it writes
           # `site/profiles.json` and keeps `benchmarks.json`. The bundle is rebuilt with source maps so the
           # flame graphs show yugajs's own names.
-          command: pnpm tsdown --sourcemap && VITEST_REPORT_PROFILE=1 REPORT=1 pnpm vitest bench --project="bundle (bench)" || true
+          command: |
+            if [ -d .benchmarks ]; then
+              cp .benchmarks/benchmarks.json .benchmarks/profiles.json site/
+              # NOTE: `meta.json` keeps the time each kind of run was made, the reused ones are the cached times.
+              node -e '
+                const { readFileSync: read, writeFileSync: write } = require("node:fs");
+                const meta = JSON.parse(read("site/meta.json"));
+                const { runs } = JSON.parse(read(".benchmarks/meta.json"));
+                meta.runs = { ...meta.runs, benchmarks: runs.benchmarks, profiles: runs.profiles };
+                write("site/meta.json", JSON.stringify(meta));
+              '
+              exit 0
+            fi
+            pnpm tsdown --sourcemap && VITEST_REPORT_PROFILE=1 REPORT=1 pnpm vitest bench --project="bundle (bench)" || exit 0
+            if [ -f .benchmarks-passed ]; then
+              mkdir .benchmarks && cp site/benchmarks.json site/profiles.json site/meta.json .benchmarks/
+            fi
+      # NOTE: Skipped when `.benchmarks` doesn't exist (a failed run) or the key is already saved.
+      - save_cache:
+          key: benchmarks-v1-{{ checksum ".benchmarks-key" }}
+          paths:
+            - .benchmarks
       - run:
           name: Size Map 📦
           # NOTE: The same tsdown config as the published build, with a source map in a separate folder.
