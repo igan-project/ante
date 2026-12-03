@@ -1,7 +1,17 @@
 import { describe, test } from "vitest";
-import { batch, compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, dateFns, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
+const {
+  TZDate,
+  differenceInDays,
+  differenceInHours,
+  differenceInMilliseconds,
+  differenceInMonths,
+  differenceInWeeks,
+  differenceInYears,
+  parseISO,
+} = dateFns;
 const { date, monthEnd, zone } = fixtures;
 
 describe("Diff", () => {
@@ -21,15 +31,16 @@ describe("Diff", () => {
       dayjs: () => dayjsDate.diff(dayjsEnd),
       luxon: () => luxonDate.diff(luxonEnd).milliseconds,
       moment: () => momentDate.diff(momentEnd),
+      "date-fns": () => differenceInMilliseconds(date, monthEnd),
     })
   );
 
-  for (const [unit, luxonUnit] of [
-    ["h", "hours"],
-    ["d", "days"],
-    ["w", "weeks"],
-    ["M", "months"],
-    ["y", "years"],
+  for (const [unit, luxonUnit, differenceIn] of [
+    ["h", "hours", differenceInHours],
+    ["d", "days", differenceInDays],
+    ["w", "weeks", differenceInWeeks],
+    ["M", "months", differenceInMonths],
+    ["y", "years", differenceInYears],
   ] as const) {
     test(
       `in ${unit}`,
@@ -38,6 +49,7 @@ describe("Diff", () => {
         dayjs: () => dayjsDate.diff(dayjsEnd, unit),
         luxon: () => Math.trunc(luxonDate.diff(luxonEnd, luxonUnit).get(luxonUnit)),
         moment: () => momentDate.diff(momentEnd, unit),
+        "date-fns": () => differenceIn(date, monthEnd),
       })
     );
   }
@@ -67,6 +79,7 @@ describe("Diff", () => {
       dayjs: () => dayjsDate.diff("2024-01-31 10:20", "d"),
       luxon: () => luxonDate.diff(DateTime.fromSQL("2024-01-31 10:20"), "days").days,
       moment: () => momentDate.diff("2024-01-31 10:20", "d"),
+      "date-fns": () => differenceInDays(date, parseISO("2024-01-31 10:20")),
     })
   );
 
@@ -79,11 +92,14 @@ describe("Diff", () => {
       const dayjsZonedEnd = dayjs(monthEnd).tz(zone);
       const luxonZoned = luxonDate.setZone(zone);
       const luxonZonedEnd = luxonEnd.setZone(zone);
+      const dateFnsZoned = new TZDate(+date, zone);
+      const dateFnsZonedEnd = new TZDate(+monthEnd, zone);
 
       return compare({
         yugajs: () => yugaZoned.diff(yugaZonedEnd, "d"),
         dayjs: () => dayjsZoned.diff(dayjsZonedEnd, "d"),
         luxon: () => luxonZoned.diff(luxonZonedEnd, "days").days,
+        "date-fns": () => differenceInDays(dateFnsZoned, dateFnsZonedEnd),
       });
     })()
   );
@@ -94,11 +110,14 @@ describe("Diff", () => {
       const yugaZoned = yuga.tz(monthEnd, zone);
       const dayjsZoned = dayjs(monthEnd).tz(zone);
       const luxonZoned = luxonEnd.setZone(zone);
+      const dateFnsZoned = new TZDate(+monthEnd, zone);
 
       return compare({
         yugajs: () => yugaDate.diff(yugaZoned, "M"),
         dayjs: () => dayjsDate.diff(dayjsZoned, "M"),
         luxon: () => luxonDate.diff(luxonZoned, "months").months,
+        // NOTE: date-fns reads both dates in the time zone of the first (the system's here).
+        "date-fns": () => differenceInMonths(date, dateFnsZoned),
       });
     })()
   );
@@ -109,11 +128,14 @@ describe("Diff", () => {
       const yugaInvalid = yuga(null);
       const dayjsInvalid = dayjs(null);
       const momentInvalid = moment.invalid();
+      // NOTE: date-fns's invalid date is a native invalid `Date`.
+      const dateFnsInvalid = new Date(Number.NaN);
 
       return batch({
         yugajs: () => yugaDate.diff(yugaInvalid, "d"),
         dayjs: () => dayjsDate.diff(dayjsInvalid, "d"),
         moment: () => momentDate.diff(momentInvalid, "d"),
+        "date-fns": () => differenceInDays(date, dateFnsInvalid),
       });
     })()
   );

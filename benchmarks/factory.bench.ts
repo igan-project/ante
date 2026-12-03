@@ -1,7 +1,8 @@
 import { describe, test } from "vitest";
-import { batch, fixtures, libraries } from "./libraries.js";
+import { batch, dateFns, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
+const { TZDate, fromUnixTime } = dateFns;
 const { date } = fixtures;
 const extension = () => {};
 
@@ -38,6 +39,7 @@ describe("Factory", () => {
       dayjs: () => dayjs(date, { utc: true }),
       luxon: () => DateTime.fromJSDate(date, { zone: "utc" }),
       moment: () => moment.utc(date),
+      "date-fns": () => new TZDate(+date, "UTC"),
     })
   );
 
@@ -79,6 +81,7 @@ describe("Factory", () => {
       dayjs: () => dayjs.unix(1715767230),
       luxon: () => DateTime.fromSeconds(1715767230),
       moment: () => moment.unix(1715767230),
+      "date-fns": () => fromUnixTime(1715767230),
     })
   );
 });

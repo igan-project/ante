@@ -1,7 +1,23 @@
 import { describe, test } from "vitest";
-import { batch, compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, dateFns, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
+const {
+  TZDate,
+  endOfMonth,
+  fr,
+  isAfter,
+  isBefore,
+  isEqual,
+  isSameDay,
+  isSameHour,
+  isSameISOWeek,
+  isSameMonth,
+  isSameWeek,
+  isSameYear,
+  parseISO,
+  startOfDay,
+} = dateFns;
 const { date, later, zone } = fixtures;
 
 describe("Comparison", () => {
@@ -21,6 +37,7 @@ describe("Comparison", () => {
       dayjs: () => dayjsDate.isBefore(dayjsLater),
       luxon: () => luxonDate < luxonLater,
       moment: () => momentDate.isBefore(momentLater),
+      "date-fns": () => isBefore(date, later),
     })
   );
 
@@ -29,7 +46,8 @@ describe("Comparison", () => {
       bench("yugajs", () => yugaDate.isSame(yugaLater, "month")),
       bench("dayjs", () => dayjsDate.isSame(dayjsLater, "month")),
       bench("luxon", () => luxonDate.hasSame(luxonLater, "month")),
-      bench("moment", () => momentDate.isSame(momentLater, "month"))
+      bench("moment", () => momentDate.isSame(momentLater, "month")),
+      bench("date-fns", () => isSameMonth(date, later))
     );
   });
 
@@ -40,6 +58,7 @@ describe("Comparison", () => {
   const dayjsFrench = dayjsDate.locale("fr");
   const luxonFrench = luxonDate.setLocale("fr");
   const momentFrench = momentDate.clone().locale("fr");
+  const dateFnsZoned = new TZDate(+date, zone);
 
   test(
     "isAfter (×100)",
@@ -48,6 +67,7 @@ describe("Comparison", () => {
       dayjs: () => dayjsDate.isAfter(dayjsLater),
       luxon: () => luxonDate > luxonLater,
       moment: () => momentDate.isAfter(momentLater),
+      "date-fns": () => isAfter(date, later),
     })
   );
 
@@ -58,10 +78,16 @@ describe("Comparison", () => {
       dayjs: () => dayjsDate.isSame(dayjsLater),
       luxon: () => +luxonDate === +luxonLater,
       moment: () => momentDate.isSame(momentLater),
+      "date-fns": () => isEqual(date, later),
     })
   );
 
-  for (const unit of ["hour", "day", "week", "year"] as const) {
+  for (const [unit, isSameUnit] of [
+    ["hour", isSameHour],
+    ["day", isSameDay],
+    ["week", isSameWeek],
+    ["year", isSameYear],
+  ] as const) {
     test(
       `isSame by ${unit}`,
       compare({
@@ -69,6 +95,7 @@ describe("Comparison", () => {
         dayjs: () => dayjsDate.isSame(dayjsLater, unit),
         luxon: () => luxonDate.hasSame(luxonLater, unit),
         moment: () => momentDate.isSame(momentLater, unit),
+        "date-fns": () => isSameUnit(date, later),
       })
     );
   }
@@ -80,6 +107,7 @@ describe("Comparison", () => {
       dayjs: () => dayjsFrench.isSame(dayjsLater, "week"),
       luxon: () => luxonFrench.hasSame(luxonLater, "week"),
       moment: () => momentFrench.isSame(momentLater, "week"),
+      "date-fns": () => isSameWeek(date, later, { locale: fr }),
     })
   );
 
@@ -89,6 +117,7 @@ describe("Comparison", () => {
       yugajs: () => yugaDate.isSame(yugaLater, "isoWeek"),
       dayjs: () => dayjsDate.isSame(dayjsLater, "isoWeek"),
       moment: () => momentDate.isSame(momentLater, "isoWeek"),
+      "date-fns": () => isSameISOWeek(date, later),
     })
   );
 
@@ -98,6 +127,8 @@ describe("Comparison", () => {
       yugajs: () => yugaZoned.isSame(yugaLater, "day"),
       dayjs: () => dayjsZoned.isSame(dayjsLater, "day"),
       luxon: () => luxonZoned.hasSame(luxonLater, "day"),
+      // NOTE: date-fns reads both dates in the time zone of the first `TZDate`.
+      "date-fns": () => isSameDay(dateFnsZoned, later),
     })
   );
 
@@ -108,6 +139,8 @@ describe("Comparison", () => {
       dayjs: () => dayjsDate.isBefore(dayjsLater, "month"),
       luxon: () => luxonDate.startOf("month") < luxonLater.startOf("month"),
       moment: () => momentDate.isBefore(momentLater, "month"),
+      // NOTE: date-fns has no comparisons by unit, this is what Day.js does (the end of the unit).
+      "date-fns": () => isBefore(endOfMonth(date), later),
     })
   );
 
@@ -118,6 +151,7 @@ describe("Comparison", () => {
       dayjs: () => dayjsDate.isSameOrBefore(dayjsLater, "day"),
       luxon: () => luxonDate.startOf("day") <= luxonLater,
       moment: () => momentDate.isSameOrBefore(momentLater, "day"),
+      "date-fns": () => !isAfter(startOfDay(date), later),
     })
   );
 
@@ -128,6 +162,7 @@ describe("Comparison", () => {
       dayjs: () => dayjsDate.isSameOrAfter(dayjsLater, "day"),
       luxon: () => luxonDate >= luxonLater.startOf("day"),
       moment: () => momentDate.isSameOrAfter(momentLater, "day"),
+      "date-fns": () => !isBefore(date, startOfDay(later)),
     })
   );
 
@@ -138,6 +173,7 @@ describe("Comparison", () => {
       dayjs: () => dayjsDate.isBefore(later),
       luxon: () => luxonDate < DateTime.fromJSDate(later),
       moment: () => momentDate.isBefore(later),
+      "date-fns": () => isBefore(date, later),
     })
   );
 
@@ -148,6 +184,7 @@ describe("Comparison", () => {
       dayjs: () => dayjsDate.isBefore("2024-05-16 10:20"),
       luxon: () => luxonDate < DateTime.fromSQL("2024-05-16 10:20"),
       moment: () => momentDate.isBefore("2024-05-16 10:20"),
+      "date-fns": () => isBefore(date, parseISO("2024-05-16 10:20")),
     })
   );
 
