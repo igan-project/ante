@@ -1,7 +1,0 @@
-{
-  // NOTE: Core alone, without any extension or plugin in the program: Vitest typechecks all the files
-  // of a tsconfig as one program, and the augmentations of every extension would be there.
-  "extends": "../tsconfig.json",
-  "include": ["./*.test-d.ts"],
-  "exclude": []
-}

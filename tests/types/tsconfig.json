@@ -8,7 +8,5 @@
     "exactOptionalPropertyTypes": true,
     "noEmit": true,
     "types": []
-  },
-  "include": ["**/*.test-d.ts"],
-  "exclude": ["core"]
+  }
 }

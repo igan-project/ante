@@ -1,6 +1,7 @@
 import { benchmarkProfiler, vitestReport } from "@igan/vitest-report";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
+import { globSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -23,6 +24,33 @@ const resolve = {
     },
   ],
 };
+
+// NOTE: An app's view of the built types (`pnpm build` first, see `tests/types/tsconfig.json`). One
+// project per file, with a tsconfig of its own that lists only that file: an extension's types are
+// global, so in a program of several files one would see the types another imports. (Vitest passes
+// the tsconfig to `tsc` as is, it doesn't narrow its `include`.)
+const typesDir = fromRoot("tests/types");
+const typesConfigs = fromRoot("node_modules/.cache/types");
+const typeProjects = globSync("**/*.test-d.ts", { cwd: typesDir })
+  .toSorted()
+  .map((file) => {
+    const name = file.slice(0, -".test-d.ts".length);
+    const tsconfig = `${typesConfigs}/${name.replaceAll("/", "-")}.json`;
+
+    mkdirSync(typesConfigs, { recursive: true });
+    writeFileSync(
+      tsconfig,
+      JSON.stringify({ extends: `${typesDir}/tsconfig.json`, files: [`${typesDir}/${file}`] })
+    );
+
+    return {
+      test: {
+        name: `types:${name}`,
+        include: [],
+        typecheck: { enabled: true, only: true, include: [`tests/types/${file}`], tsconfig },
+      },
+    };
+  });
 
 // NOTE: `REPORT=1` writes the CI report page (tests, benchmarks, `meta.json`) to `site/`. Reporters
 // passed on the command line would replace these, so CI doesn't pass any.
@@ -66,32 +94,7 @@ export default defineConfig({
           env: { TZ: timeZone },
         },
       },
-      {
-        // NOTE: An app's view of the built types (`pnpm build` first), see `tests/types/tsconfig.json`.
-        test: {
-          name: "types",
-          include: [],
-          typecheck: {
-            enabled: true,
-            only: true,
-            include: ["tests/types/{extension,plugin}/**/*.test-d.ts", "tests/types/all.test-d.ts"],
-            tsconfig: "tests/types/tsconfig.json",
-          },
-        },
-      },
-      {
-        // NOTE: Core alone, what it lacks without an extension (one program of its own).
-        test: {
-          name: "types (core)",
-          include: [],
-          typecheck: {
-            enabled: true,
-            only: true,
-            include: ["tests/types/core/*.test-d.ts"],
-            tsconfig: "tests/types/core/tsconfig.json",
-          },
-        },
-      },
+      ...typeProjects,
       {
         test: {
           name: "bundle",
