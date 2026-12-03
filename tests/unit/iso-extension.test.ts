@@ -61,6 +61,18 @@ const temporal = (input: string) =>
     : Temporal.Instant.from(input).epochMilliseconds;
 
 describe("ISO 8601 and RFC 9557 with yugajs/extension/iso", () => {
+  it("should reject many annotations in linear time (code scanning alert 8)", () => {
+    const start = performance.now();
+
+    // NOTE: Each `[!a=b]` matched two ways (the `!` as the critical flag or the name), a mismatch at
+    // the end backtracked through all 2^n of them.
+    expect(yuga(`2024-05-15T10:20Z${"[!a=b]".repeat(40)}x`).isValid()).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(+yuga("2024-05-15T10:20:30+02:00[!Europe/Paris][!u-ca=iso8601]")).toBe(
+      Date.UTC(2024, 4, 15, 8, 20, 30)
+    );
+  });
+
   // NOTE: The table of #118, in America/New_York (the tests' time zone).
   it.each([
     ["2024-05-15T10:20:30+02:00[Europe/Paris]", "2024-05-15T08:20:30.000Z", "Europe/Paris"],
