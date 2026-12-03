@@ -28,7 +28,8 @@ for file in ~/.ssh/id_*; do
   if grep -q "${deploy_key}" <<< "$(ssh-keygen -y -f "${file}" 2> /dev/null)"; then key_file="${file}"; fi
 done
 if [ -z "${key_file}" ]; then
-  # NOTE: CircleCI doesn't pass SSH keys to builds of forked pull requests, they aren't published.
+  # NOTE: CircleCI doesn't pass SSH keys to builds of forked pull requests. A maintainer approves a
+  # fork's commit with the `publish-reports` label (see `.github/workflows/fork-reports.yaml`).
   if [ "${CIRCLE_BRANCH:-}" != "main" ]; then
     echo "No deploy key (a forked pull request?), the reports aren't published."
     exit 0

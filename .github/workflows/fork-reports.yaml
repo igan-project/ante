@@ -1,0 +1,73 @@
+name: Fork Reports 🧾
+# NOTE: CircleCI builds of forked pull requests get no secrets, so they can't publish their reports
+# (see `.circleci/deploy-reports.sh`). A maintainer approves a commit by adding the `publish-reports`
+# label: its exact commit is pushed to `reports/pr-<number>`, a branch of this repository, which
+# CircleCI builds and publishes at https://vitest.igan.dev/yuga/<sha>/.
+#
+# `pull_request_target` runs this file from `main` with a write token. Nothing from the fork is
+# checked out or run here, its commit is only fetched and pushed.
+on:
+  pull_request_target:
+    types:
+      - labeled
+      - synchronize
+      - closed
+
+permissions: {}
+
+jobs:
+  publish:
+    if: >-
+      github.event.action == 'labeled' && github.event.label.name == 'publish-reports' &&
+      github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Push the approved commit 🚚
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # NOTE: The fork can't change how CircleCI runs or deploys (`deploy-reports` runs the
+          # commit's own `.circleci/`), nor this repository's workflows.
+          files="$(gh api "repos/${REPOSITORY}/pulls/${NUMBER}/files" --paginate --jq '.[].filename')"
+          if grep -E '^\.(circleci|github)/' <<< "${files}"; then
+            echo "::error::The pull request changes .circleci/ or .github/, its reports aren't published."
+            exit 1
+          fi
+          git init -q
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}"
+          git fetch -q --no-tags "${remote}" "+refs/pull/${NUMBER}/head:refs/remotes/pull"
+          # NOTE: Only the commit that was approved, a later push needs the label again.
+          if [ "$(git rev-parse refs/remotes/pull)" != "${SHA}" ]; then
+            echo "::error::The pull request moved on from ${SHA}, label it again."
+            exit 1
+          fi
+          git push -q --force "${remote}" "${SHA}:refs/heads/reports/pr-${NUMBER}"
+          echo "Publishing at https://vitest.igan.dev/yuga/${SHA}/ once CircleCI finishes." >> "${GITHUB_STEP_SUMMARY}"
+
+  # NOTE: Every new commit needs its own approval, a closed pull request's branch is removed.
+  reset:
+    if: >-
+      github.event.action != 'labeled' &&
+      github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Remove the approval 🧹
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          if [ "${ACTION}" = "closed" ]; then
+            gh api -X DELETE "repos/${REPOSITORY}/git/refs/heads/reports/pr-${NUMBER}" 2> /dev/null || true
+          fi
+          gh pr edit "${NUMBER}" -R "${REPOSITORY}" --remove-label publish-reports 2> /dev/null || true
