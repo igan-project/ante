@@ -79,22 +79,22 @@ declare module "yugajs" {
       readonly weekOfYear: (instance: yuga.Yuga, weekStart: number, yearStart: number) => number;
 
       /**
-       * The regex of each format parsing token, every token has a single capturing group. The order
-       * of the keys is the order of the alternation, longer tokens come first (`YYYY` before
-       * `YY`).
-       *
-       * NOTE: Formats are compiled once, changes only apply to formats not used yet.
+       * The epoch milliseconds of wall-clock values `[y, M, D, h, m, s, ms]` (see `wall`) in a time
+       * zone (`undefined` is the system's), `NaN` when invalid. Overflowing values carry (`M: 12`
+       * is January of the next year) and years 0-99 stay as written, the same as `parse` reads a
+       * string without an offset.
        */
-      readonly tokensMap: Readonly<Record<string, string>>;
+      readonly fromWall: (wall: number[], timeZone: string | undefined) => number;
 
       /**
-       * The format parsing tokens of extensions, unset until one adds a token (`yugajs/extension/
-       * weeks` adds `w` and `ww`). Each token has the regex of its single capturing group, and how
-       * the text it matched changes the parsed wall-clock values (`[y, M, D, h, m, s, ms]`, see
-       * `wall`), once the format's own fields and their defaults are read (before `A` / `a` moves
-       * the hour). They come before core's tokens (`tokensMap`) in the alternation, in the order
-       * they're added: a longer one must be added before a shorter one that shares its prefix. They
-       * don't replace core's tokens.
+       * The format parsing tokens of extensions, read by `yugajs/extension/custom-parse-format`,
+       * unset until one adds a token (`yugajs/extension/weeks` adds `w` and `ww`). Each token has
+       * the regex of its single capturing group, and how the text it matched changes the parsed
+       * wall-clock values (`[y, M, D, h, m, s, ms]`, see `wall`), once the format's own fields and
+       * their defaults are read (before `A` / `a` moves the hour). They come before the built-in
+       * tokens (`tokensMap`) in the alternation, in the order they're added: a longer one must be
+       * added before a shorter one that shares its prefix. They don't replace the built-in tokens.
+       * Either extension can be installed first.
        *
        * ```ts
        * // NOTE: The week of the year (`weekOf` stands for the extension's code).
@@ -149,13 +149,6 @@ declare module "yugajs" {
       ): void;
 
       /**
-       * The year of a two-digit year (`YY`) as written, `"69"` is 1969 and `"68"` is 2068 by
-       * default (the same as Day.js and Moment.js). Replace it to change the pivot, Day.js's
-       * `parseTwoDigitYear` option.
-       */
-      parseTwoDigitYear(input: string): number;
-
-      /**
        * The time zone an instance of the config is in, `undefined` is the system's.
        *
        * `config.zone` comes first (validated, a `RangeError` when unknown), then Yuga instances and
@@ -169,11 +162,11 @@ declare module "yugajs" {
        *
        * - `undefined` is now, `null` is invalid, numbers are epoch milliseconds.
        * - Yuga instances, `Temporal.ZonedDateTime` and `Temporal.Instant` keep their epoch.
-       * - Strings with a format use it (Day.js's `customParseFormat`, missing fields default to the
-       *   current year, the 1st and midnight, mismatches are invalid). Strings without one use
-       *   Day.js core's loose `YYYY-MM-DD HH:mm:ss.SSS` regex as wall-clock values (unless they end
-       *   in `Z` or an offset). Years 0000-0099 stay as is.
-       * - Strings go through `preparse` (and their format through `parseFormat`) first, when set.
+       * - Strings with a format go to `parseFormatted` (`yugajs/extension/custom-parse-format`),
+       *   they're invalid without it. Strings without one use Day.js core's loose `YYYY-MM-DD
+       *   HH:mm:ss.SSS` regex as wall-clock values (unless they end in `Z` or an offset). Years
+       *   0000-0099 stay as is.
+       * - Strings go through `preparse` first, when set.
        * - The parsables of extensions (arrays, plain objects, `bigint`s, `Temporal.PlainDate`…) go to
        *   their `handlers`.
        * - Everything else is read the same as the `Date` constructor, and is invalid where it would
@@ -214,8 +207,18 @@ declare module "yugajs" {
       >;
 
       /**
-       * Rewrites the format of a string parsable before `parse` reads it (`yugajs/extension/
-       * localized-format` expands `L`, `LT`…), unset by default.
+       * Reads a string parsable in the config's `format` (each of them, when a list), the epoch
+       * milliseconds or `NaN` when invalid. Wall-clock values are read in `timeZone`, `input` is
+       * the string after `preparse`. `parse` calls it for every string with a format, they're
+       * invalid when it is unset (the default). Set by `yugajs/extension/custom-parse-format`
+       * (Day.js's `customParseFormat`).
+       */
+      parseFormatted?: (input: string, config: Config, timeZone: string | undefined) => number;
+
+      /**
+       * Rewrites each format of a string parsable before it is read (`yugajs/extension/
+       * localized-format` expands `L`, `LT`…), unset by default. Called by
+       * `yugajs/extension/custom-parse-format`.
        */
       parseFormat?: (format: string, config: Config) => string;
 

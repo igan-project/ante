@@ -1,14 +1,17 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { localizedFormat } from "@/extension/localized-format/index.js";
 import { yuga } from "@/index.js";
 import dayjs from "dayjs";
-import customParseFormat from "dayjs/plugin/customParseFormat.js";
+import customParseFormatPlugin from "dayjs/plugin/customParseFormat.js";
 import dayjsLocalizedFormat from "dayjs/plugin/localizedFormat.js";
 import { test } from "@fast-check/vitest";
 import fc from "fast-check";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as arb from "./arbitraries.js";
 
-dayjs.extend(customParseFormat);
+yuga.extend(customParseFormat);
+
+dayjs.extend(customParseFormatPlugin);
 dayjs.extend(dayjsLocalizedFormat);
 
 const long = ["LT", "LTS", "L", "LL", "LLL", "LLLL"];

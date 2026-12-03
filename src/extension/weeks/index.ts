@@ -89,8 +89,8 @@ const parseWeek = (wall: number[], raw: string, locale: core.Locale): void => {
 /**
  * Week getters and setters from Day.js's `weekday`, `isoWeek`, `weekYear` and `isoWeeksInYear`
  * plugins, and the week format tokens of its `weekOfYear` and `isoWeek` plugins: `w` and `ww` (the
- * locale's week, Moment.js's `w`, also parsed) and `W` and `WW` (the ISO week, `week()`).
- * `yugajs/extension/weeks`.
+ * locale's week, Moment.js's `w`, also parsed with `custom-parse-format`) and `W` and `WW` (the ISO
+ * week, `week()`). `yugajs/extension/weeks`.
  */
 export const weeks: core.Extension<undefined> = (_, Yuga) => {
   const { prototype } = Yuga;

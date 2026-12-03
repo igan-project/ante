@@ -1,9 +1,12 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { iso } from "@/extension/iso/index.js";
 import { yuga } from "@/index.js";
 import { test } from "@fast-check/vitest";
 import * as arb from "./arbitraries.js";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+
+yuga.extend(customParseFormat);
 
 yuga.extend(iso);
 
@@ -274,7 +277,7 @@ describe("yugajs/extension/iso", () => {
     expect(yuga(input).isValid()).toBe(false);
   });
 
-  it("should leave other strings and formats to core", () => {
+  it("should leave other strings to core, and formats to custom-parse-format", () => {
     expect(yuga("2024-05-15").format("YYYY-MM-DD")).toBe("2024-05-15");
     expect(yuga("2024-136", "YYYY").format("YYYY-MM-DD")).toBe("2024-01-01");
     expect(yuga("2024-1365").isValid()).toBe(true);

@@ -1,14 +1,17 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 // cspell:disable -- Weekday names in other languages.
 import { yuga } from "@/index.js";
 import { locale, locales } from "@/locale.js";
 import dayjs from "dayjs";
-import customParseFormat from "dayjs/plugin/customParseFormat.js";
+import customParseFormatPlugin from "dayjs/plugin/customParseFormat.js";
 import weekOfYear from "dayjs/plugin/weekOfYear.js";
 import moment from "moment";
 import "moment/locale/fr.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-dayjs.extend(customParseFormat);
+yuga.extend(customParseFormat);
+
+dayjs.extend(customParseFormatPlugin);
 dayjs.extend(weekOfYear);
 // NOTE: Loading a Moment.js locale makes it the global one.
 moment.locale("en");

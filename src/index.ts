@@ -20,13 +20,7 @@ import {
 } from "./internal.js";
 import { current, en, locale, locales } from "./locale.js";
 import { boundsOf, valueOfAdd } from "./manipulate.js";
-import { localeNameOf, setDefaultZone, strictFormat, utils } from "./utils.js";
-
-/**
- * Day.js's strict check, whether the input formats back to itself.
- */
-const strictOf = (instance: yuga.Yuga, parsable: yuga.Parsable, pattern: string): boolean =>
-  instance.$v && String(parsable) === instance.format(strictFormat(parsable, pattern));
+import { localeNameOf, setDefaultZone, utils } from "./utils.js";
 
 const yuga = <yuga.Factory>(
   ((
@@ -34,50 +28,33 @@ const yuga = <yuga.Factory>(
     options?: string | readonly string[] | yuga.Options,
     preset?: string | yuga.Locale | boolean,
     strict?: boolean
-  ): yuga.Yuga => {
-    // NOTE: perf, the checks that only formats and options need come after the ones without.
-    if (typeof options === "object") {
-      if (!Array.isArray(options)) return new Yuga({ ...options, parsable });
-
-      // NOTE: The first valid result wins, none is invalid (an empty list too). Only the result is
-      // built, formats that don't match are just parsed.
-      let result: yuga.Yuga | undefined;
-
-      // NOTE: The first format that parses (strictly, when asked), or the last invalid instance.
-      for (const item of options) {
-        if ((result = build(parsable, item, preset, strict)).$v) return result;
-      }
-
-      return result ?? derive(build(parsable, undefined, preset, strict), NaN);
-    }
-
-    return build(parsable, options, preset, strict);
-  })
+  ): yuga.Yuga =>
+    typeof options === "object" && !Array.isArray(options)
+      ? new Yuga({ ...options, parsable })
+      : build(parsable, options, preset, strict))
 );
 
 /**
- * An instance of a format (`yuga(value, format, locale?, strict?)`), in UTC for `yuga.utc`.
+ * An instance of a format (`yuga(value, format, locale?, strict?)`), in UTC for `yuga.utc`. The
+ * format (or list of formats) and strictness are read by `yuga.$.parseFormatted`
+ * (`yugajs/extension/custom-parse-format`), strings with a format are invalid without it.
  *
  * NOTE: `yuga(value, format, strict)` has no locale.
  */
 const build = (
   parsable: yuga.Parsable | undefined,
-  template: string | undefined,
+  template: string | readonly string[] | undefined,
   preset: string | yuga.Locale | boolean | undefined,
   strict: boolean | undefined,
   utc?: boolean
-): yuga.Yuga => {
-  const instance = new Yuga({
+): yuga.Yuga =>
+  new Yuga({
     parsable,
     format: template,
     locale: typeof preset === "boolean" ? undefined : preset,
+    strict: preset === true || strict,
     utc,
   });
-
-  return template && (preset === true || strict) && !strictOf(instance, parsable, template)
-    ? Yuga.create(NaN, instance.$z, instance.$l)
-    : instance;
-};
 
 yuga.$ = utils;
 
@@ -1032,9 +1009,15 @@ declare namespace yuga {
   export interface Config {
     parsable?: Parsable;
     /**
-     * The format of a string parsable (`"DD/MM/YYYY HH:mm"`), see `yuga.$.parse`.
+     * The format of a string parsable (`"DD/MM/YYYY HH:mm"`), or a list of formats where the first
+     * that parses wins. Needs `yugajs/extension/custom-parse-format`, strings with a format are
+     * invalid without it (see `yuga.$.parseFormatted`).
      */
-    format?: string;
+    format?: string | readonly string[];
+    /**
+     * Strict format parsing, a string that doesn't format back to itself is invalid (see `format`).
+     */
+    strict?: boolean;
     /**
      * Use the `"UTC"` time zone instead of the system's, parsables that have a time zone of their
      * own (Yuga instances, `Temporal.ZonedDateTime`) keep it.
@@ -1084,6 +1067,9 @@ declare namespace yuga {
     /**
      * Create an instance from a string in a format (Day.js's `customParseFormat`), and optionally
      * in a locale (for the names of months and weekdays, and the instance's locale).
+     *
+     * Needs `yugajs/extension/custom-parse-format` (`yuga.extend(customParseFormat)`), strings with
+     * a format are invalid without it.
      *
      * Tokens: `Y YYYY YY M MM MMM MMMM D DD Do d dd ddd dddd w ww H HH h hh m mm s ss S SS SSS A a
      * Q Z ZZ X x`, text in brackets is literal. Missing fields default the same as Day.js (the
@@ -1146,6 +1132,9 @@ declare namespace yuga {
      */
     tz: {
       (parsable: Parsable, zone?: string): Yuga;
+      /**
+       * A string in a format, read in the time zone. Needs `yugajs/extension/custom-parse-format`.
+       */
       (parsable: Parsable, format: string, zone: string): Yuga;
       /**
        * The system's time zone id (`"America/New_York"`).
@@ -1162,7 +1151,7 @@ declare namespace yuga {
 
     /**
      * Create an instance in UTC, the same as `yuga(parsable, format, locale, strict)` with `utc:
-     * true` (Day.js's `dayjs.utc`).
+     * true` (Day.js's `dayjs.utc`). A format needs `yugajs/extension/custom-parse-format`.
      */
     utc(
       parsable?: Parsable,

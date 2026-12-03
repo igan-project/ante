@@ -147,8 +147,10 @@ const REGEX_TOKEN = /(\[[^\]]{1,256}])|(LTS?|l{1,4}|L{1,4})/g;
  *
  * - `en` has Day.js's templates, other locales' come from `Intl` (`dateStyle` and `timeStyle`), with
  *   4-digit years. A locale's `formats` win.
- * - Parsing expands the tokens in the format first, the same as Day.js's `customParseFormat`. The
- *   weekday names of `LLLL` are checked by core's weekday tokens (unknown names are invalid).
+ * - Parsing (with `yugajs/extension/custom-parse-format`, installed before or after) expands the
+ *   tokens in the format first through `yuga.$.parseFormat`, the same as Day.js's
+ *   `customParseFormat`. The weekday names of `LLLL` are checked by its weekday tokens (unknown
+ *   names are invalid).
  *
  * ```ts
  * import { localizedFormat } from "yugajs/extension/localized-format";

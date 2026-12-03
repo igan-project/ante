@@ -1,3 +1,4 @@
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 // cspell:disable -- Month, weekday and meridiem names in other languages.
 import { yuga } from "@/index.js";
 import { en, locale, locales, type Formats } from "@/locale.js";
@@ -12,7 +13,7 @@ import pl from "dayjs/locale/pl.js";
 import ru from "dayjs/locale/ru.js";
 import uk from "dayjs/locale/uk.js";
 import advancedFormat from "dayjs/plugin/advancedFormat.js";
-import customParseFormat from "dayjs/plugin/customParseFormat.js";
+import customParseFormatPlugin from "dayjs/plugin/customParseFormat.js";
 import moment from "moment";
 import "moment/locale/ar.js";
 import "moment/locale/cs.js";
@@ -26,9 +27,11 @@ import "moment/locale/ru.js";
 import "moment/locale/uk.js";
 import { afterEach, describe, expect, it } from "vitest";
 
+yuga.extend(customParseFormat);
+
 // NOTE: `Do` is a token of Day.js's `advancedFormat` plugin, parsing formats its `customParseFormat`.
 dayjs.extend(advancedFormat);
-dayjs.extend(customParseFormat);
+dayjs.extend(customParseFormatPlugin);
 // NOTE: Loading a Moment.js locale makes it the global one.
 moment.locale("en");
 

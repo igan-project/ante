@@ -14,6 +14,15 @@ The [reports page](https://vitest.igan.dev/yuga/) has the latest tests, benchmar
 pnpm add yugajs
 ```
 
+Core parses ISO 8601 and Day.js's loose `YYYY-MM-DD HH:mm:ss.SSS` strings, dates, numbers and Temporal values. Strings in a format (`yuga("15/05/2024", "DD/MM/YYYY")`) need the `custom-parse-format` extension, the same as Day.js's `customParseFormat` plugin, and are invalid without it:
+
+```ts
+import { yuga } from "yugajs";
+import { customParseFormat } from "yugajs/extension/custom-parse-format";
+
+yuga.extend(customParseFormat);
+```
+
 ## Requirements
 
 yugajs is ESM-only (`import`, no `require`) and uses the native [`Temporal`](https://tc39.es/proposal-temporal/) and `Intl` APIs. It doesn't bundle or detect polyfills: where an API is missing, load its polyfill once, before Yuga, at the entry of your app.
@@ -51,16 +60,21 @@ The unit tests also run in Chromium, Firefox and WebKit (`pnpm test:browser`, wi
 
 ```ts
 import { yuga } from "yugajs";
+import { customParseFormat } from "yugajs/extension/custom-parse-format";
 
 // Parsing: now, dates, numbers, ISO 8601 and Day.js's loose strings, Temporal values (`PlainDate`
 // and `PlainDateTime` with `yugajs/extension/plain-date-support`, a `bigint` with
 // `yugajs/extension/big-int-support`).
 yuga();
 yuga("2024-05-15 10:20");
-yuga("15/05/2024", "DD/MM/YYYY");
-yuga("15 mai 2024", "D MMMM YYYY", "fr");
 yuga("2024-05-15 10:20", { utc: true });
 yuga(Temporal.Now.zonedDateTimeISO("Asia/Tokyo"));
+
+// Formats, with the extension (invalid without it).
+yuga.extend(customParseFormat);
+yuga("15/05/2024", "DD/MM/YYYY");
+yuga("15 mai 2024", "D MMMM YYYY", "fr");
+yuga("2024-02-30", "YYYY-MM-DD", true).isValid(); // false, strict
 
 // Get & set, immutable.
 yuga("2024-01-31").month(1).date(); // 29
@@ -114,7 +128,7 @@ In Node.js, `console.log(yuga())` prints `Yuga<2024-05-15T10:20:30.040-04:00 Ame
 
 ## Size
 
-7.5 kB minified and brotlied, everything included (parsing formats, time zones, Intl locales). Day.js core is 2.8 kB, and 6.2 kB with the 8 plugins that add the same features, before locale files.
+6.4 kB minified and brotlied, with time zones and Intl locales included, and 8.1 kB with `custom-parse-format` (1.6 kB) for parsing formats. Day.js core is 2.8 kB, and 6.2 kB with the 8 plugins that add the same features, before locale files.
 
 ## Performance
 
@@ -136,4 +150,4 @@ yugajs keeps `Temporal` off the hot paths: the system's time zone and UTC are re
 | `.tz("Europe/Berlin")`                |  32.2M |    40K |         — |  392K |
 | `.add(1, "d")` in `Europe/Berlin`     |  16.9M |   1.9M |         — |  166K |
 
-Day.js runs with its `customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore` and `isSameOrAfter` plugins (Moment.js without `moment-timezone`). Every function and getter is benchmarked in `benchmarks/`, by area, in several scenarios (time zones, units, inputs, locales, invalid instances, cold caches). The [reports page](https://vitest.igan.dev/yuga/) has all of them, from the latest run on `main`.
+yugajs runs with `custom-parse-format`. Day.js runs with its `customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore` and `isSameOrAfter` plugins (Moment.js without `moment-timezone`). Every function and getter is benchmarked in `benchmarks/`, by area, in several scenarios (time zones, units, inputs, locales, invalid instances, cold caches). The [reports page](https://vitest.igan.dev/yuga/) has all of them, from the latest run on `main`.

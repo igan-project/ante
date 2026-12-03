@@ -1,4 +1,5 @@
 import { arraySupport } from "@/extension/array-support/index.js";
+import { customParseFormat } from "@/extension/custom-parse-format/index.js";
 import { localizedFormat } from "@/extension/localized-format/index.js";
 import { objectSupport } from "@/extension/object-support/index.js";
 import { preParsePostFormat } from "@/extension/pre-parse-post-format/index.js";
@@ -13,6 +14,7 @@ const names = [
   "preParsePostFormat",
   "localizedFormat",
   "duration",
+  "customParseFormat",
 ] as const;
 
 type Name = (typeof names)[number];
@@ -28,6 +30,7 @@ const installers: Record<Name, () => void> = {
   preParsePostFormat: () => preParsePostFormat(undefined, Yuga),
   localizedFormat: () => localizedFormat(),
   duration: () => duration(undefined, yuga),
+  customParseFormat: () => customParseFormat(undefined, Yuga),
 };
 
 /**
@@ -42,6 +45,10 @@ const install = (order: readonly Name[]): void => {
   delete yuga.$.preparse;
   delete yuga.$.parseFormat;
   delete yuga.$.postformat;
+  delete yuga.$.parseFormatted;
+  delete yuga.$.parseTokens;
+  delete (<{ tokensMap?: unknown }>yuga.$).tokensMap;
+  delete (<Partial<typeof yuga.$>>yuga.$).parseTwoDigitYear;
   Yuga.prototype.set = set;
 
   for (const name of order) installers[name]();
@@ -120,7 +127,7 @@ describe("core hooks", () => {
   });
 
   it.each(permutations(names))(
-    "should give the same results installed in the order %s, %s, %s, %s, %s",
+    "should give the same results installed in the order %s, %s, %s, %s, %s, %s",
     (...order) => {
       expect(results(order)).toEqual(results(names));
     }
@@ -167,6 +174,9 @@ describe("core hooks", () => {
     expect(yuga.$.preparse).toBeUndefined();
     expect(yuga.$.postformat).toBeUndefined();
     expect(yuga.$.parseFormat).toBeUndefined();
+    expect(yuga.$.parseFormatted).toBeUndefined();
+    expect(yuga.$.parseTokens).toBeUndefined();
+    expect(yuga("05/15/2024", "MM/DD/YYYY").isValid()).toBe(false);
     expect(yuga([2024, 4, 15]).valueOf()).toBe(new Date(<never>[2024, 4, 15]).getTime());
     expect(yuga(<never>{ year: 2024 }).isValid()).toBe(false);
     expect(instance.add(<never>{ days: 1 }).isValid()).toBe(false);
