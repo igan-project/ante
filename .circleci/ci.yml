@@ -168,28 +168,23 @@ jobs:
           name: Size Map 📦
           # NOTE: The same tsdown config as the published build, with a source map in a separate folder.
           command: pnpm tsdown --sourcemap -d .size && pnpm vitest-report size .size/index.js --out site --fold tokens,tokenIndexes
-      # NOTE: Only `site/` moves on to `deploy-reports`, the job with the deploy key.
+      # NOTE: Only `site/` moves on to `deploy-reports`, the job with the R2 credentials.
       - persist_to_workspace:
           root: .
           paths:
             - site
 
   # NOTE: Kept apart from `reports`: no packages are installed and no project code runs here, so a
-  # compromised dependency (on an unreviewed branch, a Renovate update) never runs next to the deploy
-  # key, which can write to the whole repository.
+  # compromised dependency (on an unreviewed branch, a Renovate update) never runs next to the R2
+  # credentials.
   deploy-reports:
     executor: node
     steps:
       - checkout
       - attach_workspace:
           at: .
-      # NOTE: The project's write-access deploy key (Project Settings → SSH Keys), not the read-only
-      # checkout key CircleCI adds to the repository.
-      - add_ssh_keys:
-          fingerprints:
-            - "SHA256:wxHQE+BjuhNdIA6ogP8t57kSUa9FKciqYvleIsTdpX0"
       - run:
-          name: Deploy GitHub Pages 🚀
+          name: Publish Reports 🚀
           # NOTE: Every commit's reports at https://vitest.igan.dev/yuga/<sha>/, main's at the root too.
           command: .circleci/deploy-reports.sh
 
@@ -208,6 +203,9 @@ workflows:
           requires:
             - test
             - test-bundle
+      # NOTE: The `igan-reports` context holds the R2 token (only the `igan-reports` bucket), see
+      # `deploy-reports.sh`.
       - deploy-reports:
+          context: igan-reports
           requires:
             - reports

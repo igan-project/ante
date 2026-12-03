@@ -41,7 +41,7 @@ jobs:
           body="${marker}
           🧾 Tests, benchmarks and bundle size for ${SHA:0:7}: ${url}
 
-          <sub>GitHub Pages can take a minute to publish a new commit. Reports are kept for 30 days.</sub>"
+          <sub>Reports are kept for 30 days.</sub>"
 
           for number in ${numbers}; do
             id="$(gh api "repos/${REPOSITORY}/issues/${number}/comments" --paginate \
