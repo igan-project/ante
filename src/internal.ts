@@ -374,18 +374,20 @@ export const weekOfYear = (
   weekStart: number,
   minimalDays: number
 ): number => {
+  // NOTE: perf, the days in the year are computed once.
+  const days = daysInYear(y);
   // NOTE: The days before the month in a common year are `⌊(367 × M + 5) / 12⌋` (minus 2 after
   // February), and the day of the year (0-indexed) of that day of the week.
   let day =
     Math.floor((367 * M + 5) / 12) +
-    (M > 1 ? daysInYear(y) - 367 : 0) +
+    (M > 1 ? days - 367 : 0) +
     D -
     ((d - weekStart + 7) % 7) +
     6 -
     minimalDays;
 
   if (day < 0) day += daysInYear(y - 1);
-  else if (day >= daysInYear(y)) day -= daysInYear(y);
+  else if (day >= days) day -= days;
 
   return Math.floor(day / 7) + 1;
 };
