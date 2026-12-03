@@ -99,7 +99,7 @@ jobs:
           name: Test Browsers (Chromium, Firefox, WebKit) 🧭
           command: pnpm test:browser
 
-  pages:
+  reports:
     executor: node
     steps:
       # NOTE: No Turbo, the reports always run.
@@ -125,6 +125,21 @@ jobs:
           name: Size Map 📦
           # NOTE: The same tsdown config as the published build, with a source map in a separate folder.
           command: pnpm tsdown --sourcemap -d .size && pnpm vitest-report size .size/index.js --out site --fold tokens,tokenIndexes
+      # NOTE: Only `site/` moves on to `deploy-reports`, the job with the deploy key.
+      - persist_to_workspace:
+          root: .
+          paths:
+            - site
+
+  # NOTE: Kept apart from `reports`: no packages are installed and no project code runs here, so a
+  # compromised dependency (on an unreviewed branch, a Renovate update) never runs next to the deploy
+  # key, which can write to the whole repository.
+  deploy-reports:
+    executor: node
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
       # NOTE: The project's write-access deploy key (Project Settings → SSH Keys), not the read-only
       # checkout key CircleCI adds to the repository.
       - add_ssh_keys:
@@ -146,7 +161,10 @@ workflows:
             - build
       - test-browser
       # NOTE: Every commit (pull requests too) publishes its reports, see `deploy-reports.sh`.
-      - pages:
+      - reports:
           requires:
             - test
             - test-bundle
+      - deploy-reports:
+          requires:
+            - reports

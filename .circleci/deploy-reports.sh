@@ -12,6 +12,13 @@ short="${sha:0:7}"
 days="${REPORT_DAYS:-30}"
 site="$(pwd)/site"
 
+# NOTE: `site/` comes from the `reports` job, which runs the project's dependencies. Only plain files
+# and folders are published, a link could point at anything on this machine.
+if [ ! -f site/index.html ] || [ -n "$(find site ! -type f ! -type d)" ]; then
+  echo "site/ is missing or has something other than files and folders." >&2
+  exit 1
+fi
+
 # NOTE: The project's write-access deploy key (Project Settings → SSH Keys), found by its public key.
 # ssh offers the checkout key first and GitHub rejects the push, so git only uses this one.
 deploy_key="AAAAC3NzaC1lZDI1NTE5AAAAIPJo+SISKJC19HkpjvUKvR+XhAuzAHTS8sN7gcTlPcxZ"
