@@ -8,6 +8,7 @@
     "format": { "cache": false },
     "format:check": {},
     "typescript": {},
+    "typescript:dist": { "dependsOn": ["build"] },
     "spell": {},
     "test": { "dependsOn": ["build"] },
     "test:raw": {},

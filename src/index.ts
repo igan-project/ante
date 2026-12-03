@@ -252,11 +252,6 @@ export class Yuga {
   declare readonly $l: string;
 
   /**
-   * The cache of `$T`, `undefined` until it is first built.
-   */
-  declare private readonly $d: Temporal.ZonedDateTime | null | undefined;
-
-  /**
    * The zoned date time of the instance, `null` when invalid.
    *
    * NOTE: Built on first access and cached, the hot paths (parsing, getters, comparisons and most

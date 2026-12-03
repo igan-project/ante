@@ -1,4 +1,19 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { defineConfig } from "tsdown";
+
+// NOTE: These augment the `yuga` namespace that core's types use (`Locale`, `Fields`, `Utils`,
+// `Extension`, `Plugin`…). Core doesn't import them, so `dist/index.d.ts` references them for apps to
+// get them with `yugajs` (in this repository the tsconfig includes all of `src`).
+const declarations = [
+  "declarations/fields.d.ts",
+  "declarations/locale.d.ts",
+  "declarations/mutable.d.ts",
+  "declarations/utils.d.ts",
+  "extension/index.d.ts",
+  "plugin/index.d.ts",
+]
+  .map((path) => `/// <reference path="./${path}" />`)
+  .join("\n");
 
 export default defineConfig({
   entry: [
@@ -17,5 +32,13 @@ export default defineConfig({
     neverBundle: true,
   },
   platform: "neutral",
+  hooks: {
+    // NOTE: A hook rather than `banner`, which adds an empty line to every other file.
+    "build:done": async () => {
+      const path = "dist/index.d.ts";
+
+      await writeFile(path, `${declarations}\n${await readFile(path, "utf8")}`);
+    },
+  },
   copy: [{ from: "src/declarations/*.d.ts", to: "dist/declarations" }],
 });
