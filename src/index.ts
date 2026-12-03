@@ -1,7 +1,6 @@
 import { diff } from "./diff.js";
 import { format, isoYear, offsetString, pad } from "./format.js";
 import {
-  cachedFields,
   daysInMonth,
   fieldsAt,
   fromEpoch,
@@ -11,7 +10,6 @@ import {
   isUndefined,
   offsetMinutes,
   shortUnit,
-  unitEntries,
   wallOf,
   weekOfYear,
   zoneIdOf,
@@ -234,7 +232,7 @@ export class Yuga {
    * NOTE: The quarter and week are computed on access since they are rarely used.
    */
   get q(): number {
-    return Math.floor(this.M / 3) + 1;
+    return Math.floor(fieldsOf(this)[1]! / 3) + 1;
   }
 
   /**
@@ -244,9 +242,38 @@ export class Yuga {
     return weekOfYear(this, 1, 4);
   }
 
-  constructor(config: yuga.Config) {
-    const zone = yuga.$.zone(config);
+  // NOTE: perf, `create` builds instances with this constructor too (an epoch instead of a config):
+  // instances from `new` and from `Object.create` have different hidden classes, which turns every
+  // property load on them polymorphic.
+  constructor(config: yuga.Config);
+  /**
+   * @internal
+   */
+  constructor(
+    epoch: number,
+    zone: string | undefined,
+    localeName?: string,
+    temporal?: Temporal.ZonedDateTime | null
+  );
+  constructor(
+    config: yuga.Config | number,
+    zone?: string,
+    localeName?: string,
+    temporal?: Temporal.ZonedDateTime | null
+  ) {
     const instance = <Writable>(<unknown>this);
+
+    if (typeof config === "number") {
+      instance.$e = config;
+      instance.$z = zone;
+      instance.$l = localeName ?? current;
+      instance.$d = temporal;
+      instance.$c = undefined;
+
+      return;
+    }
+
+    zone = yuga.$.zone(config);
     const { parsable } = config;
 
     // NOTE: The fields are assigned in the same order everywhere, instances share a single shape.
@@ -284,15 +311,7 @@ export class Yuga {
     localeName?: string,
     temporal?: Temporal.ZonedDateTime | null
   ): yuga.Yuga {
-    const instance: Writable = Object.create(Yuga.prototype);
-
-    instance.$e = epoch;
-    instance.$z = zone;
-    instance.$l = localeName ?? current;
-    instance.$d = temporal;
-    instance.$c = undefined;
-
-    return instance;
+    return new Yuga(epoch, zone, localeName, temporal);
   }
 
   clone(): yuga.Yuga {
@@ -579,27 +598,82 @@ Object.defineProperty(prototype, Symbol.for("nodejs.util.inspect.custom"), {
 
 // NOTE: The unit fields are computed together by `yuga.$.cascade` on the first read of any of them,
 // most instances are created and compared or formatted without reading every unit.
-cachedFields.forEach((field, index) =>
-  Object.defineProperty(prototype, field, {
+//
+// NOTE: perf, every accessor is its own function literal. Closures of one literal (created in a loop)
+// share their type feedback and optimized code, reading one unit slowed the others (3x on `quarter`).
+Object.defineProperties(prototype, {
+  y: {
     get(this: Writable) {
-      return fieldsOf(this)[index];
+      return fieldsOf(this)[0];
     },
-  })
-);
+  },
+  M: {
+    get(this: Writable) {
+      return fieldsOf(this)[1];
+    },
+  },
+  D: {
+    get(this: Writable) {
+      return fieldsOf(this)[2];
+    },
+  },
+  d: {
+    get(this: Writable) {
+      return fieldsOf(this)[3];
+    },
+  },
+  h: {
+    get(this: Writable) {
+      return fieldsOf(this)[4];
+    },
+  },
+  m: {
+    get(this: Writable) {
+      return fieldsOf(this)[5];
+    },
+  },
+  s: {
+    get(this: Writable) {
+      return fieldsOf(this)[6];
+    },
+  },
+  ms: {
+    get(this: Writable) {
+      return fieldsOf(this)[7];
+    },
+  },
+});
 
-for (const [unit, name] of unitEntries) {
-  const index = cachedFields.indexOf(<(typeof cachedFields)[number]>unit);
-
-  // NOTE: perf, the cached units read the fields cache by index. `this[unit]` is one keyed load
-  // shared by every unit's method, which turns megamorphic once a few units are read.
-  prototype[name] = <yuga.Mutable[typeof name]>function (this: yuga.Yuga, value?: number) {
-    return isUndefined(value)
-      ? index < 0
-        ? this[unit]
-        : fieldsOf(this)[index]
-      : this.set(unit, value);
-  };
-}
+prototype.millisecond = function (this: yuga.Yuga, value?: number) {
+  return isUndefined(value) ? fieldsOf(this)[7] : this.set("ms", value);
+} as never;
+prototype.second = function (this: yuga.Yuga, value?: number) {
+  return isUndefined(value) ? fieldsOf(this)[6] : this.set("s", value);
+} as never;
+prototype.minute = function (this: yuga.Yuga, value?: number) {
+  return isUndefined(value) ? fieldsOf(this)[5] : this.set("m", value);
+} as never;
+prototype.hour = function (this: yuga.Yuga, value?: number) {
+  return isUndefined(value) ? fieldsOf(this)[4] : this.set("h", value);
+} as never;
+prototype.day = function (this: yuga.Yuga, value?: number) {
+  return isUndefined(value) ? fieldsOf(this)[3] : this.set("d", value);
+} as never;
+prototype.week = function (this: yuga.Yuga, value?: number) {
+  return isUndefined(value) ? this.w : this.set("w", value);
+} as never;
+prototype.date = function (this: yuga.Yuga, value?: number) {
+  return isUndefined(value) ? fieldsOf(this)[2] : this.set("D", value);
+} as never;
+prototype.month = function (this: yuga.Yuga, value?: number) {
+  return isUndefined(value) ? fieldsOf(this)[1] : this.set("M", value);
+} as never;
+prototype.quarter = function (this: yuga.Yuga, value?: number) {
+  return isUndefined(value) ? this.q : this.set("q", value);
+} as never;
+prototype.year = function (this: yuga.Yuga, value?: number) {
+  return isUndefined(value) ? fieldsOf(this)[0] : this.set("y", value);
+} as never;
 
 /**
  * Marks extensions and plugins already installed, each is installed once.

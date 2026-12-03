@@ -28,7 +28,7 @@ export type Wall = [
 
 /**
  * An instance whose fields can be written, including the lazily built `Temporal` cache and the unit
- * fields cache (see `cachedFields`).
+ * fields cache (see `fieldsAt`).
  */
 export type Writable = yuga.Mutable & {
   $d: Temporal.ZonedDateTime | null | undefined;
@@ -44,7 +44,7 @@ export const isYuga = (that: unknown): that is yuga.Yuga =>
 /**
  * Every short unit and its long name, used to generate both `short` and the unit accessors.
  */
-export const unitEntries = Object.entries({
+const unitEntries = Object.entries({
   ms: "millisecond",
   s: "second",
   m: "minute",
@@ -400,8 +400,9 @@ export const integer = (value: number): number => value | 0 || (value === value 
 
 /**
  * The unit fields of epoch milliseconds in a time zone (`undefined` is the system's), in the order
- * of `cachedFields`, followed by the UTC offset in seconds (east of UTC) in time zones other than
- * the system's (see `Yuga#utcOffset`). Every value is `NaN` when invalid.
+ * year, month, date, day, hour, minute, second and millisecond (`y M D d h m s ms`), followed by
+ * the UTC offset in seconds (east of UTC) in time zones other than the system's (see
+ * `Yuga#utcOffset`). Every value is `NaN` when invalid.
  *
  * NOTE: The system's time zone and UTC are read off a `Date`, other time zones add their offset
  * (cached between transitions) without building a `Temporal` value.
@@ -459,11 +460,6 @@ const invalidWindow: OffsetWindow = [NaN, NaN, NaN];
  * The wall-clock values of an instance.
  */
 export const wallOf = ({ y, M, D, h, m, s, ms }: yuga.Yuga): Wall => [y, M, D, h, m, s, ms];
-
-/**
- * The unit fields `yuga.$.cascade` computes, in the order of its cache.
- */
-export const cachedFields = ["y", "M", "D", "d", "h", "m", "s", "ms"] as const;
 
 /**
  * The minutes east of UTC of an offset (`"+05:30"`, `"-0800"`, `"+05"` or `"Z"`).

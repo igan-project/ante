@@ -1,4 +1,5 @@
 import { describe, test } from "vitest";
+import { plainDateSupport } from "yugajs/extension/plain-date-support";
 import { batch, compare, dateFns, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
@@ -169,6 +170,9 @@ describe("Parsing", () => {
       "date-fns": () => new TZDate(zoned.epochMilliseconds, zoned.timeZoneId),
     })
   );
+
+  // NOTE: Since #128 Temporal plain dates are read by an extension, without it they are invalid.
+  yuga.extend(plainDateSupport);
 
   const plainDate = Temporal.PlainDate.from("2024-05-15");
 
