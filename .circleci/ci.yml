@@ -108,9 +108,10 @@ jobs:
           at: .
       - run:
           name: Test Report 🧾
-          # NOTE: `|| true` so failing tests are still published, the `test` jobs gate the build.
-          # `REPORT=1` adds `@igan/vitest-report` (see `vitest.config.ts`), which writes `site/`.
-          command: REPORT=1 pnpm test || true
+          # NOTE: `|| true` so failing tests are still published, the `test` and `build` jobs gate the
+          # build. `REPORT=1` adds `@igan/vitest-report` (see `vitest.config.ts`), which writes `site/`.
+          # The type tests (`types:*`, one project per file) check the built `dist` from the workspace.
+          command: REPORT=1 pnpm vitest run --project=unit --project=bundle --project="types:*" || true
       - run:
           name: Benchmark Inputs 🔑
           # NOTE: Benchmarks only change with what they run: the bundle, the benchmarks, the libraries they
