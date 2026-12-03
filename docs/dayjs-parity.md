@@ -498,4 +498,4 @@ A constructor has one handler, setting one replaces it. Strings, numbers, dates,
 - `.isToday()`, `.isTomorrow()` and `.isYesterday()` in one extension, `yugajs/extension/is-today` (three plugins in Day.js, in the system's time zone, see the intentional differences).
 - `diff(…, { exact: true })`, Temporal's calendar arithmetic.
 - A readable `console.log` in Node.js (`Yuga<2024-05-15T10:20:30.040-04:00 America/New_York>`).
-- Size: 6.4 kB brotli for core, 8.1 kB with `custom-parse-format`, versus 2.8 kB for Day.js core alone and 6.2 kB for Day.js core with the 8 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.
+- Size: about 7 kB brotli for core, and under 2 kB more with `custom-parse-format`, versus 2.8 kB for Day.js core alone and 6.2 kB for Day.js core with the 8 plugins that add the same features (`customParseFormat`, `utc`, `timezone`, `advancedFormat`, `isoWeek`, `quarterOfYear`, `isSameOrBefore`, `isSameOrAfter`), before locale files.

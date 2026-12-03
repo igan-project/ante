@@ -128,7 +128,7 @@ In Node.js, `console.log(yuga())` prints `Yuga<2024-05-15T10:20:30.040-04:00 Ame
 
 ## Size
 
-6.4 kB minified and brotlied, with time zones and Intl locales included, and 8.1 kB with `custom-parse-format` (1.6 kB) for parsing formats. Day.js core is 2.8 kB, and 6.2 kB with the 8 plugins that add the same features, before locale files.
+About 7 kB minified and brotlied, with time zones and Intl locales included, and under 2 kB more with `custom-parse-format` for parsing formats. The [reports page](https://vitest.igan.dev/yuga/) has the exact size of every commit. Day.js core is 2.8 kB, and 6.2 kB with the 8 plugins that add the same features, before locale files.
 
 ## Performance
 
