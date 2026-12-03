@@ -269,6 +269,47 @@ export const systemWindowOf = ({ $e, h, m, s, ms }: yuga.Yuga): OffsetWindow => 
 };
 
 /**
+ * Whether epochs `from` and `to` (valid, from the instance's arithmetic) are in the offset window
+ * of an instance, so the wall clock moved by the same amount as the epoch and no wall-clock value
+ * is skipped. `margin` keeps `from` that far from the start of the window, a wall clock repeated by
+ * a fall back (at most a day) has its earlier epoch outside of it.
+ *
+ * NOTE: perf, the arithmetic of `set`, `startOf` and `add` skips `Date` and the wall array. The
+ * ends of `Date`'s range are left to `fromWall`.
+ */
+export const sameWindow = (
+  instance: yuga.Yuga,
+  from: number,
+  to: number,
+  margin: number
+): boolean => {
+  if (!(Math.abs(from) < 8.63e15 && Math.abs(to) < 8.63e15)) return false;
+
+  const { $z } = instance;
+  const window =
+    $z === "UTC"
+      ? utcWindow
+      : isUndefined($z)
+        ? systemWindowOf(instance)
+        : offsetWindowOf(instance.$e, $z);
+
+  // NOTE: The system's time zone is checked against `Date` at both epochs: its cached id may be
+  // stale after a runtime change of `TZ` (see `systemWindowOf`) and the window is then another
+  // zone's. It is read again by the next call.
+  const offset = Math.trunc(window[2] / -6e4);
+  const matches = (epoch: number) => (
+    probe.setTime(epoch),
+    Math.trunc(probe.getTimezoneOffset()) === offset
+  );
+
+  return (
+    from - margin >= window[0] &&
+    to < window[1] &&
+    (!isUndefined($z) || (matches(from) && matches(to)) || ((systemZone = undefined), false))
+  );
+};
+
+/**
  * Converts wall-clock values in a time zone into epoch milliseconds, `NaN` when invalid. An
  * `undefined` time zone is the system's.
  *
@@ -482,7 +523,16 @@ const invalidWindow: OffsetWindow = [NaN, NaN, NaN];
 /**
  * The wall-clock values of an instance.
  */
-export const wallOf = ({ y, M, D, h, m, s, ms }: yuga.Yuga): Wall => [y, M, D, h, m, s, ms];
+export const wallOf = (instance: yuga.Yuga): Wall => {
+  // NOTE: perf, reads the fields cache (built by the first read of any unit) rather than going
+  // through seven accessors.
+  const writable = <Writable>instance;
+  // NOTE: Reading the year builds the cache (it must be used, or the read is dropped).
+  const y = writable.$c ? writable.$c[0]! : instance.y;
+  const c = writable.$c!;
+
+  return [y, c[1]!, c[2]!, c[4]!, c[5]!, c[6]!, c[7]!];
+};
 
 /**
  * The minutes east of UTC of an offset (`"+05:30"`, `"-0800"`, `"+05"` or `"Z"`).

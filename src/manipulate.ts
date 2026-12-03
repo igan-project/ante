@@ -6,6 +6,7 @@ import {
   fromWall,
   isUndefined,
   lengths,
+  sameWindow,
   shortUnit,
   timeClip,
   wallOf,
@@ -43,11 +44,21 @@ export const valueOfAdd = (
   if (!isDays && unit !== "y" && unit !== "q" && unit !== "M")
     return timeClip(instance.$e + number * (lengths[unit] ?? 1));
 
+  const days = Math.round(number * (unit === "w" ? 7 : 1));
+
+  if (isDays) {
+    // NOTE: perf, inside one offset window moving the wall clock by days is moving the epoch.
+    const epoch = instance.$e + days * 864e5;
+
+    if (days === 0) return instance.$e;
+    if (sameWindow(instance, epoch, epoch, 1.728e8)) return epoch;
+  }
+
   const wall = wallOf(instance);
   const [year, month, date] = wall;
 
   if (isDays) {
-    wall[2] += Math.round(number * (unit === "w" ? 7 : 1));
+    wall[2] += days;
   } else {
     // NOTE: Truncated the same as `Date`'s setters, `$M + number` is what Day.js sets.
     if (unit === "y") wall[0] = Math.trunc(wall[0] + number);
@@ -133,6 +144,20 @@ export const boundsOf = (
 
     unit = "w";
     weekStart = 1;
+  }
+
+  // NOTE: perf, inside one offset window the start of a day, week or month is the epoch minus the
+  // time since it (and the end the next start minus 1 ms), without `Date`. The wall clock of the
+  // start must not be repeated by a fall back, see `sameWindow`. Quarters and years start in
+  // another window half of the time, they take the path below.
+  if (unit === "d" || unit === "D" || unit === "w" || unit === "M") {
+    const { y, M, D, d, h, m, s, ms } = instance;
+    const days = unit === "w" ? (d - weekStart + 7) % 7 : unit === "M" ? D - 1 : 0;
+    const begin = epoch - days * 864e5 - (((h * 60 + m) * 60 + s) * 1e3 + ms);
+    const until = begin + 864e5 * (unit === "w" ? 7 : unit === "M" ? daysInMonth(y, M) : 1);
+
+    if (sameWindow(instance, begin, which === 1 ? begin : until, 1.728e8))
+      return [which === 2 ? NaN : begin, which === 1 ? NaN : until - 1];
   }
 
   const wall = wallOf(instance);
