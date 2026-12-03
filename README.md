@@ -6,7 +6,7 @@ Named after _yuga_ (युग), Sanskrit for an age of time, and a throw in the 
 
 It has the API of [Day.js](https://day.js.org) core (and the parts of its plugins most apps load), built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API, with time zones and every `Intl` locale included. See [Day.js parity](./docs/dayjs-parity.md) for every API and difference.
 
-The [reports page](https://vitest.igan.dev/yuga/) has the latest tests, benchmarks against Day.js, Moment.js and Luxon, and a map of the bundle size, from every push to `main`.
+The [reports page](https://vitest.igan.dev/yuga/) has the latest tests, benchmarks against Day.js, Moment.js and Luxon, and a map of the bundle size, from every push to `main`. Every commit (pull requests too) has its own at `https://vitest.igan.dev/yuga/<commit>/`, by its full or short hash, for 30 days.
 
 ## Install
 
