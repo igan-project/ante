@@ -99,7 +99,7 @@ jobs:
           name: Test Browsers (Chromium, Firefox, WebKit) 🧭
           command: pnpm test:browser
 
-  pages:
+  reports:
     executor: node
     steps:
       # NOTE: No Turbo, the reports always run.
@@ -112,19 +112,76 @@ jobs:
           # `REPORT=1` adds `@igan/vitest-report` (see `vitest.config.ts`), which writes `site/`.
           command: REPORT=1 pnpm test || true
       - run:
+          name: Benchmark Inputs 🔑
+          # NOTE: Benchmarks only change with what they run: the bundle, the benchmarks, the libraries they
+          # compare against and Node.js. A commit that changes none of them (docs, tests, CI) reuses the
+          # reports of the last commit that measured them instead of spending about 10 minutes again.
+          command: |
+            {
+              find dist -type f | sort | xargs sha256sum
+              git ls-files -s benchmarks vitest.config.ts pnpm-lock.yaml
+              node --version
+            } > .benchmarks-key
+      - restore_cache:
+          keys:
+            # NOTE: The exact inputs only, reports of other inputs would be wrong.
+            - benchmarks-v1-{{ checksum ".benchmarks-key" }}
+      - run:
           name: Benchmark Report ⏱️
-          # NOTE: `|| true` so failed benchmarks are still published and listed on the page.
-          command: REPORT=1 pnpm vitest bench --project="bundle (bench)" || true
+          # NOTE: `|| true` so failed benchmarks are still published and listed on the page, a run with
+          # failures isn't cached.
+          command: |
+            if [ -d .benchmarks ]; then
+              echo "Reusing the benchmarks of $(node -p 'require("./.benchmarks/meta.json").sha')."
+              exit 0
+            fi
+            REPORT=1 pnpm vitest bench --project="bundle (bench)" && touch .benchmarks-passed || true
       - run:
           name: Benchmark Profiles 🔥
           # NOTE: A pass of its own after the measured one (profiling slows the code down), it writes
           # `site/profiles.json` and keeps `benchmarks.json`. The bundle is rebuilt with source maps so the
           # flame graphs show yugajs's own names.
-          command: pnpm tsdown --sourcemap && VITEST_REPORT_PROFILE=1 REPORT=1 pnpm vitest bench --project="bundle (bench)" || true
+          command: |
+            if [ -d .benchmarks ]; then
+              cp .benchmarks/benchmarks.json .benchmarks/profiles.json site/
+              # NOTE: `meta.json` keeps the time each kind of run was made, the reused ones are the cached times.
+              node -e '
+                const { readFileSync: read, writeFileSync: write } = require("node:fs");
+                const meta = JSON.parse(read("site/meta.json"));
+                const { runs } = JSON.parse(read(".benchmarks/meta.json"));
+                meta.runs = { ...meta.runs, benchmarks: runs.benchmarks, profiles: runs.profiles };
+                write("site/meta.json", JSON.stringify(meta));
+              '
+              exit 0
+            fi
+            pnpm tsdown --sourcemap && VITEST_REPORT_PROFILE=1 REPORT=1 pnpm vitest bench --project="bundle (bench)" || exit 0
+            if [ -f .benchmarks-passed ]; then
+              mkdir .benchmarks && cp site/benchmarks.json site/profiles.json site/meta.json .benchmarks/
+            fi
+      # NOTE: Skipped when `.benchmarks` doesn't exist (a failed run) or the key is already saved.
+      - save_cache:
+          key: benchmarks-v1-{{ checksum ".benchmarks-key" }}
+          paths:
+            - .benchmarks
       - run:
           name: Size Map 📦
           # NOTE: The same tsdown config as the published build, with a source map in a separate folder.
           command: pnpm tsdown --sourcemap -d .size && pnpm vitest-report size .size/index.js --out site --fold tokens,tokenIndexes
+      # NOTE: Only `site/` moves on to `deploy-reports`, the job with the deploy key.
+      - persist_to_workspace:
+          root: .
+          paths:
+            - site
+
+  # NOTE: Kept apart from `reports`: no packages are installed and no project code runs here, so a
+  # compromised dependency (on an unreviewed branch, a Renovate update) never runs next to the deploy
+  # key, which can write to the whole repository.
+  deploy-reports:
+    executor: node
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
       # NOTE: The project's write-access deploy key (Project Settings → SSH Keys), not the read-only
       # checkout key CircleCI adds to the repository.
       - add_ssh_keys:
@@ -132,47 +189,8 @@ jobs:
             - "SHA256:wxHQE+BjuhNdIA6ogP8t57kSUa9FKciqYvleIsTdpX0"
       - run:
           name: Deploy GitHub Pages 🚀
-          command: |
-            # NOTE: ssh offers the checkout key first and GitHub rejects the push, so git only uses the
-            # deploy key, found by its public key.
-            deploy_key="AAAAC3NzaC1lZDI1NTE5AAAAIPJo+SISKJC19HkpjvUKvR+XhAuzAHTS8sN7gcTlPcxZ"
-            key_file=""
-            for file in ~/.ssh/id_*; do
-              case "${file}" in *.pub) continue ;; esac
-              if ssh-keygen -y -f "${file}" 2> /dev/null | grep -q "${deploy_key}"; then key_file="${file}"; fi
-            done
-            if [ -z "${key_file}" ]; then
-              echo "The deploy key isn't in Project Settings → SSH Keys." >&2
-              exit 1
-            fi
-            # NOTE: The checkout is over HTTPS (CircleCI's GitHub App), so github.com's host key isn't known
-            # yet. GitHub's published key (`gh api meta`), and no prompts: a missing key fails, never hangs.
-            echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> ~/.ssh/known_hosts
-            export GIT_SSH_COMMAND="ssh -i ${key_file} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes"
-            touch site/.nojekyll
-            # NOTE: Build on top of the existing branch so the push is a fast-forward, never a force.
-            # `ls-remote --exit-code` exits 2 only when the branch is missing, anything else is a real failure.
-            status=0
-            git ls-remote --exit-code --heads "${CIRCLE_REPOSITORY_URL}" gh-pages > /dev/null || status=$?
-            if [ "${status}" -eq 0 ]; then
-              git clone -q --depth 1 --branch gh-pages "${CIRCLE_REPOSITORY_URL}" gh-pages
-            elif [ "${status}" -eq 2 ]; then
-              git init -q -b gh-pages gh-pages
-            else
-              exit "${status}"
-            fi
-            find gh-pages -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-            cp -R site/. gh-pages/
-            cd gh-pages
-            git config user.name "CircleCI"
-            git config user.email "circleci@users.noreply.github.com"
-            git add -A
-            if git diff --cached --quiet; then
-              echo "Reports unchanged, nothing to deploy."
-              exit 0
-            fi
-            git commit -qm "chore: reports for ${CIRCLE_SHA1} [skip ci]"
-            git push -q "${CIRCLE_REPOSITORY_URL}" gh-pages
+          # NOTE: Every commit's reports at https://vitest.igan.dev/yuga/<sha>/, main's at the root too.
+          command: .circleci/deploy-reports.sh
 
 workflows:
   ci:
@@ -184,10 +202,11 @@ workflows:
           requires:
             - build
       - test-browser
-      - pages:
+      # NOTE: Every commit (pull requests too) publishes its reports, see `deploy-reports.sh`.
+      - reports:
           requires:
             - test
             - test-bundle
-          filters:
-            branches:
-              only: main
+      - deploy-reports:
+          requires:
+            - reports
