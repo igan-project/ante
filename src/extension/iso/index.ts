@@ -13,10 +13,12 @@ const DATE = /^(\d{4})(-?)(?:W(\d\d)(?:\2([1-7]))?|(\d{3}))([T [].*)?$/i;
  * strings never reach Temporal.
  *
  * NOTE: Groups: 1 and 2 are the separators of the date and the time (each the same throughout), 3
- * the offset (`Z` included), 4 the time zone annotation, 5 the other annotations.
+ * the offset (`Z` included), 4 the time zone annotation, 5 the other annotations. An annotation's
+ * name doesn't start with `!` (the critical flag) and has no `[`, so each annotation matches one
+ * way and a string that fails doesn't backtrack exponentially (code scanning alert 8).
  */
 const ISO =
-  /^\d{4}(?:(-?)(?:0[1-9]|1[0-2])(?:\1(?:0[1-9]|[12]\d|3[01]))?)?(?:[T ](?:[01]\d|2[0-3])(?:(:?)[0-5]\d(?:\2(?:[0-5]\d|60)(?:[.,]\d+)?)?)?(Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d(?::?[0-5]\d)?)?)?)?(?:\[!?([^\]=]+)])?((?:\[!?[^\]=]+=[^\]]+])*)$/i;
+  /^\d{4}(?:(-?)(?:0[1-9]|1[0-2])(?:\1(?:0[1-9]|[12]\d|3[01]))?)?(?:[T ](?:[01]\d|2[0-3])(?:(:?)[0-5]\d(?:\2(?:[0-5]\d|60)(?:[.,]\d+)?)?)?(Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d(?::?[0-5]\d)?)?)?)?(?:\[!?([^\]=![][^\]=[]*)])?((?:\[!?[^\]=![][^\]=[]*=[^\][]+])*)$/i;
 
 /**
  * A week or ordinal date string as a calendar date (`"2024-W20-3T10:20"` is `"2024-05-15T10:20"`),
