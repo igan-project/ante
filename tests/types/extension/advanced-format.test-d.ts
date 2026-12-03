@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { advancedFormat } from "yugajs/extension/advanced-format";
 
@@ -7,3 +8,5 @@ yuga.extend(advancedFormat);
 
 export const formatted: string = yuga().format("X x k kk wo gggg GGGG z zzz");
 export { extension };
+
+test("extension/advanced-format types", () => {});

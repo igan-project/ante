@@ -65,7 +65,7 @@ jobs:
       - pre
       - run:
           name: Test Raw (Non-Bundle) 🧪
-          command: pnpm turbo test:raw
+          command: pnpm turbo test:coverage
       - post
 
   test-bundle:

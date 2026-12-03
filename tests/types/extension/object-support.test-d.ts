@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { objectSupport } from "yugajs/extension/object-support";
 
@@ -15,3 +16,5 @@ export const days: yuga.Yuga[] = [
   yuga().add(1, "day"),
   yuga().subtract({ weeks: 1 }),
 ];
+
+test("extension/object-support types", () => {});

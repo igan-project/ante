@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { preParsePostFormat } from "yugajs/extension/pre-parse-post-format";
 
@@ -13,3 +14,5 @@ const locale: yuga.Locale = {
 yuga.locale("en-digits", locale);
 
 export const formatted: string = yuga().locale("en-digits").format();
+
+test("extension/pre-parse-post-format types", () => {});

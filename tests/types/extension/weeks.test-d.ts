@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { weekYear, weeks } from "yugajs/extension/weeks";
 
@@ -16,3 +17,5 @@ export const set: yuga.Yuga[] = [day.weekday(1), day.isoWeekday(1), day.isoWeek(
 export const inYear: 52 | 53 = day.isoWeeksInYear();
 export const year: number = weekYear(day, 1, 4);
 export const formatted: string = day.format("w ww W WW");
+
+test("extension/weeks types", () => {});

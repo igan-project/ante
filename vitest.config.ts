@@ -47,6 +47,15 @@ const report = process.env["REPORT"]
 export default defineConfig({
   test: {
     ...report,
+    // NOTE: `pnpm test:coverage` (the unit project), the thresholds are per file so a new extension or
+    // plugin without tests fails the run.
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.ts"],
+      exclude: ["src/declarations/**", "src/**/*.d.ts"],
+      reporter: ["text", "text-summary"],
+      thresholds: { perFile: true, statements: 98, branches: 92, functions: 93, lines: 98 },
+    },
     projects: [
       {
         resolve,
@@ -55,6 +64,32 @@ export default defineConfig({
           include: unitTests,
           setupFiles: ["tests/unit/setup.ts"],
           env: { TZ: timeZone },
+        },
+      },
+      {
+        // NOTE: An app's view of the built types (`pnpm build` first), see `tests/types/tsconfig.json`.
+        test: {
+          name: "types",
+          include: [],
+          typecheck: {
+            enabled: true,
+            only: true,
+            include: ["tests/types/{extension,plugin}/**/*.test-d.ts", "tests/types/all.test-d.ts"],
+            tsconfig: "tests/types/tsconfig.json",
+          },
+        },
+      },
+      {
+        // NOTE: Core alone, what it lacks without an extension (one program of its own).
+        test: {
+          name: "types (core)",
+          include: [],
+          typecheck: {
+            enabled: true,
+            only: true,
+            include: ["tests/types/core/*.test-d.ts"],
+            tsconfig: "tests/types/core/tsconfig.json",
+          },
         },
       },
       {

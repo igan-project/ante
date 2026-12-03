@@ -1,3 +1,4 @@
+import { test } from "vitest";
 /*
  * Core's types as an app sees them: `dist` through the package's `exports`, without the
  * repository's `paths` to `src` or its `src/declarations`. Every exported type and every member of
@@ -312,3 +313,5 @@ export {
   yugaClass,
   zone,
 };
+
+test("core types", () => {});

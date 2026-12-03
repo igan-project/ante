@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { localeData } from "yugajs/plugin/locale-data";
 
@@ -38,3 +39,5 @@ export const ordinal: string | number = data.ordinal(1, "D");
 export const instanceData: yuga.LocaleData = yuga().localeData();
 
 export const updated: yuga.Locale | undefined = yuga.updateLocale("en", { months: ["Jan."] });
+
+test("plugin/locale-data types", () => {});

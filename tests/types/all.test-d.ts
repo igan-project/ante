@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { advancedFormat } from "yugajs/extension/advanced-format";
 import { arraySupport } from "yugajs/extension/array-support";
@@ -173,3 +174,5 @@ export const flags: boolean[] = [
   day.isBetween(day, day),
   yuga.isDuration(span),
 ];
+
+test("all types", () => {});

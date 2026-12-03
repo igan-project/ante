@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { calendar, type CalendarFormat, type CalendarFormats } from "yugajs/extension/calendar";
 
@@ -20,3 +21,5 @@ export const text: string[] = [
   yuga().calendar(undefined, { sameDay: "[Now]" }),
 ];
 export { locale };
+
+test("extension/calendar types", () => {});

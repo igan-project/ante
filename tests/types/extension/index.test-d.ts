@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { defineExtension } from "yugajs/extension";
 
@@ -27,3 +28,5 @@ yuga.extend(configured);
 yuga.extend(configured, { suffix: 1 });
 // @ts-expect-error there is no config to give
 yuga.extend(plain, { suffix: "!" });
+
+test("extension/index types", () => {});

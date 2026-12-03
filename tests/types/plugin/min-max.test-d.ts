@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { minMax } from "yugajs/plugin/min-max";
 
@@ -28,3 +29,5 @@ export const results: (yuga.Yuga | null)[] = [
 const earliest = yuga.min(a, b);
 
 export const day: yuga.Yuga | undefined = earliest?.add(1, "day");
+
+test("plugin/min-max types", () => {});

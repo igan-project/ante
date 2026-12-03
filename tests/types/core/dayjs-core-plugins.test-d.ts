@@ -1,3 +1,4 @@
+import { test } from "vitest";
 /*
  * The API of the Day.js plugins that yuga has in core (no extension to install), one section each.
  */
@@ -72,3 +73,5 @@ export const negative: yuga.Yuga = yuga("-002024-05-15");
 day.isoWeek();
 // @ts-expect-error needs yugajs/extension/weeks
 day.isoWeekday();
+
+test("dayjs-core-plugins types", () => {});

@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { customParseFormat } from "yugajs/extension/custom-parse-format";
 
@@ -11,3 +12,5 @@ export const days: yuga.Yuga[] = [
   yuga.tz("15/05/2024 10:20", "DD/MM/YYYY HH:mm", "Asia/Tokyo"),
 ];
 export const year: number = yuga.$.parseTwoDigitYear("24");
+
+test("extension/custom-parse-format types", () => {});

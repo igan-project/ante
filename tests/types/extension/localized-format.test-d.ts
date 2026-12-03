@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { localizedFormat, templateFor } from "yugajs/extension/localized-format";
 
@@ -12,3 +13,5 @@ const locale: yuga.Locale = {
 export const formatted: string = yuga().format("LT LTS L LL LLL LLLL l ll lll llll");
 export const template: string = templateFor(yuga.en, "LL");
 export { locale };
+
+test("extension/localized-format types", () => {});

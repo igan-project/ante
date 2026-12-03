@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import {
   relativeTime,
@@ -45,3 +46,5 @@ export const text: string[] = [
 ];
 export const rtf: Intl.RelativeTimeFormat = rtfOf("fr", true);
 export { locale };
+
+test("extension/relative-time types", () => {});

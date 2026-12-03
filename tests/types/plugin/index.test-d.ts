@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { definePlugin } from "yugajs/plugin";
 
@@ -27,3 +28,5 @@ yuga.plug(configured);
 yuga.plug(configured, { prefix: 1 });
 // @ts-expect-error there is no config to give
 yuga.plug(plain, { prefix: "!" });
+
+test("plugin/index types", () => {});

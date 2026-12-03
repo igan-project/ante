@@ -38,6 +38,11 @@
       }
     },
     {
+      // NOTE: A type test's assertion is that the file type-checks (`vitest --project=types`).
+      "files": ["tests/types/**"],
+      "rules": { "vitest/expect-expect": "off" }
+    },
+    {
       "files": ["benchmarks/**"],
       "rules": {
         "vitest/expect-expect": "off"

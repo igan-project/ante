@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { localeDataExtension } from "yugajs/extension/locale-data";
 
@@ -23,3 +24,5 @@ export const name: string[] = [
 export const first: number = data.firstDayOfWeek();
 export const template: string | undefined = data.longDateFormat("LT");
 export const ordinal: string | number = data.ordinal(1, "D");
+
+test("extension/locale-data types", () => {});

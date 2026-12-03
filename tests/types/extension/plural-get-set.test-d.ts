@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { pluralGetSet } from "yugajs/extension/plural-get-set";
 
@@ -31,3 +32,5 @@ export const set: yuga.Yuga[] = [
   day.years(1),
   day.dates(1),
 ];
+
+test("extension/plural-get-set types", () => {});

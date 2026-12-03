@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { yuga } from "yugajs";
 import { duration } from "yugajs/plugin/duration";
 
@@ -85,3 +86,5 @@ export const added: yuga.Yuga[] = [
   yuga().subtract(other),
   yuga().subtract(1000),
 ];
+
+test("plugin/duration types", () => {});
