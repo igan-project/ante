@@ -6,7 +6,7 @@ Named after _yuga_ (युग), Sanskrit for an age of time, and a throw in the 
 
 It has the API of [Day.js](https://day.js.org) core (and the parts of its plugins most apps load), built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API, with time zones and every `Intl` locale included. See [Day.js parity](./docs/dayjs-parity.md) for every API and difference.
 
-The [reports page](https://vitest.igan.dev/yuga/) has the latest tests, benchmarks against Day.js, Moment.js and Luxon, and a map of the bundle size, from every push to `main`.
+The [reports page](https://vitest.igan.dev/yuga/) has the latest tests, benchmarks against Day.js, Moment.js, Luxon and date-fns, and a map of the bundle size, from every push to `main`.
 
 ## Install
 
@@ -150,4 +150,4 @@ yugajs keeps `Temporal` off the hot paths: the system's time zone and UTC are re
 | `.tz("Europe/Berlin")`                |  32.2M |    40K |         — |  392K |
 | `.add(1, "d")` in `Europe/Berlin`     |  16.9M |   1.9M |         — |  166K |
 
-yugajs runs with `custom-parse-format`. Day.js runs with its `customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore` and `isSameOrAfter` plugins (Moment.js without `moment-timezone`). Every function and getter is benchmarked in `benchmarks/`, by area, in several scenarios (time zones, units, inputs, locales, invalid instances, cold caches). The [reports page](https://vitest.igan.dev/yuga/) has all of them, from the latest run on `main`.
+yugajs runs with `custom-parse-format`. Day.js runs with its `customParseFormat`, `utc`, `timezone`, `advancedFormat`, `weekOfYear`, `isoWeek`, `quarterOfYear`, `isSameOrBefore` and `isSameOrAfter` plugins (Moment.js without `moment-timezone`). date-fns (v4) runs with `@date-fns/tz` for time zones, its functions called on native `Date`s (and `TZDate`s) in the benchmarks where it has an equivalent. It is on the reports page, not in this table, and has no single bundle size to compare (it is imported per function). Every function and getter is benchmarked in `benchmarks/`, by area, in several scenarios (time zones, units, inputs, locales, invalid instances, cold caches). The [reports page](https://vitest.igan.dev/yuga/) has all of them, from the latest run on `main`.

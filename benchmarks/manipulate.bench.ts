@@ -1,7 +1,26 @@
 import { describe, test } from "vitest";
-import { compare, fixtures, libraries } from "./libraries.js";
+import { compare, dateFns, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
+const {
+  TZDate,
+  addDays,
+  addHours,
+  addMilliseconds,
+  addMonths,
+  addQuarters,
+  addYears,
+  endOfHour,
+  endOfMonth,
+  fr,
+  startOfDay,
+  startOfHour,
+  startOfISOWeek,
+  startOfMonth,
+  startOfWeek,
+  startOfYear,
+  subMonths,
+} = dateFns;
 const { date, dstDay, monthEnd, zone } = fixtures;
 
 describe("Manipulate", () => {
@@ -20,14 +39,16 @@ describe("Manipulate", () => {
   const dayjsFrench = dayjsDate.locale("fr");
   const luxonFrench = luxonDate.setLocale("fr");
   const momentFrench = momentDate.clone().locale("fr");
+  const dateFnsUTC = new TZDate(+date, "UTC");
+  const dateFnsZoned = new TZDate(+date, zone);
 
   // NOTE: Milliseconds and hours are absolute time, days, months and years move the wall clock.
-  for (const [unit, luxonUnit] of [
-    ["ms", "milliseconds"],
-    ["h", "hours"],
-    ["d", "days"],
-    ["M", "months"],
-    ["y", "years"],
+  for (const [unit, luxonUnit, addUnit] of [
+    ["ms", "milliseconds", addMilliseconds],
+    ["h", "hours", addHours],
+    ["d", "days", addDays],
+    ["M", "months", addMonths],
+    ["y", "years", addYears],
   ] as const) {
     test(
       `add ${unit}`,
@@ -36,6 +57,7 @@ describe("Manipulate", () => {
         dayjs: () => dayjsDate.add(1, unit),
         luxon: () => luxonDate.plus({ [luxonUnit]: 1 }),
         moment: () => momentDate.clone().add(1, unit),
+        "date-fns": () => addUnit(date, 1),
       })
     );
   }
@@ -53,6 +75,7 @@ describe("Manipulate", () => {
         dayjs: () => dayjsEnd.add(1, "M"),
         luxon: () => luxonEnd.plus({ months: 1 }),
         moment: () => momentEnd.clone().add(1, "M"),
+        "date-fns": () => addMonths(monthEnd, 1),
       });
     })()
   );
@@ -70,6 +93,7 @@ describe("Manipulate", () => {
         dayjs: () => dayjsDST.add(1, "d"),
         luxon: () => luxonDST.plus({ days: 1 }),
         moment: () => momentDST.clone().add(1, "d"),
+        "date-fns": () => addDays(dstDay, 1),
       });
     })()
   );
@@ -81,6 +105,7 @@ describe("Manipulate", () => {
       dayjs: () => dayjsUTC.add(1, "d"),
       luxon: () => luxonUTC.plus({ days: 1 }),
       moment: () => momentUTC.clone().add(1, "d"),
+      "date-fns": () => addDays(dateFnsUTC, 1),
     })
   );
 
@@ -90,6 +115,7 @@ describe("Manipulate", () => {
       yugajs: () => yugaZoned.add(1, "d"),
       dayjs: () => dayjsZoned.add(1, "d"),
       luxon: () => luxonZoned.plus({ days: 1 }),
+      "date-fns": () => addDays(dateFnsZoned, 1),
     })
   );
 
@@ -100,6 +126,7 @@ describe("Manipulate", () => {
       dayjs: () => dayjsDate.add(1, "Q"),
       luxon: () => luxonDate.plus({ quarters: 1 }),
       moment: () => momentDate.clone().add(1, "Q"),
+      "date-fns": () => addQuarters(date, 1),
     })
   );
 
@@ -110,6 +137,7 @@ describe("Manipulate", () => {
       dayjs: () => dayjsDate.subtract(1, "M"),
       luxon: () => luxonDate.minus({ months: 1 }),
       moment: () => momentDate.clone().subtract(1, "M"),
+      "date-fns": () => subMonths(date, 1),
     })
   );
 
@@ -119,16 +147,25 @@ describe("Manipulate", () => {
       const yugaInvalid = yuga(null);
       const dayjsInvalid = dayjs(null);
       const momentInvalid = moment.invalid();
+      // NOTE: date-fns's invalid date is a native invalid `Date`.
+      const dateFnsInvalid = new Date(Number.NaN);
 
       return compare({
         yugajs: () => yugaInvalid.add(1, "M"),
         dayjs: () => dayjsInvalid.add(1, "M"),
         moment: () => momentInvalid.clone().add(1, "M"),
+        "date-fns": () => addMonths(dateFnsInvalid, 1),
       });
     })()
   );
 
-  for (const unit of ["hour", "day", "week", "month", "year"] as const) {
+  for (const [unit, startOfUnit] of [
+    ["hour", startOfHour],
+    ["day", startOfDay],
+    ["week", startOfWeek],
+    ["month", startOfMonth],
+    ["year", startOfYear],
+  ] as const) {
     test(
       `startOf ${unit}`,
       compare({
@@ -136,6 +173,7 @@ describe("Manipulate", () => {
         dayjs: () => dayjsDate.startOf(unit),
         luxon: () => luxonDate.startOf(unit),
         moment: () => momentDate.clone().startOf(unit),
+        "date-fns": () => startOfUnit(date),
       })
     );
   }
@@ -147,6 +185,7 @@ describe("Manipulate", () => {
       dayjs: () => dayjsDate.startOf("isoWeek"),
       luxon: () => luxonDate.startOf("week"),
       moment: () => momentDate.clone().startOf("isoWeek"),
+      "date-fns": () => startOfISOWeek(date),
     })
   );
 
@@ -157,6 +196,7 @@ describe("Manipulate", () => {
       dayjs: () => dayjsFrench.startOf("week"),
       luxon: () => luxonFrench.startOf("week", { useLocaleWeeks: true }),
       moment: () => momentFrench.clone().startOf("week"),
+      "date-fns": () => startOfWeek(date, { locale: fr }),
     })
   );
 
@@ -167,6 +207,7 @@ describe("Manipulate", () => {
       dayjs: () => dayjsUTC.startOf("day"),
       luxon: () => luxonUTC.startOf("day"),
       moment: () => momentUTC.clone().startOf("day"),
+      "date-fns": () => startOfDay(dateFnsUTC),
     })
   );
 
@@ -176,6 +217,7 @@ describe("Manipulate", () => {
       yugajs: () => yugaZoned.startOf("day"),
       dayjs: () => dayjsZoned.startOf("day"),
       luxon: () => luxonZoned.startOf("day"),
+      "date-fns": () => startOfDay(dateFnsZoned),
     })
   );
 
@@ -186,6 +228,7 @@ describe("Manipulate", () => {
       dayjs: () => dayjsDate.endOf("month"),
       luxon: () => luxonDate.endOf("month"),
       moment: () => momentDate.clone().endOf("month"),
+      "date-fns": () => endOfMonth(date),
     })
   );
 
@@ -196,6 +239,7 @@ describe("Manipulate", () => {
       dayjs: () => dayjsDate.endOf("hour"),
       luxon: () => luxonDate.endOf("hour"),
       moment: () => momentDate.clone().endOf("hour"),
+      "date-fns": () => endOfHour(date),
     })
   );
 });

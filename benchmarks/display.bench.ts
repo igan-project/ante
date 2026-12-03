@@ -1,7 +1,8 @@
 import { describe, test } from "vitest";
-import { batch, compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, dateFns, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
+const { TZDate, format, fr, getTime, getUnixTime, toDate } = dateFns;
 const { date, zone } = fixtures;
 
 describe("Display", () => {
@@ -10,6 +11,9 @@ describe("Display", () => {
   const luxonDate = DateTime.fromJSDate(date);
   const momentDate = moment(date);
   const timestamp = +date;
+  // NOTE: `xxx` is the offset as `+00:00` (yugajs's in the system's time zone, even at UTC), `XXX`
+  // writes `Z` for a zero offset (yugajs's in UTC mode).
+  const isoFormat = "yyyy-MM-dd'T'HH:mm:ssxxx";
 
   test(
     "format default",
@@ -18,6 +22,7 @@ describe("Display", () => {
       dayjs: () => dayjsDate.format(),
       luxon: () => luxonDate.toISO({ suppressMilliseconds: true }),
       moment: () => momentDate.format(),
+      "date-fns": () => format(date, isoFormat),
     })
   );
 
@@ -28,6 +33,7 @@ describe("Display", () => {
       dayjs: () => dayjsDate.format("YYYY-MM-DD HH:mm:ss.SSS"),
       luxon: () => luxonDate.toFormat("yyyy-MM-dd HH:mm:ss.SSS"),
       moment: () => momentDate.format("YYYY-MM-DD HH:mm:ss.SSS"),
+      "date-fns": () => format(date, "yyyy-MM-dd HH:mm:ss.SSS"),
     })
   );
 
@@ -38,6 +44,7 @@ describe("Display", () => {
       dayjs: () => dayjsDate.format("dddd, MMMM D YYYY h:mm A"),
       luxon: () => luxonDate.toFormat("cccc, MMMM d yyyy h:mm a"),
       moment: () => momentDate.format("dddd, MMMM D YYYY h:mm A"),
+      "date-fns": () => format(date, "EEEE, MMMM d yyyy h:mm a"),
     })
   );
 
@@ -54,10 +61,13 @@ describe("Display", () => {
         dayjs: () => dayjsFrench.format("dddd D MMMM YYYY"),
         luxon: () => luxonFrench.toFormat("cccc d MMMM yyyy"),
         moment: () => momentFrench.format("dddd D MMMM YYYY"),
+        "date-fns": () => format(date, "EEEE d MMMM yyyy", { locale: fr }),
       });
     })()
   );
 
+  // NOTE: date-fns is left out: yugajs's core writes `w` and `W` as they are (its `weeks` extension
+  // formats them), date-fns's `w` and `I` would format the weeks.
   test(
     "format ordinals, quarters and weeks",
     compare({
@@ -75,6 +85,7 @@ describe("Display", () => {
       dayjs: () => dayjsDate.format("[Today is] dddd"),
       luxon: () => luxonDate.toFormat("'Today is' cccc"),
       moment: () => momentDate.format("[Today is] dddd"),
+      "date-fns": () => format(date, "'Today is' EEEE"),
     })
   );
 
@@ -85,6 +96,7 @@ describe("Display", () => {
       dayjs: () => dayjs(timestamp).format("YYYY-MM-DD"),
       luxon: () => DateTime.fromMillis(timestamp).toFormat("yyyy-MM-dd"),
       moment: () => moment(timestamp).format("YYYY-MM-DD"),
+      "date-fns": () => format(timestamp, "yyyy-MM-dd"),
     })
   );
 
@@ -95,12 +107,14 @@ describe("Display", () => {
       const dayjsUTC = dayjsDate.utc();
       const luxonUTC = luxonDate.toUTC();
       const momentUTC = momentDate.clone().utc();
+      const dateFnsUTC = new TZDate(timestamp, "UTC");
 
       return compare({
         yugajs: () => yugaUTC.format(),
         dayjs: () => dayjsUTC.format(),
         luxon: () => luxonUTC.toISO({ suppressMilliseconds: true }),
         moment: () => momentUTC.format(),
+        "date-fns": () => format(dateFnsUTC, "yyyy-MM-dd'T'HH:mm:ssXXX"),
       });
     })()
   );
@@ -111,15 +125,19 @@ describe("Display", () => {
       const yugaZoned = yuga.tz(date, zone);
       const dayjsZoned = dayjsDate.tz(zone);
       const luxonZoned = luxonDate.setZone(zone);
+      const dateFnsZoned = new TZDate(timestamp, zone);
 
       return compare({
         yugajs: () => yugaZoned.format(),
         dayjs: () => dayjsZoned.format(),
         luxon: () => luxonZoned.toISO({ suppressMilliseconds: true }),
+        "date-fns": () => format(dateFnsZoned, isoFormat),
       });
     })()
   );
 
+  // NOTE: date-fns's `format` throws on an invalid date (the others write "Invalid Date"), it's left
+  // out.
   test(
     "format invalid (×100)",
     (() => {
@@ -154,6 +172,8 @@ describe("Display", () => {
       dayjs: () => dayjsDate.toString(),
       luxon: () => luxonDate.toHTTP(),
       moment: () => momentDate.toDate().toUTCString(),
+      // NOTE: date-fns has no function for this, its dates are native `Date`s with their own.
+      "date-fns": () => date.toUTCString(),
     })
   );
 
@@ -164,6 +184,8 @@ describe("Display", () => {
       dayjs: () => dayjsDate.toJSON(),
       luxon: () => luxonDate.toJSON(),
       moment: () => momentDate.toJSON(),
+      // NOTE: date-fns has no function for this, its dates are native `Date`s with their own.
+      "date-fns": () => date.toJSON(),
     })
   );
 
@@ -174,6 +196,8 @@ describe("Display", () => {
       dayjs: () => dayjsDate.toDate(),
       luxon: () => luxonDate.toJSDate(),
       moment: () => momentDate.toDate(),
+      // NOTE: `toDate` copies a `Date`.
+      "date-fns": () => toDate(date),
     })
   );
 
@@ -184,6 +208,7 @@ describe("Display", () => {
       dayjs: () => dayjsDate.valueOf(),
       luxon: () => luxonDate.valueOf(),
       moment: () => momentDate.valueOf(),
+      "date-fns": () => getTime(date),
     })
   );
 
@@ -194,6 +219,7 @@ describe("Display", () => {
       dayjs: () => dayjsDate.unix(),
       luxon: () => luxonDate.toUnixInteger(),
       moment: () => momentDate.unix(),
+      "date-fns": () => getUnixTime(date),
     })
   );
 

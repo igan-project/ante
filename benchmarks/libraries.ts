@@ -1,5 +1,70 @@
 import { yuga } from "yugajs";
 import { customParseFormat as yugaCustomParseFormat } from "yugajs/extension/custom-parse-format";
+import { TZDate, tz } from "@date-fns/tz";
+import {
+  add,
+  addDays,
+  addHours,
+  addMilliseconds,
+  addMonths,
+  addQuarters,
+  addYears,
+  differenceInDays,
+  differenceInHours,
+  differenceInMilliseconds,
+  differenceInMonths,
+  differenceInWeeks,
+  differenceInYears,
+  endOfHour,
+  endOfMonth,
+  format,
+  fromUnixTime,
+  getDate,
+  getDay,
+  getDaysInMonth,
+  getHours,
+  getISOWeek,
+  getMilliseconds,
+  getMinutes,
+  getMonth,
+  getQuarter,
+  getSeconds,
+  getTime,
+  getUnixTime,
+  getYear,
+  isAfter,
+  isBefore,
+  isEqual,
+  isSameDay,
+  isSameHour,
+  isSameISOWeek,
+  isSameMonth,
+  isSameWeek,
+  isSameYear,
+  isValid,
+  parse,
+  parseISO,
+  set,
+  setDate,
+  setDay,
+  setHours,
+  setISOWeek,
+  setMilliseconds,
+  setMinutes,
+  setMonth,
+  setQuarter,
+  setSeconds,
+  setYear,
+  startOfDay,
+  startOfHour,
+  startOfISOWeek,
+  startOfMonth,
+  startOfWeek,
+  startOfYear,
+  subMonths,
+  toDate,
+} from "date-fns";
+import { fr } from "date-fns/locale";
 import dayjs from "dayjs";
 import "dayjs/locale/fr.js";
 import advancedFormat from "dayjs/plugin/advancedFormat.js";
@@ -49,6 +114,144 @@ export const libraries: {
   moment: typeof moment;
 } = { yuga, dayjs, DateTime, Settings, moment };
 
+/**
+ * NOTE: date-fns is plain functions over native `Date`, imported one by one (no instance, nothing
+ * to install). Time zones go through `@date-fns/tz`'s `TZDate`, a `Date` whose fields read in its
+ * time zone, which every function accepts. Its benchmarks call these on the fixtures' own `Date`s,
+ * or on a `new TZDate(+date, zone)`.
+ */
+export const dateFns: {
+  add: typeof add;
+  addDays: typeof addDays;
+  addHours: typeof addHours;
+  addMilliseconds: typeof addMilliseconds;
+  addMonths: typeof addMonths;
+  addQuarters: typeof addQuarters;
+  addYears: typeof addYears;
+  differenceInDays: typeof differenceInDays;
+  differenceInHours: typeof differenceInHours;
+  differenceInMilliseconds: typeof differenceInMilliseconds;
+  differenceInMonths: typeof differenceInMonths;
+  differenceInWeeks: typeof differenceInWeeks;
+  differenceInYears: typeof differenceInYears;
+  endOfHour: typeof endOfHour;
+  endOfMonth: typeof endOfMonth;
+  format: typeof format;
+  fromUnixTime: typeof fromUnixTime;
+  getDate: typeof getDate;
+  getDay: typeof getDay;
+  getDaysInMonth: typeof getDaysInMonth;
+  getHours: typeof getHours;
+  getISOWeek: typeof getISOWeek;
+  getMilliseconds: typeof getMilliseconds;
+  getMinutes: typeof getMinutes;
+  getMonth: typeof getMonth;
+  getQuarter: typeof getQuarter;
+  getSeconds: typeof getSeconds;
+  getTime: typeof getTime;
+  getUnixTime: typeof getUnixTime;
+  getYear: typeof getYear;
+  isAfter: typeof isAfter;
+  isBefore: typeof isBefore;
+  isEqual: typeof isEqual;
+  isSameDay: typeof isSameDay;
+  isSameHour: typeof isSameHour;
+  isSameISOWeek: typeof isSameISOWeek;
+  isSameMonth: typeof isSameMonth;
+  isSameWeek: typeof isSameWeek;
+  isSameYear: typeof isSameYear;
+  isValid: typeof isValid;
+  parse: typeof parse;
+  parseISO: typeof parseISO;
+  set: typeof set;
+  setDate: typeof setDate;
+  setDay: typeof setDay;
+  setHours: typeof setHours;
+  setISOWeek: typeof setISOWeek;
+  setMilliseconds: typeof setMilliseconds;
+  setMinutes: typeof setMinutes;
+  setMonth: typeof setMonth;
+  setQuarter: typeof setQuarter;
+  setSeconds: typeof setSeconds;
+  setYear: typeof setYear;
+  startOfDay: typeof startOfDay;
+  startOfHour: typeof startOfHour;
+  startOfISOWeek: typeof startOfISOWeek;
+  startOfMonth: typeof startOfMonth;
+  startOfWeek: typeof startOfWeek;
+  startOfYear: typeof startOfYear;
+  subMonths: typeof subMonths;
+  toDate: typeof toDate;
+  TZDate: typeof TZDate;
+  tz: typeof tz;
+  fr: typeof fr;
+} = {
+  add,
+  addDays,
+  addHours,
+  addMilliseconds,
+  addMonths,
+  addQuarters,
+  addYears,
+  differenceInDays,
+  differenceInHours,
+  differenceInMilliseconds,
+  differenceInMonths,
+  differenceInWeeks,
+  differenceInYears,
+  endOfHour,
+  endOfMonth,
+  format,
+  fromUnixTime,
+  getDate,
+  getDay,
+  getDaysInMonth,
+  getHours,
+  getISOWeek,
+  getMilliseconds,
+  getMinutes,
+  getMonth,
+  getQuarter,
+  getSeconds,
+  getTime,
+  getUnixTime,
+  getYear,
+  isAfter,
+  isBefore,
+  isEqual,
+  isSameDay,
+  isSameHour,
+  isSameISOWeek,
+  isSameMonth,
+  isSameWeek,
+  isSameYear,
+  isValid,
+  parse,
+  parseISO,
+  set,
+  setDate,
+  setDay,
+  setHours,
+  setISOWeek,
+  setMilliseconds,
+  setMinutes,
+  setMonth,
+  setQuarter,
+  setSeconds,
+  setYear,
+  startOfDay,
+  startOfHour,
+  startOfISOWeek,
+  startOfMonth,
+  startOfWeek,
+  startOfYear,
+  subMonths,
+  toDate,
+  TZDate,
+  tz,
+  fr,
+};
+
 export const fixtures: {
   iso: string;
   date: Date;
@@ -68,9 +271,9 @@ export const fixtures: {
 };
 
 /**
- * A benchmark comparing the libraries that have an equivalent (keyed by name: yugajs, dayjs, luxon
- * and moment), in a short time so the whole suite stays fast. Libraries without an equivalent are
- * left out, a single one runs on its own.
+ * A benchmark comparing the libraries that have an equivalent (keyed by name: yugajs, dayjs, luxon,
+ * moment and date-fns), in a short time so the whole suite stays fast. Libraries without an
+ * equivalent are left out, a single one runs on its own.
  */
 export const compare =
   (fns: Record<string, () => unknown>, time = 50) =>

@@ -36,3 +36,5 @@ Montag
 bivariant
 YMDHMS
 megamorphic
+ssxxx
+SSSXXX
