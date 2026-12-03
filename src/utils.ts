@@ -19,7 +19,7 @@ import { current, en, locale, locales } from "./locale.js";
 /**
  * The time zone of new instances that don't set one, `undefined` is the system's.
  */
-let defaultZone: string | undefined;
+export let defaultZone: string | undefined;
 
 /**
  * Sets the time zone of new instances that don't set one (see `yuga.tz.setDefault`).

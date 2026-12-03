@@ -10,6 +10,7 @@ import {
   isUndefined,
   offsetMinutes,
   shortUnit,
+  timeClip,
   wallOf,
   weekOfYear,
   zoneIdOf,
@@ -18,7 +19,7 @@ import {
 } from "./internal.js";
 import { current, en, locale, locales } from "./locale.js";
 import { boundsOf, valueOfAdd } from "./manipulate.js";
-import { localeNameOf, setDefaultZone, utils } from "./utils.js";
+import { defaultZone, localeNameOf, setDefaultZone, utils } from "./utils.js";
 
 const yuga = <yuga.Factory>(
   ((
@@ -29,8 +30,36 @@ const yuga = <yuga.Factory>(
   ): yuga.Yuga =>
     typeof options === "object" && !Array.isArray(options)
       ? new Yuga({ ...options, parsable })
-      : build(parsable, options, preset, strict))
+      : ((isUndefined(options) && isUndefined(preset) ? plain(parsable) : undefined) ??
+        build(parsable, options, preset, strict)))
 );
+
+const { parse: coreParse, zone: coreZone } = utils;
+
+/**
+ * The instance of a number, a `Date` or nothing (now) in the default time zone and the global
+ * locale, `undefined` for anything else.
+ *
+ * NOTE: perf, skips the config object (and 3 function calls) a parsable like this doesn't need.
+ * Only while `yuga.$.parse`, `yuga.$.zone` and `zoneOf` (the only hook that sees such a parsable,
+ * string hooks never do) are the core's, otherwise it takes the way a hook can see.
+ */
+const plain = (parsable: yuga.Parsable | undefined): yuga.Yuga | undefined => {
+  const epoch = plainEpoch(parsable);
+
+  return isUndefined(epoch) ? epoch : new Yuga(epoch, defaultZone);
+};
+
+const plainEpoch = (parsable: yuga.Parsable | undefined): number | undefined =>
+  yuga.$.parse === coreParse && yuga.$.zone === coreZone && !yuga.$.zoneOf
+    ? typeof parsable === "number"
+      ? timeClip(parsable)
+      : parsable instanceof Date
+        ? parsable.getTime()
+        : isUndefined(parsable)
+          ? Date.now()
+          : undefined
+    : undefined;
 
 /**
  * An instance of a format (`yuga(value, format, locale?, strict?)`), in UTC for `yuga.utc`. The
@@ -145,7 +174,9 @@ const boundsOfUnit = (
  * The epoch of a parsable, without creating an instance.
  */
 const epochOf = (that: yuga.Parsable): number =>
-  isYuga(that) ? that.$e : yuga.$.parse({ parsable: that }, yuga.$.zone({ parsable: that }));
+  isYuga(that)
+    ? that.$e
+    : (plainEpoch(that) ?? yuga.$.parse({ parsable: that }, yuga.$.zone({ parsable: that })));
 
 /**
  * Moves an instance by an object (or `null`): by its `add` handler when an extension added one (see
@@ -707,7 +738,8 @@ yuga.plug = <T>(plugin: yuga.Plugin<T>, config?: T) => install(plugin, config, y
 
 // NOTE: `Number()` first, a BigInt (Day.js's `bigIntSupport`) can't be multiplied by a number. It
 // stays in core: without it `yuga.unix(1n)` would throw, and `yuga(1n)` needs `big-int-support`.
-yuga.unix = (timestamp: number | bigint) => new Yuga({ parsable: Number(timestamp) * 1e3 });
+yuga.unix = (timestamp: number | bigint) =>
+  plain(Number(timestamp) * 1e3) ?? new Yuga({ parsable: Number(timestamp) * 1e3 });
 
 yuga.tz = Object.assign(
   (parsable: yuga.Parsable, formatOrZone?: string, zone?: string) =>
