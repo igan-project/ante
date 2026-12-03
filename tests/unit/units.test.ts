@@ -127,6 +127,38 @@ describe("Units", () => {
     expect(wednesday.get("years")).toBe(2024);
   });
 
+  it("should get every unit spelling, caching the known mixed-case ones", () => {
+    const hour = wednesday.hour();
+
+    for (const unit of ["Hour", "HOURS", "hOuR", "h", "hour"]) {
+      expect(wednesday.get(<yuga.Unit>unit)).toBe(hour);
+    }
+
+    expect(wednesday.get("ms")).toBe(wednesday.millisecond());
+    expect(wednesday.get("w")).toBe(wednesday.week());
+    expect(wednesday.get("Quarter")).toBe(wednesday.quarter());
+    expect(wednesday.get(<yuga.Unit>"nope")).toBeUndefined();
+    expect(yuga(null).get("year")).toBeNaN();
+  });
+
+  it("should bound the memo and never memoise unknown units", () => {
+    expect((<Record<string, unknown>>yuga.$.short)["Nope"]).toBeUndefined();
+    expect(yuga.$.unit(<yuga.Unit>"Nope")).toBeUndefined();
+    expect((<Record<string, unknown>>yuga.$.short)["Nope"]).toBeUndefined();
+
+    // NOTE: Every case of `milliseconds` is a known spelling, only the first ones are memoised.
+    const name = "milliseconds";
+    const before = Object.keys(yuga.$.short).length;
+
+    for (let mask = 1; mask < 1024; mask++) {
+      const spelling = [...name].map((c, i) => (mask & (1 << i) ? c.toUpperCase() : c)).join("");
+
+      expect(yuga.$.unit(<yuga.Unit>spelling)).toBe("ms");
+    }
+
+    expect(Object.keys(yuga.$.short).length - before).toBeLessThanOrEqual(64);
+  });
+
   it("should be valid", () => {
     expect(yuga().isValid()).toBe(true);
     expect(yuga(null).isValid()).toBe(false);
