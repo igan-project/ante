@@ -65,6 +65,7 @@
     "test": "vitest run --project=unit --project=bundle",
     "test:bundle": "vitest run --project=bundle",
     "test:raw": "vitest run --project=unit",
+    "test:coverage": "vitest run --project=unit --coverage",
     "test:browser": "vitest run --project=browser",
     "test:watch": "vitest watch --project=unit --project=bundle",
     "test:ui": "vitest --ui --project=unit --project=bundle",
@@ -75,8 +76,9 @@
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "typescript": "tsc",
+    "typescript:dist": "vitest run --project=\"types*\"",
     "build": "tsdown",
-    "check": "turbo run test spell lint knip format:check typescript build",
+    "check": "turbo run test test:coverage spell lint knip format:check typescript typescript:dist build",
     "release": "pnpm build && changeset publish"
   },
   "devDependencies": {
@@ -88,6 +90,7 @@
     "@types/luxon": "3.7.6",
     "@types/node": "26.6.11",
     "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
     "@vitest/ui": "5.1.2",
     "cspell": "10.7.0",
     "date-fns": "^4.4.0",
@@ -114,8 +117,8 @@
   ],
   "packageManager": "pnpm@12.26.0+sha512.5b4e5e08e703dcbc8bfe091e747d1cf70b3449d96da39137b050cb4904f3eaa4ce3cf9e45fb09a3290a64f03d8e8b370f95b90ef9a937fd00fb39f83348345a9",
   "knip": {
-    "ignoreDependencies": [
-      "@changesets/cli"
+    "entry": [
+      "tests/types/**/*.test-d.ts"
     ],
     "ignore": [
       "templates/**"

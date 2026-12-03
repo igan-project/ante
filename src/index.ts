@@ -252,11 +252,6 @@ export class Yuga {
   declare readonly $l: string;
 
   /**
-   * The cache of `$T`, `undefined` until it is first built.
-   */
-  declare private readonly $d: Temporal.ZonedDateTime | null | undefined;
-
-  /**
    * The zoned date time of the instance, `null` when invalid.
    *
    * NOTE: Built on first access and cached, the hot paths (parsing, getters, comparisons and most
@@ -1345,9 +1340,16 @@ declare namespace yuga {
      * Extend an extension into the yuga class.
      */
 
-    extend(extension: yuga.Extension<undefined>): void;
-    extend<T>(extension: yuga.Extension<T>, config: T): void;
-    extend<T = never>(extension: yuga.Extension<T>, config?: T): void;
+    extend<T = never>(
+      extension: yuga.Extension<T>,
+      ...args: [T] extends [never]
+        ? []
+        : [T] extends [undefined]
+          ? []
+          : undefined extends T
+            ? [config?: T]
+            : [config: T]
+    ): void;
 
     /**
      * Plug a plugin into the yuga factory.

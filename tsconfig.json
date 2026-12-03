@@ -20,5 +20,5 @@
     }
   },
   "include": ["src", "tests", "benchmarks"],
-  "exclude": ["node_modules", "dist", "tests/bundle"]
+  "exclude": ["node_modules", "dist", "tests/bundle", "tests/types"]
 }

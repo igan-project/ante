@@ -1,0 +1,317 @@
+import { test } from "vitest";
+/*
+ * Core's types as an app sees them: `dist` through the package's `exports`, without the
+ * repository's `paths` to `src` or its `src/declarations`. Every exported type and every member of
+ * `yuga`, an instance and `yuga.$`, and what core doesn't have without an extension.
+ */
+import { Yuga, yuga } from "yugajs";
+
+// Exported types.
+type Assert<T extends true> = T;
+type Equal<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+
+const factory: yuga.Factory = yuga;
+const yugaClass: yuga.YugaClass = Yuga;
+const config: yuga.Config = {
+  parsable: "2024-05-15",
+  format: "YYYY-MM-DD",
+  strict: true,
+  utc: false,
+  zone: "UTC",
+  locale: "en",
+};
+const options: yuga.Options = { utc: true, locale: "fr" };
+const diffOptions: yuga.DiffOptions = { float: true, exact: true };
+const parsables: yuga.Parsable[] = [
+  undefined,
+  null,
+  "2024-05-15",
+  1715768400000,
+  new Date(),
+  yuga(),
+  Temporal.Now.zonedDateTimeISO("Asia/Tokyo"),
+  Temporal.Now.instant(),
+];
+const expandable: yuga.ExpandableParsable["zonedDateTime"] = Temporal.Now.zonedDateTimeISO();
+const units: yuga.Unit[] = ["ms", "millisecond", "milliseconds", "Q", "Month", "YEARS", "D", "w"];
+const short: yuga.Unit.Short = "D";
+const long: yuga.Unit.Long = "date";
+const plural: yuga.Unit.Plural = "dates";
+const loose: yuga.Unit.Loose = "Dates";
+const unitMap: yuga.Unit.Map["D"] = "date";
+// @ts-expect-error -- Not a unit.
+const notUnit: yuga.Unit = "fortnight";
+
+// `Locale` (declarations/locale.d.ts).
+const locale: yuga.Locale = {
+  name: "en-work",
+  months: [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ],
+  monthsShort: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  weekdays: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  weekdaysShort: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+  weekdaysMin: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"],
+  weekStart: 1,
+  yearStart: 4,
+  meridiem: (hour, minute, isLowercase) =>
+    hour < 12 ? (isLowercase ? "am" : "AM") : isLowercase ? "pm" : "PM",
+  ordinal: (n, token) => (token === "W" ? n : `${n}.`),
+  invalidDate: "Invalid",
+};
+
+// `Fields` (declarations/fields.d.ts): an instance is the class, like Day.js's `Dayjs`, both ways.
+const day: Yuga = yuga("2024-05-15 10:20");
+const same: yuga.Yuga = day;
+const fields: yuga.Fields = day;
+const values: yuga.Fields.Values = {
+  ms: 0,
+  s: 0,
+  m: 20,
+  h: 10,
+  d: 3,
+  w: 20,
+  D: 15,
+  M: 4,
+  q: 2,
+  y: 2024,
+};
+const accessors: yuga.Fields.Accessors["year"] = day.year;
+const mutators: yuga.Fields.Mutators["year"] = day.year;
+const marker: yuga.Fields.Marker = "$isYugaClass";
+const state: [
+  yuga.Fields.Valid,
+  yuga.Fields.Epoch,
+  yuga.Fields.Zone,
+  yuga.Fields.Locale,
+  yuga.Fields.Temporal,
+] = ["$v", "$e", "$z", "$l", "$T"];
+const valid: boolean = day.$v;
+const epoch: number = day.$e;
+const zone: string | undefined = day.$z;
+const localeName: string = day.$l;
+const temporal: Temporal.ZonedDateTime | null = day.$T;
+const cached: number =
+  day.y + day.M + day.D + day.d + day.h + day.m + day.s + day.ms + day.w + day.q;
+
+// `Mutable` (declarations/mutable.d.ts).
+const mutable: yuga.Mutable = <yuga.Mutable>day.clone();
+
+// The factory.
+yuga();
+yuga("15/05/2024", "DD/MM/YYYY");
+yuga("15/05/2024", ["DD/MM/YYYY", "YYYY-MM-DD"], "en", true);
+yuga("15/05/2024", "DD/MM/YYYY", true);
+yuga("2024-05-15", { utc: true });
+const isYuga: boolean = yuga.isYuga(day);
+yuga.unix(1715768400);
+yuga.unix(1715768400n);
+yuga.tz("2024-05-15 10:20", "Asia/Tokyo");
+yuga.tz("15/05/2024", "DD/MM/YYYY", "Asia/Tokyo");
+const guess: string = yuga.tz.guess();
+yuga.tz.setDefault("Europe/Paris");
+yuga.tz.setDefault();
+yuga.utc();
+yuga.utc("2024-05-15", "YYYY-MM-DD", "en", true);
+const global: string = yuga.locale();
+const set: string = yuga.locale("en-work", locale);
+const local: string | undefined = yuga.locale("en-work", undefined, true);
+const locales: Record<string, yuga.Locale> = yuga.locales;
+const ls: Record<string, yuga.Locale> = yuga.Ls;
+const en: yuga.Locale = yuga.en;
+
+// Extensions and plugins of an app's own (extension/index.d.ts, plugin/index.d.ts).
+const extension: yuga.Extension<{ suffix: string }> = (extensionConfig, Class) => {
+  const suffix: string = extensionConfig.suffix;
+  return new Class({ parsable: suffix });
+};
+const plugin: yuga.Plugin<undefined> = (_, yugaFactory) => {
+  return yugaFactory();
+};
+yuga.extend(extension, { suffix: "!" });
+yuga.plug(plugin);
+
+// An instance.
+day.clone();
+const get: string = day.get();
+const unit: number = day.get("month");
+day.set("month", 0);
+day.add(1, "month").subtract(2, "weeks");
+day.startOf("isoWeek").endOf("day");
+const compare: boolean[] = [
+  day.isBefore("2024-06-01"),
+  day.isSameOrBefore("2024-06-01", "month"),
+  day.isSame(day, "isoWeek"),
+  day.isSameOrAfter(new Date()),
+  day.isAfter(Temporal.Now.instant(), "D"),
+  day.isValid(),
+  day.isUTC(),
+];
+const diffs: number[] = [
+  day.diff(),
+  day.diff("2024-01-31", "month", true),
+  day.diff("2024-01-31", "M", diffOptions),
+];
+const formatted: string = day.format("dddd, MMMM Do YYYY");
+const instanceLocale: string = day.locale();
+day.locale("fr");
+day.locale(locale);
+day.locale("en-work", locale);
+const instanceZone: string = day.tz();
+day.tz("Asia/Tokyo", true).utc(true).local(true);
+const offsetName: string = day.offsetName("long");
+const daysInMonth: number = day.daysInMonth();
+const offset: number = day.utcOffset();
+day.utcOffset("+05:00", true);
+day.utcOffset(-300);
+const outputs: [
+  number,
+  Date,
+  Temporal.ZonedDateTime,
+  Temporal.Instant,
+  Temporal.PlainDate,
+  string | null,
+  string,
+  string,
+  string,
+  number,
+] = [
+  day.unix(),
+  day.toDate(),
+  day.toTemporal(),
+  day.toInstant(),
+  day.toPlainDate(),
+  day.toJSON(),
+  day.toISOString(true),
+  day.toString(),
+  day.toUTCString(),
+  day.valueOf(),
+];
+const getters: number[] = [
+  day.millisecond(),
+  day.second(),
+  day.minute(),
+  day.hour(),
+  day.day(),
+  day.week(),
+  day.date(),
+  day.month(),
+  day.quarter(),
+  day.year(),
+];
+const setters: yuga.Yuga[] = [
+  day.millisecond(1),
+  day.second(1),
+  day.minute(1),
+  day.hour(1),
+  day.day(1),
+  day.week(1),
+  day.date(1),
+  day.month(1),
+  day.quarter(1),
+  day.year(1),
+];
+export const created: Yuga[] = [
+  new Yuga({ parsable: "2024-05-15" }),
+  new Yuga(0, "UTC", "en", null),
+];
+Yuga.create(0, undefined);
+
+// `Utils` (declarations/utils.d.ts).
+const utils: yuga.Utils = yuga.$;
+const shortUnit: "M" = yuga.$.short.months;
+yuga.$.formatToken("QQ", (instance, tokenLocale, format) => format(instance, "Q", tokenLocale));
+const parsed: number = yuga.$.parse(config, undefined);
+const parsedZone: string | undefined = yuga.$.zone(config);
+yuga.$.cascade(mutable);
+yuga.$.handlers.set(Map, {
+  parse: (handlerConfig, timeZone) => yuga.$.parse(handlerConfig, timeZone),
+});
+
+type Checks = [
+  Assert<Equal<ReturnType<typeof yuga.tz.guess>, string>>,
+  Assert<Equal<ReturnType<Yuga["toTemporal"]>, Temporal.ZonedDateTime>>,
+  Assert<Equal<Parameters<typeof day.startOf>[0], yuga.Unit | "isoWeek">>,
+];
+
+// Not in core: each needs its extension or plugin.
+// @ts-expect-error -- yugajs/extension/day-of-year.
+day.dayOfYear();
+// @ts-expect-error -- yugajs/extension/relative-time.
+day.fromNow();
+// @ts-expect-error -- yugajs/extension/weeks.
+day.isoWeekday();
+// @ts-expect-error -- yugajs/extension/is-today.
+day.isToday();
+// @ts-expect-error -- yugajs/plugin/duration.
+yuga.duration(1);
+// @ts-expect-error -- yugajs/plugin/min-max.
+yuga.max(day);
+
+export type { Checks };
+export {
+  accessors,
+  cached,
+  compare,
+  daysInMonth,
+  diffs,
+  en,
+  epoch,
+  expandable,
+  factory,
+  fields,
+  formatted,
+  get,
+  getters,
+  global,
+  guess,
+  instanceLocale,
+  instanceZone,
+  isYuga,
+  local,
+  localeName,
+  locales,
+  long,
+  loose,
+  ls,
+  marker,
+  mutators,
+  notUnit,
+  offset,
+  offsetName,
+  options,
+  outputs,
+  parsables,
+  parsed,
+  parsedZone,
+  plural,
+  same,
+  set,
+  setters,
+  short,
+  shortUnit,
+  state,
+  temporal,
+  unit,
+  unitMap,
+  units,
+  utils,
+  valid,
+  values,
+  yugaClass,
+  zone,
+};
+
+test("core types", () => {});
