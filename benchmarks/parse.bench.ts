@@ -1,7 +1,8 @@
 import { describe, test } from "vitest";
-import { batch, compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, dateFns, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
+const { TZDate, fr, fromUnixTime, parse, parseISO, toDate, tz } = dateFns;
 const { date, iso, zone } = fixtures;
 
 describe("Parsing", () => {
@@ -10,7 +11,9 @@ describe("Parsing", () => {
       bench("yugajs", () => yuga()),
       bench("dayjs", () => dayjs()),
       bench("luxon", () => DateTime.now()),
-      bench("moment", () => moment())
+      bench("moment", () => moment()),
+      // NOTE: date-fns has no function for this, its dates are native `Date`s.
+      bench("date-fns", () => new Date())
     );
   });
 
@@ -21,6 +24,8 @@ describe("Parsing", () => {
       dayjs: () => dayjs(date),
       luxon: () => DateTime.fromJSDate(date),
       moment: () => moment(date),
+      // NOTE: `toDate` copies a `Date`.
+      "date-fns": () => toDate(date),
     })
   );
 
@@ -33,6 +38,7 @@ describe("Parsing", () => {
       dayjs: () => dayjs(timestamp),
       luxon: () => DateTime.fromMillis(timestamp),
       moment: () => moment(timestamp),
+      "date-fns": () => toDate(timestamp),
     })
   );
 
@@ -41,7 +47,8 @@ describe("Parsing", () => {
       bench("yugajs", () => yuga(iso)),
       bench("dayjs", () => dayjs(iso)),
       bench("luxon", () => DateTime.fromISO(iso)),
-      bench("moment", () => moment(iso))
+      bench("moment", () => moment(iso)),
+      bench("date-fns", () => parseISO(iso))
     );
   });
 
@@ -52,13 +59,18 @@ describe("Parsing", () => {
       bench("yugajs", () => yuga(value, "YYYY-MM-DD hh:mm A")),
       bench("dayjs", () => dayjs(value, "YYYY-MM-DD hh:mm A")),
       bench("luxon", () => DateTime.fromFormat(value, "yyyy-MM-dd hh:mm a")),
-      bench("moment", () => moment(value, "YYYY-MM-DD hh:mm A"))
+      bench("moment", () => moment(value, "YYYY-MM-DD hh:mm A")),
+      // NOTE: date-fns takes the fields missing from the string from a reference date (none here).
+      bench("date-fns", () => parse(value, "yyyy-MM-dd hh:mm a", date))
     );
   });
 
   const offset = "2024-05-15T12:20:30.000+02:00";
   const local = "2024-05-15 10:20:30";
   const zoned = Temporal.ZonedDateTime.from("2024-05-15T10:20:30+02:00[Europe/Berlin]");
+  // NOTE: date-fns's `in` option, the time zone its functions return and read dates in.
+  const inUTC = tz("UTC");
+  const inZone = tz(zone);
 
   test(
     "ISO 8601 string in UTC",
@@ -67,6 +79,7 @@ describe("Parsing", () => {
       dayjs: () => dayjs.utc(iso),
       luxon: () => DateTime.fromISO(iso, { zone: "utc" }),
       moment: () => moment.utc(iso),
+      "date-fns": () => parseISO(iso, { in: inUTC }),
     })
   );
 
@@ -77,6 +90,7 @@ describe("Parsing", () => {
       dayjs: () => dayjs(offset),
       luxon: () => DateTime.fromISO(offset),
       moment: () => moment(offset),
+      "date-fns": () => parseISO(offset),
     })
   );
 
@@ -87,6 +101,7 @@ describe("Parsing", () => {
       dayjs: () => dayjs(local),
       luxon: () => DateTime.fromSQL(local),
       moment: () => moment(local),
+      "date-fns": () => parseISO(local),
     })
   );
 
@@ -96,6 +111,7 @@ describe("Parsing", () => {
       yugajs: () => yuga.tz(local, zone),
       dayjs: () => dayjs.tz(local, zone),
       luxon: () => DateTime.fromSQL(local, { zone }),
+      "date-fns": () => parseISO(local, { in: inZone }),
     })
   );
 
@@ -105,6 +121,7 @@ describe("Parsing", () => {
       yugajs: () => yuga("not a date"),
       dayjs: () => dayjs("not a date"),
       luxon: () => DateTime.fromISO("not a date"),
+      "date-fns": () => parseISO("not a date"),
     })
   );
 
@@ -140,6 +157,7 @@ describe("Parsing", () => {
       dayjs: () => dayjs.unix(1715767230),
       luxon: () => DateTime.fromSeconds(1715767230),
       moment: () => moment.unix(1715767230),
+      "date-fns": () => fromUnixTime(1715767230),
     })
   );
 
@@ -148,6 +166,7 @@ describe("Parsing", () => {
     compare({
       yugajs: () => yuga(zoned),
       luxon: () => DateTime.fromMillis(zoned.epochMilliseconds, { zone: zoned.timeZoneId }),
+      "date-fns": () => new TZDate(zoned.epochMilliseconds, zoned.timeZoneId),
     })
   );
 
@@ -168,6 +187,7 @@ describe("Parsing", () => {
       dayjs: () => dayjs("15 May 2024", "D MMM YYYY"),
       luxon: () => DateTime.fromFormat("15 May 2024", "d MMM yyyy"),
       moment: () => moment("15 May 2024", "D MMM YYYY"),
+      "date-fns": () => parse("15 May 2024", "d MMM yyyy", date),
     })
   );
 
@@ -178,6 +198,7 @@ describe("Parsing", () => {
       dayjs: () => dayjs(offset, "YYYY-MM-DDTHH:mm:ss.SSSZ"),
       luxon: () => DateTime.fromFormat(offset, "yyyy-MM-dd'T'HH:mm:ss.SSSZZ"),
       moment: () => moment(offset, "YYYY-MM-DDTHH:mm:ss.SSSZ"),
+      "date-fns": () => parse(offset, "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", date),
     })
   );
 
@@ -188,6 +209,7 @@ describe("Parsing", () => {
       dayjs: () => dayjs("15 mai 2024", "D MMMM YYYY", "fr"),
       luxon: () => DateTime.fromFormat("15 mai 2024", "d MMMM yyyy", { locale: "fr" }),
       moment: () => moment("15 mai 2024", "D MMMM YYYY", "fr"),
+      "date-fns": () => parse("15 mai 2024", "d MMMM yyyy", date, { locale: fr }),
     })
   );
 
@@ -198,6 +220,8 @@ describe("Parsing", () => {
       dayjs: () => dayjs("10:20", "HH:mm"),
       luxon: () => DateTime.fromFormat("10:20", "HH:mm"),
       moment: () => moment("10:20", "HH:mm"),
+      // NOTE: The others take the missing date from today.
+      "date-fns": () => parse("10:20", "HH:mm", new Date()),
     })
   );
 });

@@ -5,9 +5,10 @@ import { Duration } from "luxon";
 // imports `yugajs` (the built bundle here), the same instance as `libraries`.
 import { duration } from "../src/plugin/duration/index.js";
 import { describe, test } from "vitest";
-import { batch, compare, fixtures, libraries } from "./libraries.js";
+import { batch, compare, dateFns, fixtures, libraries } from "./libraries.js";
 
 const { yuga, dayjs } = libraries;
+const { add } = dateFns;
 const { date } = fixtures;
 
 yuga.plug(duration);
@@ -20,6 +21,10 @@ describe("Duration", () => {
   const luxonDuration = Duration.fromObject({ hours: 1, minutes: 30 });
   const yugaDate = yuga(date);
   const dayjsDate = dayjs(date);
+  // NOTE: date-fns's durations are plain objects, it has no functions on them that match these
+  // (`formatDuration` and `formatISODuration` write every unit, in another format), it only adds
+  // them to dates.
+  const dateFnsDuration = { hours: 1, minutes: 30 };
 
   test(
     "from milliseconds (×100)",
@@ -108,6 +113,7 @@ describe("Duration", () => {
     compare({
       yugajs: () => yugaDate.add(yugaDuration),
       dayjs: () => dayjsDate.add(dayjsValue),
+      "date-fns": () => add(date, dateFnsDuration),
     })
   );
 });

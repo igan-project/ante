@@ -1,7 +1,33 @@
 import { describe, test } from "vitest";
-import { batch, compare, compile, fixtures, libraries } from "./libraries.js";
+import { batch, compare, compile, dateFns, fixtures, libraries } from "./libraries.js";
 
 const { yuga, DateTime, dayjs, moment } = libraries;
+const {
+  TZDate,
+  getDate,
+  getDay,
+  getDaysInMonth,
+  getHours,
+  getISOWeek,
+  getMilliseconds,
+  getMinutes,
+  getMonth,
+  getQuarter,
+  getSeconds,
+  getYear,
+  isValid,
+  set,
+  setDate,
+  setDay,
+  setHours,
+  setISOWeek,
+  setMilliseconds,
+  setMinutes,
+  setMonth,
+  setQuarter,
+  setSeconds,
+  setYear,
+} = dateFns;
 const { date, monthEnd, zone } = fixtures;
 
 describe("Units", () => {
@@ -17,6 +43,7 @@ describe("Units", () => {
       dayjs: () => dayjsDate.year() + dayjsDate.month() + dayjsDate.date(),
       luxon: () => luxonDate.year + luxonDate.month + luxonDate.day,
       moment: () => momentDate.year() + momentDate.month() + momentDate.date(),
+      "date-fns": () => getYear(date) + getMonth(date) + getDate(date),
     })
   );
 
@@ -26,7 +53,8 @@ describe("Units", () => {
       bench("dayjs", () => dayjsDate.month(0)),
       bench("luxon", () => luxonDate.set({ month: 1 })),
       // NOTE: moment is mutable, clone to match the immutable libraries.
-      bench("moment", () => momentDate.clone().month(0))
+      bench("moment", () => momentDate.clone().month(0)),
+      bench("date-fns", () => setMonth(date, 0))
     );
   });
 
@@ -46,7 +74,9 @@ describe("Units", () => {
       bench("yugajs", () => yugaDate.toISOString()),
       bench("dayjs", () => dayjsDate.toISOString()),
       bench("luxon", () => luxonDate.toUTC().toISO()),
-      bench("moment", () => momentDate.toISOString())
+      bench("moment", () => momentDate.toISOString()),
+      // NOTE: date-fns has no function for this, its dates are native `Date`s with their own.
+      bench("date-fns", () => date.toISOString())
     );
   });
 
@@ -65,6 +95,10 @@ describe("Units", () => {
   const yugaInvalid = yuga(null);
   const dayjsInvalid = dayjs(null);
   const momentInvalid = moment.invalid();
+  const dateFnsZoned = new TZDate(timestamp, zone);
+  const dateFnsUTC = new TZDate(timestamp, "UTC");
+  // NOTE: date-fns's invalid date is a native invalid `Date`.
+  const dateFnsInvalid = new Date(Number.NaN);
 
   // NOTE: The first read of a field computes them all (yugajs is lazy, the others eager).
   test(
@@ -74,6 +108,7 @@ describe("Units", () => {
       dayjs: () => dayjs(timestamp).hour(),
       luxon: () => DateTime.fromMillis(timestamp).hour,
       moment: () => moment(timestamp).hour(),
+      "date-fns": () => getHours(timestamp),
     })
   );
 
@@ -83,6 +118,7 @@ describe("Units", () => {
       yugajs: () => yuga.tz(timestamp, zone).hour(),
       dayjs: () => dayjs(timestamp).tz(zone).hour(),
       luxon: () => DateTime.fromMillis(timestamp, { zone }).hour,
+      "date-fns": () => getHours(new TZDate(timestamp, zone)),
     })
   );
 
@@ -93,6 +129,7 @@ describe("Units", () => {
       dayjs: () => dayjsUTC.hour() + dayjsUTC.date(),
       luxon: () => luxonUTC.hour + luxonUTC.day,
       moment: () => momentUTC.hour() + momentUTC.date(),
+      "date-fns": () => getHours(dateFnsUTC) + getDate(dateFnsUTC),
     })
   );
 
@@ -102,6 +139,7 @@ describe("Units", () => {
       yugajs: () => yugaZoned.hour() + yugaZoned.date(),
       dayjs: () => dayjsZoned.hour() + dayjsZoned.date(),
       luxon: () => luxonZoned.hour + luxonZoned.day,
+      "date-fns": () => getHours(dateFnsZoned) + getDate(dateFnsZoned),
     })
   );
 
@@ -122,6 +160,7 @@ describe("Units", () => {
       dayjs: () => dayjsDate.isoWeek() + dayjsDate.quarter(),
       luxon: () => luxonDate.weekNumber + luxonDate.quarter,
       moment: () => momentDate.isoWeek() + momentDate.quarter(),
+      "date-fns": () => getISOWeek(date) + getQuarter(date),
     })
   );
 
@@ -132,9 +171,12 @@ describe("Units", () => {
       dayjs: () => dayjsDate.hour(5),
       luxon: () => luxonDate.set({ hour: 5 }),
       moment: () => momentDate.clone().hour(5),
+      "date-fns": () => setHours(date, 5),
     })
   );
 
+  // NOTE: date-fns's `setYear` doesn't clamp the day (February 29th, 2024 becomes March 1st, 2023),
+  // it's left out.
   test(
     "set the year at the end of February",
     compare({
@@ -152,6 +194,8 @@ describe("Units", () => {
       dayjs: () => dayjsDate.set("date", 1),
       luxon: () => luxonDate.set({ day: 1 }),
       moment: () => momentDate.clone().set("date", 1),
+      // NOTE: date-fns's `set` takes an object of fields, the same as luxon's.
+      "date-fns": () => set(date, { date: 1 }),
     })
   );
 
@@ -162,6 +206,7 @@ describe("Units", () => {
       dayjs: () => dayjsUTC.month(0),
       luxon: () => luxonUTC.set({ month: 1 }),
       moment: () => momentUTC.clone().month(0),
+      "date-fns": () => setMonth(dateFnsUTC, 0),
     })
   );
 
@@ -171,6 +216,7 @@ describe("Units", () => {
       yugajs: () => yugaZoned.month(0),
       dayjs: () => dayjsZoned.month(0),
       luxon: () => luxonZoned.set({ month: 1 }),
+      "date-fns": () => setMonth(dateFnsZoned, 0),
     })
   );
 
@@ -181,6 +227,7 @@ describe("Units", () => {
       dayjs: () => dayjsDate.isoWeek(2),
       luxon: () => luxonDate.set({ weekNumber: 2 }),
       moment: () => momentDate.clone().isoWeek(2),
+      "date-fns": () => setISOWeek(date, 2),
     })
   );
 
@@ -190,6 +237,7 @@ describe("Units", () => {
       yugajs: () => yugaInvalid.month(0),
       dayjs: () => dayjsInvalid.month(0),
       moment: () => momentInvalid.clone().month(0),
+      "date-fns": () => setMonth(dateFnsInvalid, 0),
     })
   );
 
@@ -200,6 +248,7 @@ describe("Units", () => {
       dayjs: () => dayjsDate.isValid(),
       luxon: () => luxonDate.isValid,
       moment: () => momentDate.isValid(),
+      "date-fns": () => isValid(date),
     })
   );
 
@@ -210,6 +259,7 @@ describe("Units", () => {
       dayjs: () => dayjsDate.daysInMonth(),
       luxon: () => luxonDate.daysInMonth,
       moment: () => momentDate.daysInMonth(),
+      "date-fns": () => getDaysInMonth(date),
     })
   );
 
@@ -220,6 +270,8 @@ describe("Units", () => {
       dayjs: () => dayjsDate.utcOffset(),
       luxon: () => luxonDate.offset,
       moment: () => momentDate.utcOffset(),
+      // NOTE: date-fns has no function for this, a `Date` has its own (a `TZDate`'s is its zone's).
+      "date-fns": () => -date.getTimezoneOffset(),
     })
   );
 
@@ -229,27 +281,28 @@ describe("Units", () => {
       yugajs: () => yugaZoned.utcOffset(),
       dayjs: () => dayjsZoned.utcOffset(),
       luxon: () => luxonZoned.offset,
+      "date-fns": () => -dateFnsZoned.getTimezoneOffset(),
     })
   );
 
   // NOTE: Every unit accessor on its own, as a getter and as a setter (Day.js's `week()` is the
   // locale week, its `isoWeek()` is the equivalent of yugajs's).
   const accessors = [
-    ["millisecond", "millisecond", "millisecond", 5],
-    ["second", "second", "second", 5],
-    ["minute", "minute", "minute", 5],
-    ["hour", "hour", "hour", 5],
-    ["day", "day", "weekday", 2],
-    ["week", "isoWeek", "weekNumber", 2],
-    ["date", "date", "day", 5],
-    ["month", "month", "month", 5],
-    ["quarter", "quarter", "quarter", 2],
-    ["year", "year", "year", 2020],
+    ["millisecond", "millisecond", "millisecond", 5, getMilliseconds, setMilliseconds],
+    ["second", "second", "second", 5, getSeconds, setSeconds],
+    ["minute", "minute", "minute", 5, getMinutes, setMinutes],
+    ["hour", "hour", "hour", 5, getHours, setHours],
+    ["day", "day", "weekday", 2, getDay, setDay],
+    ["week", "isoWeek", "weekNumber", 2, getISOWeek, setISOWeek],
+    ["date", "date", "day", 5, getDate, setDate],
+    ["month", "month", "month", 5, getMonth, setMonth],
+    ["quarter", "quarter", "quarter", 2, getQuarter, setQuarter],
+    ["year", "year", "year", 2020, getYear, setYear],
   ] as const;
 
   // NOTE: Each case is compiled on its own (see `compile`), closures of the loop would share their
   // feedback and slow each other down.
-  for (const [name, other, luxonName, value] of accessors) {
+  for (const [name, other, luxonName, value, get, setter] of accessors) {
     test(
       `${name}() (×100)`,
       batch({
@@ -257,6 +310,7 @@ describe("Units", () => {
         dayjs: compile(`$.${other}()`, dayjsDate),
         luxon: compile(`$.${luxonName}`, luxonDate),
         moment: compile(`$.${other}()`, momentDate),
+        "date-fns": compile("$.get($.date)", { get, date }),
       })
     );
 
@@ -269,6 +323,7 @@ describe("Units", () => {
           // NOTE: Luxon's weekday is 1 (Monday) to 7, and its month 1-indexed, close enough here.
           luxon: compile(`$.set({ ${luxonName}: ${value} })`, luxonDate),
           moment: compile(`$.clone().${other}(${value})`, momentDate),
+          "date-fns": compile(`$.set($.date, ${value})`, { set: setter, date }),
         },
         25
       )
@@ -277,14 +332,14 @@ describe("Units", () => {
 
   // NOTE: Milliseconds (absolute), dates and months (wall clock) in UTC and another time zone, the
   // system's is above.
-  for (const [zoneName, yugaValue, dayjsValue, luxonValue, momentValue] of [
-    ["UTC", yugaUTC, dayjsUTC, luxonUTC, momentUTC],
-    ["a time zone", yugaZoned, dayjsZoned, luxonZoned, undefined],
+  for (const [zoneName, yugaValue, dayjsValue, luxonValue, momentValue, dateFnsValue] of [
+    ["UTC", yugaUTC, dayjsUTC, luxonUTC, momentUTC, dateFnsUTC],
+    ["a time zone", yugaZoned, dayjsZoned, luxonZoned, undefined, dateFnsZoned],
   ] as const) {
-    for (const [name, luxonName] of [
-      ["millisecond", "millisecond"],
-      ["date", "day"],
-      ["month", "month"],
+    for (const [name, luxonName, get, setter] of [
+      ["millisecond", "millisecond", getMilliseconds, setMilliseconds],
+      ["date", "day", getDate, setDate],
+      ["month", "month", getMonth, setMonth],
     ] as const) {
       test(
         `${name}() in ${zoneName} (×100)`,
@@ -293,6 +348,7 @@ describe("Units", () => {
           dayjs: compile(`$.${name}()`, dayjsValue),
           luxon: compile(`$.${luxonName}`, luxonValue),
           ...(momentValue && { moment: compile(`$.${name}()`, momentValue) }),
+          "date-fns": compile("$.get($.date)", { get, date: dateFnsValue }),
         })
       );
 
@@ -304,6 +360,7 @@ describe("Units", () => {
             dayjs: compile(`$.${name}(1)`, dayjsValue),
             luxon: compile(`$.set({ ${luxonName}: 1 })`, luxonValue),
             ...(momentValue && { moment: compile(`$.clone().${name}(1)`, momentValue) }),
+            "date-fns": compile("$.set($.date, 1)", { set: setter, date: dateFnsValue }),
           },
           25
         )
@@ -318,6 +375,7 @@ describe("Units", () => {
         yugajs: () => yugaDate.date(32),
         dayjs: () => dayjsDate.date(32),
         moment: () => momentDate.clone().date(32),
+        "date-fns": () => setDate(date, 32),
       },
       25
     )
@@ -330,6 +388,7 @@ describe("Units", () => {
         yugajs: () => yugaDate.hour(25),
         dayjs: () => dayjsDate.hour(25),
         moment: () => momentDate.clone().hour(25),
+        "date-fns": () => setHours(date, 25),
       },
       25
     )
@@ -343,6 +402,7 @@ describe("Units", () => {
         dayjs: () => dayjsEnd.month(1),
         luxon: () => luxonEnd.set({ month: 2 }),
         moment: () => momentEnd.clone().month(1),
+        "date-fns": () => setMonth(monthEnd, 1),
       },
       25
     )
