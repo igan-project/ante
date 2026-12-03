@@ -124,6 +124,32 @@ const fieldsOf = (instance: yuga.Yuga): number[] =>
   (<Writable>instance).$c ?? (<Writable>yuga.$.cascade(<Writable>instance)).$c!;
 
 /**
+ * The index of a cached unit in the fields of an instance, -1 for the others.
+ */
+const fieldIndex = (unit: yuga.Unit.Short): number => {
+  switch (unit) {
+    case "y":
+      return 0;
+    case "M":
+      return 1;
+    case "D":
+      return 2;
+    case "d":
+      return 3;
+    case "h":
+      return 4;
+    case "m":
+      return 5;
+    case "s":
+      return 6;
+    case "ms":
+      return 7;
+    default:
+      return -1;
+  }
+};
+
+/**
  * A new instance at an epoch, in the time zone and locale of another.
  */
 const derive = ({ $z, $l }: yuga.Yuga, epoch: number): yuga.Yuga => Yuga.create(epoch, $z, $l);
@@ -329,7 +355,12 @@ export class Yuga {
   get(uglyUnit?: yuga.Unit): string | number {
     if (isUndefined(uglyUnit)) return this.toString();
 
-    return this[shortUnit(uglyUnit)];
+    const unit = shortUnit(uglyUnit);
+    const index = fieldIndex(unit);
+
+    // NOTE: perf, a keyed load of an accessor with a varying key is slow, the cached fields are read
+    // by index. Anything else (`w`, `q`, units extensions add) goes through its property.
+    return index < 0 ? this[unit] : fieldsOf(this)[index]!;
   }
 
   // NOTE: The value is optional for the object form extensions add (`set({ hour: 1 })`), the class

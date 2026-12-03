@@ -68,13 +68,34 @@ for (const [unit, name] of unitEntries) {
 }
 
 /**
+ * The number of mixed-case spellings cached in `shortUnits` (see `shortUnit`).
+ */
+let cached = 0;
+
+/**
  * Normalizes any unit into its short variation, case-insensitively like Day.js's `prettyUnit`.
  *
  * NOTE: `D` (date) and `M` (month) are exact matches, `d` and `m` are what their lowercase resolves
  * to. Unknown units return `undefined`.
+ *
+ * NOTE: perf, `toLowerCase` allocates, the known mixed-case spellings (`Hour`, `DAYS`) are cached
+ * in `shortUnits` once. Units can be user input, so unknown ones are never cached and the memo is
+ * capped.
  */
-export const shortUnit = (uglyUnit: string): yuga.Unit.Short =>
-  <yuga.Unit.Short>(shortUnits[uglyUnit] ?? shortUnits[String(uglyUnit).toLowerCase()]);
+export const shortUnit = (uglyUnit: string): yuga.Unit.Short => {
+  let unit: yuga.Unit.Short | undefined = shortUnits[uglyUnit];
+
+  if (unit === undefined) {
+    unit = shortUnits[String(uglyUnit).toLowerCase()];
+
+    if (unit !== undefined && cached < 64 && typeof uglyUnit === "string") {
+      shortUnits[uglyUnit] = unit;
+      cached++;
+    }
+  }
+
+  return <yuga.Unit.Short>unit;
+};
 
 /**
  * Milliseconds in each unit of a fixed length: the units `add` and `startOf` treat as absolute time
