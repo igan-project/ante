@@ -1,0 +1,74 @@
+/*
+ * The API of the Day.js plugins that yuga has in core (no extension to install), one section each.
+ */
+import { yuga } from "yugajs";
+
+const day = yuga("2024-05-15T10:20:30Z");
+
+// utc
+export const utc: yuga.Yuga[] = [
+  yuga.utc(),
+  yuga.utc("2024-05-15"),
+  yuga.utc("2024-05-15", "YYYY-MM-DD", "en", true),
+  day.utc(),
+  day.utc(true),
+  day.local(),
+  day.local(true),
+  day.utcOffset(60),
+  day.utcOffset("+05:30", true),
+  day.utcOffset(-240, false),
+];
+export const isUtc: boolean = day.isUTC();
+export const offset: number = day.utcOffset();
+
+// timezone
+export const tz: yuga.Yuga[] = [
+  yuga.tz("2024-05-15 10:20"),
+  yuga.tz("2024-05-15 10:20", "Asia/Tokyo"),
+  yuga.tz("2024-05-15 10:20", "DD/MM/YYYY HH:mm", "Asia/Tokyo"),
+  day.tz("Asia/Tokyo"),
+  day.tz("Asia/Tokyo", true),
+];
+export const zone: string = day.tz();
+export const guessed: string = yuga.tz.guess();
+export const defaulted: void[] = [yuga.tz.setDefault("Asia/Tokyo"), yuga.tz.setDefault()];
+export const names: string[] = [day.offsetName(), day.offsetName("short"), day.offsetName("long")];
+
+// isSameOrBefore and isSameOrAfter
+export const sameOr: boolean[] = [
+  day.isSameOrBefore("2024-05-16"),
+  day.isSameOrBefore(yuga(), "day"),
+  day.isSameOrBefore(yuga(), "isoWeek"),
+  day.isSameOrAfter(new Date()),
+  day.isSameOrAfter(yuga(), "month"),
+  day.isSameOrAfter(yuga(), "isoWeek"),
+];
+
+// quarterOfYear
+export const quarter: number = day.quarter();
+export const quarterSet: yuga.Yuga = day.quarter(2);
+export const quarters: (yuga.Yuga | number)[] = [
+  day.add(1, "quarter"),
+  day.add(1, "Q"),
+  day.subtract(1, "quarters"),
+  day.startOf("quarter"),
+  day.endOf("Q"),
+  day.diff(yuga(), "quarter"),
+  day.diff(yuga(), "Q", true),
+];
+
+// isoWeek (the units in core, the methods are in the weeks extension)
+export const isoWeeks: yuga.Yuga[] = [day.startOf("isoWeek"), day.endOf("isoWeek")];
+
+// weekOfYear
+export const week: number = day.week();
+export const weekSet: yuga.Yuga = day.week(10);
+
+// negativeYear
+export const negative: yuga.Yuga = yuga("-002024-05-15");
+
+// Without the weeks extension
+// @ts-expect-error needs yugajs/extension/weeks
+day.isoWeek();
+// @ts-expect-error needs yugajs/extension/weeks
+day.isoWeekday();

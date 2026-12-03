@@ -1340,9 +1340,16 @@ declare namespace yuga {
      * Extend an extension into the yuga class.
      */
 
-    extend(extension: yuga.Extension<undefined>): void;
-    extend<T>(extension: yuga.Extension<T>, config: T): void;
-    extend<T = never>(extension: yuga.Extension<T>, config?: T): void;
+    extend<T = never>(
+      extension: yuga.Extension<T>,
+      ...args: [T] extends [never]
+        ? []
+        : [T] extends [undefined]
+          ? []
+          : undefined extends T
+            ? [config?: T]
+            : [config: T]
+    ): void;
 
     /**
      * Plug a plugin into the yuga factory.

@@ -38,6 +38,15 @@ export default defineConfig({
       const path = "dist/index.d.ts";
 
       await writeFile(path, `${declarations}\n${await readFile(path, "utf8")}`);
+
+      // NOTE: The plugin returns `yuga.LocaleData`, which the extension declares. The import is only
+      // for types, so the bundler drops it from the declaration.
+      const plugin = "dist/plugin/locale-data/index.d.ts";
+
+      await writeFile(
+        plugin,
+        `import "yugajs/extension/locale-data";\n${await readFile(plugin, "utf8")}`
+      );
     },
   },
   copy: [{ from: "src/declarations/*.d.ts", to: "dist/declarations" }],

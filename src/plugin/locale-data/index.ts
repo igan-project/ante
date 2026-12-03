@@ -8,7 +8,7 @@ declare module "yugajs" {
        * The data of the global locale (Day.js's `localeData`). Its `months()` and siblings ignore
        * an instance and return the list of names.
        */
-      localeData(): LocaleData;
+      localeData(): yuga.LocaleData;
 
       /**
        * The month names of the global locale, January first.

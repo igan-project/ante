@@ -75,7 +75,7 @@
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "typescript": "tsc",
-    "typescript:dist": "tsc --project tests/types",
+    "typescript:dist": "node tests/types/check.ts",
     "build": "tsdown",
     "check": "turbo run test spell lint knip format:check typescript typescript:dist build",
     "release": "pnpm build && changeset publish"
@@ -116,7 +116,7 @@
   "packageManager": "pnpm@12.26.0+sha512.5b4e5e08e703dcbc8bfe091e747d1cf70b3449d96da39137b050cb4904f3eaa4ce3cf9e45fb09a3290a64f03d8e8b370f95b90ef9a937fd00fb39f83348345a9",
   "knip": {
     "entry": [
-      "tests/types/consumer.ts"
+      "tests/types/**/*.ts"
     ],
     "ignore": [
       "templates/**"

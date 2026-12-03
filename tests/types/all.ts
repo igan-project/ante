@@ -1,0 +1,175 @@
+import { yuga } from "yugajs";
+import { advancedFormat } from "yugajs/extension/advanced-format";
+import { arraySupport } from "yugajs/extension/array-support";
+import { bigIntSupport } from "yugajs/extension/big-int-support";
+import { buddhistEra } from "yugajs/extension/buddhist-era";
+import { calendar, type CalendarFormats } from "yugajs/extension/calendar";
+import { customParseFormat } from "yugajs/extension/custom-parse-format";
+import { dayOfYear } from "yugajs/extension/day-of-year";
+import { isBetween } from "yugajs/extension/is-between";
+import { isLeapYear } from "yugajs/extension/is-leap-year";
+import { iso } from "yugajs/extension/iso";
+import { isToday } from "yugajs/extension/is-today";
+import { localeDataExtension } from "yugajs/extension/locale-data";
+import { localizedFormat } from "yugajs/extension/localized-format";
+import { objectSupport } from "yugajs/extension/object-support";
+import { plainDateSupport } from "yugajs/extension/plain-date-support";
+import { pluralGetSet } from "yugajs/extension/plural-get-set";
+import { preParsePostFormat } from "yugajs/extension/pre-parse-post-format";
+import { relativeTime, type RelativeTimeStrings } from "yugajs/extension/relative-time";
+import { toArray } from "yugajs/extension/to-array";
+import { toObject } from "yugajs/extension/to-object";
+import { weeks } from "yugajs/extension/weeks";
+import { duration } from "yugajs/plugin/duration";
+import { localeData } from "yugajs/plugin/locale-data";
+import { minMax } from "yugajs/plugin/min-max";
+
+yuga.extend(advancedFormat);
+yuga.extend(arraySupport);
+yuga.extend(bigIntSupport);
+yuga.extend(buddhistEra);
+yuga.extend(calendar);
+yuga.extend(customParseFormat);
+yuga.extend(dayOfYear);
+yuga.extend(isBetween);
+yuga.extend(isLeapYear);
+yuga.extend(iso);
+yuga.extend(isToday);
+yuga.extend(localeDataExtension);
+yuga.extend(localizedFormat);
+yuga.extend(objectSupport);
+yuga.extend(plainDateSupport);
+yuga.extend(pluralGetSet);
+yuga.extend(preParsePostFormat);
+yuga.extend(relativeTime);
+yuga.extend(toArray);
+yuga.extend(toObject);
+yuga.extend(weeks);
+yuga.plug(duration);
+yuga.plug(localeData);
+yuga.plug(minMax);
+
+const day = yuga();
+const span = yuga.duration({ days: 1, hours: 2 });
+const temporalDuration: Temporal.Duration = Temporal.Duration.from({ hours: 1 });
+
+// plural getters and setters (extension), the factory's names (plugin), a duration's (plugin)
+export const plural: number[] = [
+  day.months(),
+  day.weeks(),
+  day.days(),
+  day.hours(),
+  day.minutes(),
+  day.seconds(),
+  day.milliseconds(),
+  day.years(),
+];
+export const pluralSet: yuga.Yuga[] = [
+  day.months(1),
+  day.weeks(1),
+  day.days(1),
+  day.hours(1),
+  day.dates(1),
+  day.quarters(1),
+];
+export const factoryNames: string[][] = [
+  yuga.months(),
+  yuga.monthsShort(),
+  yuga.weekdays(true),
+  yuga.weekdaysShort(),
+  yuga.weekdaysMin(true),
+];
+export const durationNumbers: number[] = [
+  span.months(),
+  span.weeks(),
+  span.days(),
+  span.hours(),
+  span.minutes(),
+  span.asDays(),
+];
+
+// add, subtract and set: core's number + unit, object-support's object, duration's duration
+export const arithmetic: yuga.Yuga[] = [
+  day.add(1, "day"),
+  day.add(1),
+  day.add({ days: 1, hours: 2 }),
+  day.add(span),
+  day.subtract(1, "week"),
+  day.subtract({ months: 1 }),
+  day.subtract(span),
+  day.set("hour", 9),
+  day.set({ hour: 9, minute: 30 }),
+  day.set("date", 1).add(span).subtract({ hours: 1 }),
+];
+export const spans: yuga.Duration[] = [
+  yuga.duration({ hours: 1 }),
+  yuga.duration(temporalDuration),
+  span.add({ hours: 1 }),
+  span.add(temporalDuration),
+  span.subtract(1, "hour"),
+];
+
+// the instance's localeData from the extension and the plugin, one type
+export const data: yuga.LocaleData = day.localeData();
+export const factoryData: yuga.LocaleData = yuga.localeData();
+export const fromBoth: string[][] = [data.months(), factoryData.weekdays(), data.weekdaysMin()];
+export const monthName: string | string[] = data.months(day);
+export const updated: yuga.Locale | undefined = yuga.updateLocale("en", {
+  months: ["Jan."],
+  formats: { LT: "H:mm" },
+});
+
+// the fields every extension adds to one locale
+const calendarFormats: CalendarFormats = { sameDay: "[Today]", sameElse: "L" };
+const relativeStrings: RelativeTimeStrings = {
+  future: "in %s",
+  past: "%s ago",
+  s: "now",
+  m: "a minute",
+  mm: "%d minutes",
+  h: "an hour",
+  hh: "%d hours",
+  d: "a day",
+  dd: "%d days",
+  M: "a month",
+  MM: "%d months",
+  y: "a year",
+  yy: "%d years",
+};
+const locale: yuga.Locale = {
+  ...yuga.en,
+  name: "en-all",
+  calendar: calendarFormats,
+  relativeTime: relativeStrings,
+  formats: { LT: "HH:mm", L: "DD/MM/YYYY" },
+  preparse: (input) => input.replaceAll("٠", "0"),
+  postformat: (output) => output.replaceAll("0", "٠"),
+};
+
+yuga.locale("en-all", locale);
+
+export const localized: string[] = [
+  day.locale("en-all").format("LT L"),
+  day.locale("en-all").calendar(),
+  day.locale("en-all").fromNow(),
+  span.locale("en-all").humanize(true),
+];
+
+// everything else still works together
+export const others: (yuga.Yuga | null)[] = [
+  yuga.min(day, "2024-01-01"),
+  yuga.max([day, day.add(span)]),
+  yuga.median(day),
+];
+export const formatted: string[] = [
+  day.format("Q Do X x k"),
+  day.isoWeek().toString(),
+  day.toArray().join(),
+  JSON.stringify(day.toObject()),
+];
+export const flags: boolean[] = [
+  day.isToday(),
+  day.isLeapYear(),
+  day.isBetween(day, day),
+  yuga.isDuration(span),
+];
