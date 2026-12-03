@@ -1,0 +1,14 @@
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: The use case first, then what yugajs could offer.
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: What it could look like
+      description: Optional. An API sketch, or the Day.js plugin, Moment.js, Luxon or Temporal API it matches.
+      render: ts

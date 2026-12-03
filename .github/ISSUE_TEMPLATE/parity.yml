@@ -1,0 +1,31 @@
+name: Day.js difference
+description: yugajs behaves differently from Day.js (or Moment.js) for the same call.
+labels: [parity]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        yugajs aims to match Day.js. Some differences are intentional (ISO 8601, DST and range fixes, `Intl` locales); they're listed in [the parity page](https://github.com/igan-project/yuga/blob/main/docs/dayjs-parity.md). Please check it first.
+  - type: textarea
+    id: comparison
+    attributes:
+      label: The same call in both
+      description: Include the Day.js plugins and yugajs extensions you load.
+      render: ts
+      placeholder: |
+        dayjs("2024-01-31").add(1, "month").format("YYYY-MM-DD"); // "2024-02-29"
+        yuga("2024-01-31").add(1, "month").format("YYYY-MM-DD"); // …
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why Day.js's result is the right one here
+      description: Optional. If you think Day.js is the one that's wrong, say so; that may become a documented difference.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: "yugajs 0.2.0, dayjs 1.11.23"
+    validations:
+      required: true
