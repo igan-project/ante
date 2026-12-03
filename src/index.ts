@@ -8,7 +8,9 @@ import {
   integer,
   isYuga,
   isUndefined,
+  lengths,
   offsetMinutes,
+  sameWindow,
   shortUnit,
   wallOf,
   weekOfYear,
@@ -349,6 +351,16 @@ export class Yuga {
     // `fromWall`.
     if (unit === "w" || unit === "M" || unit === "y" || unit === "q") {
       return derive(this, valueOfAdd(this, value! - this[unit], unit, true));
+    }
+
+    // NOTE: perf, whole numbers of a unit shorter than a month inside one offset window move the
+    // epoch by the difference, the same as the wall clock (the instance's offset is kept).
+    const size = unit === "D" ? 864e5 : lengths[unit];
+
+    if (size && Number.isInteger(value)) {
+      const epoch = this.$e + (value! - this[unit]) * size;
+
+      if (sameWindow(this, epoch, epoch, 0)) return derive(this, epoch);
     }
 
     const wall = wallOf(this);
