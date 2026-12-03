@@ -1,0 +1,43 @@
+name: Bug
+description: yugajs gives a wrong result, throws, or is much slower than expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Questions go to [Discussions](https://github.com/igan-project/yuga/discussions/categories/q-a), and security issues to a [private report](https://github.com/igan-project/yuga/security/advisories/new).
+        If yugajs differs from Day.js, check [the parity page](https://github.com/igan-project/yuga/blob/main/docs/dayjs-parity.md) or use the **Day.js difference** form.
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: The smallest code that shows it, with the extensions you install.
+      render: ts
+      placeholder: |
+        import { yuga } from "yugajs";
+
+        yuga.tz("2024-11-03T01:30", "America/New_York").add(1, "hour").format();
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual result
+      placeholder: "Expected 2024-11-03T01:30:00-05:00, got …"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: yugajs version
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Runtime and time zone
+      description: Node.js, Deno, Bun or a browser and its version, whether `Temporal` is native or the polyfill, and the system time zone.
+      placeholder: "Node.js 26.13, native Temporal, TZ=Asia/Jerusalem"
+    validations:
+      required: true

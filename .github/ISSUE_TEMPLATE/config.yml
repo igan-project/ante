@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question
+    url: https://github.com/igan-project/yuga/discussions/categories/q-a
+    about: How to do something with yugajs, or why it behaves the way it does.
+  - name: Idea
+    url: https://github.com/igan-project/yuga/discussions/categories/ideas
+    about: Features and plugins to discuss before an issue.
+  - name: Security vulnerability
+    url: https://github.com/igan-project/yuga/security/advisories/new
+    about: Report it privately, never in a public issue.
+  - name: Day.js parity page
+    url: https://github.com/igan-project/yuga/blob/main/docs/dayjs-parity.md
+    about: Every API and every documented difference from Day.js.
