@@ -74,9 +74,10 @@ export const resolveExport = (
     );
     const path = conditions[condition];
 
+    // NOTE: Node.js replaces every `*` of the target with the match, not only the first.
     return suffix === undefined
       ? path
-      : path?.replace("*", subpath.slice(prefix!.length, subpath.length - suffix.length));
+      : path?.replaceAll("*", subpath.slice(prefix!.length, subpath.length - suffix.length));
   }
 };
 
