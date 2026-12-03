@@ -41,7 +41,7 @@ import "@formatjs/intl-locale/polyfill.js"; // Only installs itself when `getWee
 import { yuga } from "yugajs";
 ```
 
-- **`Temporal`** is needed by everything: parsing, time zones and every instance's `$T`. Without it, importing works but creating an instance throws.
+- **`Temporal`** is needed by everything: parsing, time zones and every instance's `$T`. Without it, importing works but parsing a string, a time zone and anything that reads `$T` throw a `ReferenceError` (`yuga()` and `yuga(0)` work until something needs it).
 - **`Intl.Locale#getWeekInfo`** is only needed by locales built from a language tag (`yuga().locale("fr")`), which read their first day of the week from it. Engines with only the older `weekInfo` getter (Chrome 99–129, Safari 17) need the polyfill too. A registered custom locale with its own `weekStart` doesn't need it:
 
   ```ts
