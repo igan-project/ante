@@ -1,0 +1,300 @@
+import { yuga } from "yugajs";
+import { describe, expect, it } from "vitest";
+import { extensions, plugins } from "./helpers.js";
+
+// NOTE: Every extension and plugin, imported through its subpath the way an app does and installed in
+// the built core. The minifier renames variables and properties and can break a string lookup (a
+// token, a unit, a locale key) the `src` tests can't see, so each one checks a result its unit tests
+// assert, in UTC or a fixed zone so the system's time zone doesn't matter.
+//
+// NOTE: They install on one core, in this order (a test file has its own copy of the modules), none of
+// them depends on another being installed first.
+
+type Module = Record<string, unknown>;
+
+const tested = new Set<string>();
+
+const extension = async (name: string, install: string) => {
+  const module = <Module>await import(/* @vite-ignore */ `yugajs/extension/${name}`);
+
+  expect(module[install], `${name} exports ${install}`).toBeTypeOf("function");
+  tested.add(`extension/${name}`);
+  yuga.extend(<yuga.Extension<undefined>>module[install]);
+
+  return module;
+};
+
+const plugin = async (name: string, install: string) => {
+  const module = <Module>await import(/* @vite-ignore */ `yugajs/plugin/${name}`);
+
+  expect(module[install], `${name} exports ${install}`).toBeTypeOf("function");
+  tested.add(`plugin/${name}`);
+  yuga.plug(<yuga.Plugin<undefined>>module[install]);
+
+  return module;
+};
+
+// NOTE: `yuga.utc("…")` and `yuga.tz` instead of the system's zone.
+const utc = (input: string) => yuga.utc(input);
+
+describe("Extensions", () => {
+  it("advanced-format: week years, hours 1-24, Unix, zones and ordinals", async () => {
+    await extension("weeks", "weeks");
+    await extension("advanced-format", "advancedFormat");
+
+    expect(utc("2024-12-30").format("gggg GGGG YYYY")).toBe("2025 2025 2024");
+    expect(utc("2024-05-15T00:00").format("k")).toBe("24");
+    expect(utc("2024-05-15T00:00").format("X x")).toBe("1715731200 1715731200000");
+    expect(yuga.tz("2024-05-15 12:00", "America/New_York").format("z")).toBe("EDT");
+    expect(utc("2024-05-15").format("Q Do wo")).toBe("2 15th 20th");
+  });
+
+  it("array-support: arrays of the date's parts", async () => {
+    const module = await extension("array-support", "arraySupport");
+
+    expect(yuga.utc(<never>[2024, 4, 15, 10, 20]).toISOString()).toBe("2024-05-15T10:20:00.000Z");
+    expect(module["wallToEpoch"]).toBeTypeOf("function");
+  });
+
+  it("big-int-support: bigint timestamps", async () => {
+    await extension("big-int-support", "bigIntSupport");
+
+    expect(yuga(1715767200000n).valueOf()).toBe(1715767200000);
+    expect(yuga.unix(1715767200n).unix()).toBe(1715767200);
+    expect(yuga(10n ** 30n).isValid()).toBe(false);
+    expect(yuga(1715767200000n, { zone: "Asia/Tokyo" }).format("HH")).toBe("19");
+  });
+
+  it("buddhist-era: BBBB and BB", async () => {
+    await extension("buddhist-era", "buddhistEra");
+
+    expect(utc("2024-05-15").format("BBBB BB")).toBe("2567 67");
+  });
+
+  it("calendar: relative days", async () => {
+    await extension("calendar", "calendar");
+
+    const reference = utc("2024-05-15T12:00:00");
+
+    expect(utc("2024-05-16T09:00:00").calendar(reference)).toBe("Tomorrow at 9:00 AM");
+    expect(utc("2024-05-15T09:00:00").calendar(reference)).toBe("Today at 9:00 AM");
+    expect(utc("2024-05-14T09:00:00").calendar(reference)).toBe("Yesterday at 9:00 AM");
+    expect(utc("2024-05-10T09:00:00").calendar(reference)).toBe("Last Friday at 9:00 AM");
+    expect(utc("2024-07-20T09:00:00").calendar(reference)).toBe("07/20/2024");
+    expect(utc("2024-05-16T09:00:00").locale("fr").calendar(reference)).toBe("Demain 09:00");
+  });
+
+  it("custom-parse-format: formats, locales and strict parsing", async () => {
+    await extension("custom-parse-format", "customParseFormat");
+
+    expect(+yuga("15 mai 2024", "D MMMM YYYY", "fr")).toBe(+yuga("2024-05-15"));
+    expect(yuga.utc("2024-05-15 10:20 PM", "YYYY-MM-DD hh:mm A").toISOString()).toBe(
+      "2024-05-15T22:20:00.000Z"
+    );
+    expect(yuga("31/02/2024", "DD/MM/YYYY", true).isValid()).toBe(false);
+    expect(yuga("15/05/2024", "DD/MM/YYYY", true).isValid()).toBe(true);
+  });
+
+  it("day-of-year", async () => {
+    await extension("day-of-year", "dayOfYear");
+
+    expect(utc("2024-12-31").dayOfYear()).toBe(366);
+    expect(utc("2024-05-15").dayOfYear(100).format("YYYY-MM-DD")).toBe("2024-04-09");
+  });
+
+  it("is-between: units and inclusivity", async () => {
+    await extension("is-between", "isBetween");
+
+    const date = utc("2024-05-15T00:00:00");
+
+    expect(date.isBetween(utc("2024-05-01"), utc("2024-06-01"))).toBe(true);
+    expect(date.isBetween(date, utc("2024-06-01"))).toBe(false);
+    expect(date.isBetween(date, utc("2024-06-01"), undefined, "[]")).toBe(true);
+    expect(date.isBetween(utc("2024-04-30"), utc("2024-09-01"), "quarter")).toBe(false);
+    expect(date.isBetween(utc("2024-04-30"), utc("2024-09-01"), "quarter", "[]")).toBe(true);
+  });
+
+  it("is-leap-year", async () => {
+    await extension("is-leap-year", "isLeapYear");
+
+    expect([2024, 2023, 1900, 2000].map((year) => utc(`${year}-05-15`).isLeapYear())).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it("is-today: today, tomorrow and yesterday", async () => {
+    await extension("is-today", "isToday");
+
+    const now = yuga();
+
+    expect(now.isToday()).toBe(true);
+    expect(now.isTomorrow()).toBe(false);
+    expect(now.add(1, "day").isTomorrow()).toBe(true);
+    expect(now.subtract(1, "day").isYesterday()).toBe(true);
+    expect(now.add(2, "day").isToday()).toBe(false);
+  });
+
+  it("iso: bracketed time zones", async () => {
+    await extension("iso", "iso");
+
+    const parsed = yuga("2024-05-15T10:20:30+02:00[Europe/Paris]");
+
+    expect(parsed.tz()).toBe("Europe/Paris");
+    expect(parsed.toISOString()).toBe("2024-05-15T08:20:30.000Z");
+    expect(yuga("nope[x]").isValid()).toBe(false);
+  });
+
+  it("locale-data: the instance's locale data", async () => {
+    await extension("locale-data", "localeDataExtension");
+
+    const data = yuga().localeData();
+
+    expect(data.firstDayOfWeek()).toBe(0);
+    expect(yuga().locale("fr").localeData().firstDayOfWeek()).toBe(1);
+    expect(data.ordinal(22)).toBe("22nd");
+    expect(data.longDateFormat("LL")).toBe("MMMM D, YYYY");
+  });
+
+  it("localized-format: L, LL, LLL and LLLL", async () => {
+    const module = await extension("localized-format", "localizedFormat");
+
+    expect(utc("2024-05-15T13:05").format("L | LL | LT | LTS")).toBe(
+      "05/15/2024 | May 15, 2024 | 1:05 PM | 1:05:00 PM"
+    );
+    expect(utc("2024-05-15T13:05").format("LLLL")).toBe("Wednesday, May 15, 2024 1:05 PM");
+    expect(utc("2024-05-15").locale("fr").format("LL")).toBe("15 mai 2024");
+    expect(module["templateFor"]).toBeTypeOf("function");
+  });
+
+  it("object-support: objects of the date's parts", async () => {
+    await extension("object-support", "objectSupport");
+
+    expect(yuga.utc(<never>{ year: 2024, month: 4, day: 15, hour: 10 }).toISOString()).toBe(
+      "2024-05-15T10:00:00.000Z"
+    );
+    expect(yuga.utc(<never>{ y: 2024, M: 4, d: 15 }).toISOString()).toBe(
+      "2024-05-15T00:00:00.000Z"
+    );
+  });
+
+  it("plain-date-support: Temporal.PlainDate and PlainDateTime", async () => {
+    await extension("plain-date-support", "plainDateSupport");
+
+    expect(yuga(Temporal.PlainDate.from("2024-05-15")).format("YYYY-MM-DD")).toBe("2024-05-15");
+    expect(yuga.utc(Temporal.PlainDateTime.from("2024-05-15T10:20")).toISOString()).toBe(
+      "2024-05-15T10:20:00.000Z"
+    );
+  });
+
+  it("plural-get-set: hours(), years(2020)", async () => {
+    await extension("plural-get-set", "pluralGetSet");
+
+    const date = utc("2024-05-15T10:20:30");
+
+    expect([date.hours(), date.minutes(), date.seconds()]).toEqual([10, 20, 30]);
+    expect(date.years(2020).format("YYYY")).toBe("2020");
+  });
+
+  it("pre-parse-post-format: a locale's preparse and postformat", async () => {
+    await extension("pre-parse-post-format", "preParsePostFormat");
+
+    const digits = "٠١٢٣٤٥٦٧٨٩";
+
+    yuga.locale(
+      {
+        name: "xx",
+        months: [..."ABCDEFGHIJKL"],
+        weekdays: [..."abcdefg"],
+        ordinal: (n) => `${n}`,
+        preparse: (text: string) => text.replace(/[٠-٩]/g, (digit) => `${digits.indexOf(digit)}`),
+        postformat: (text: string) => text.replace(/\d/g, (digit) => digits[+digit]!),
+      },
+      undefined,
+      true
+    );
+
+    expect(utc("2024-05-15").locale("xx").format("YYYY-MM-DD")).toBe("٢٠٢٤-٠٥-١٥");
+  });
+
+  it("relative-time: from, to and locales", async () => {
+    const module = await extension("relative-time", "relativeTime");
+
+    expect(utc("2024-05-15").from(utc("2024-05-16"))).toBe("a day ago");
+    expect(utc("2024-05-15").to(utc("2024-05-16"))).toBe("in a day");
+    expect(utc("2024-05-15").from(utc("2024-05-18"), true)).toBe("3 days");
+    expect(utc("2024-05-15").locale("fr").from(utc("2024-05-18"))).toBe("il y a 3 jours");
+    expect([module["relativeWords"], module["rtfOf"]]).toEqual([
+      expect.any(Function),
+      expect.any(Function),
+    ]);
+  });
+
+  it("to-array", async () => {
+    await extension("to-array", "toArray");
+
+    expect(utc("2024-05-15T10:20:30.040").toArray()).toEqual([2024, 4, 15, 10, 20, 30, 40]);
+  });
+
+  it("to-object", async () => {
+    await extension("to-object", "toObject");
+
+    expect(utc("2024-05-15T10:20:30.040").toObject()).toEqual({
+      years: 2024,
+      months: 4,
+      date: 15,
+      hours: 10,
+      minutes: 20,
+      seconds: 30,
+      milliseconds: 40,
+    });
+  });
+
+  it("weeks: week years and weeks", async () => {
+    const module = await extension("weeks", "weeks");
+
+    expect(utc("2024-12-30").weekYear()).toBe(2025);
+    expect(utc("2024-05-15").week()).toBe(20);
+    expect(module["weekYear"]).toBeTypeOf("function");
+  });
+});
+
+describe("Plugins", () => {
+  it("duration: units, ISO strings and humanize", async () => {
+    await extension("relative-time", "relativeTime");
+    await plugin("duration", "duration");
+
+    expect(yuga.duration({ hours: 1, minutes: 30 }).asMinutes()).toBe(90);
+    expect(yuga.duration("P1DT2H").hours()).toBe(2);
+    expect(yuga.duration(3661000).toISOString()).toBe("PT1H1M1S");
+    expect(yuga.duration(90, "minutes").humanize()).toBe("2 hours");
+  });
+
+  it("locale-data: months, weekdays and meridiems", async () => {
+    await plugin("locale-data", "localeData");
+
+    expect(yuga.localeData().months().slice(0, 2)).toEqual(["January", "February"]);
+    expect(yuga.localeData().weekdaysShort()).toHaveLength(7);
+    expect(yuga.localeData().meridiem(13, 0, false)).toBe("PM");
+  });
+
+  it("min-max: the earliest and latest", async () => {
+    await plugin("min-max", "minMax");
+
+    expect(yuga.max(utc("2024-05-15"), utc("2024-05-16")).format("YYYY-MM-DD")).toBe("2024-05-16");
+    expect(yuga.min(utc("2024-05-15"), utc("2024-05-16")).format("YYYY-MM-DD")).toBe("2024-05-15");
+  });
+});
+
+describe("Coverage", () => {
+  it("should test every extension and plugin of the source", () => {
+    // NOTE: A new directory of `src/extension` or `src/plugin` needs a test above (the tests of a file
+    // run in order, this one last).
+    expect([...tested].toSorted()).toEqual([
+      ...extensions.map((name) => `extension/${name}`),
+      ...plugins.map((name) => `plugin/${name}`),
+    ]);
+  });
+});

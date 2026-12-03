@@ -653,6 +653,9 @@ export class Yuga {
   }
 }
 
+// NOTE: The minifier renames the class (`n`), `constructor.name` and the stack traces of apps still read `Yuga`.
+Object.defineProperty(Yuga, "name", { value: "Yuga" });
+
 const prototype: yuga.Mutable = Yuga.prototype;
 
 prototype.$isYugaClass = true;
