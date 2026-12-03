@@ -1,4 +1,4 @@
-import { Yuga, type yuga as yugaType, yuga } from "yugajs";
+import { type yuga as yugaType, yuga } from "yugajs";
 
 declare module "yugajs" {
   export namespace yuga {
@@ -21,12 +21,9 @@ declare module "yugajs" {
 
 /**
  * The epoch milliseconds of a plain date (at midnight) or date and time in a time zone (`undefined`
- * is the system's), read the same as core reads a wall clock: an earlier or later time where it is
- * skipped or repeated, the same as `Date`.
- *
- * NOTE: perf, `toZonedDateTime` is several times slower than `Date` and core's cached offsets. The
- * `set…FullYear` methods keep years 0-99 (the constructor and `Date.UTC` read them as 19xx), the
- * same as core.
+ * is the system's), read by core's `yuga.$.fromWall` the same as any wall clock: an earlier or
+ * later time where it is skipped or repeated, years 0-99 as written, and wall clocks past the last
+ * (or before the first) UTC day that are still in the range in that time zone.
  */
 const parse = ({ parsable }: yugaType.Config, timeZone: string | undefined): number => {
   // NOTE: The fields of other calendars (Hebrew, …) aren't the ISO wall clock.
@@ -43,25 +40,8 @@ const parse = ({ parsable }: yugaType.Config, timeZone: string | undefined): num
       ? parsable
       : (<Temporal.PlainDateTime>parsable).withCalendar("iso8601"))
   );
-  const date = new Date(0);
 
-  if (!timeZone) {
-    // NOTE: perf, the constructor is about twice as fast as the two setters.
-    if (year < 0 || year > 99) {
-      return new Date(year, month - 1, day, hour, minute, second, millisecond).getTime();
-    }
-
-    date.setFullYear(year, month - 1, day);
-
-    return date.setHours(hour, minute, second, millisecond);
-  }
-
-  date.setUTCFullYear(year, month - 1, day);
-
-  const epoch = date.setUTCHours(hour, minute, second, millisecond);
-
-  // NOTE: Other time zones move the wall clock from UTC, keeping it.
-  return timeZone === "UTC" ? epoch : Yuga.create(epoch, "UTC").tz(timeZone, true).valueOf();
+  return yuga.$.fromWall([year, month - 1, day, hour, minute, second, millisecond], timeZone);
 };
 
 /**
