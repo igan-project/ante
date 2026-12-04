@@ -2,7 +2,7 @@
 
 How yugajs matches the API of `dayjs.min.js` (Day.js core, version 1.11.23, without plugins), and what it adds.
 
-yugajs is built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API: every instance is epoch milliseconds (`$e`, `NaN` when invalid) in a time zone (`$z`, `undefined` for the system's) with a locale (`$l`, the global locale when it was created), and `$T` is its `Temporal.ZonedDateTime` (`null` when invalid), built on first access. The system's time zone and UTC are read off `Date`, other time zones use cached offsets between transitions, so `Temporal` stays off the hot paths. **`Temporal` is a runtime requirement**, native in Node.js 26+ and current browsers, elsewhere from [`temporal-polyfill`](https://www.npmjs.com/package/temporal-polyfill); yugajs doesn't bundle one (see the README's [Requirements](../README.md#requirements)).
+yugajs is built on the native [`Temporal`](https://tc39.es/proposal-temporal/) API: every instance is epoch milliseconds (`$e`, `NaN` when invalid) in a time zone (`$z`, `undefined` for the system's) with a locale (`$l`, the global locale when it was created), and `$T` is its `Temporal.ZonedDateTime` (`null` when invalid), built on first access. The system's time zone and UTC are read off `Date`, other time zones use cached offsets between transitions, so `Temporal` stays off the hot paths. **`Temporal` is a runtime requirement**, native in Node.js 26+ and current browsers, elsewhere from [`temporal-polyfill`](https://www.npmjs.com/package/temporal-polyfill); yugajs doesn't bundle one (see [Requirements](https://yuga.igan.dev/start/install/#requirements) in the docs).
 
 Every row below is tested against Day.js (and Moment.js where Day.js core has no equivalent) in `tests/unit`.
 

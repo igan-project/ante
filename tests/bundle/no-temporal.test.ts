@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { extensions, plugins, run } from "./helpers.js";
 
-// NOTE: The README's Requirements: "Without [Temporal], importing works but creating an instance
+// NOTE: The docs' Requirements (yuga.igan.dev/start/install/): "Without [Temporal], importing works but creating an instance
 // throws". `Temporal` is the app's to provide (a polyfill loaded before yugajs, or the engine's), so
 // importing can't read it, and an instance whose value needs it throws a `ReferenceError`.
 //
